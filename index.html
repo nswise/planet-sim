@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Planet Simulator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="view"></div>
+
+  <aside id="panel">
+    <header>
+      <h1>Planet</h1>
+      <span id="seedLabel"></span>
+    </header>
+
+    <section>
+      <button id="walkBtn" class="primary wide">Walk on the surface <kbd>F</kbd></button>
+      <div class="seg" id="bodySeg"></div>
+      <div class="seg" id="implSeg"></div>
+      <p class="tip">On foot you dig at a real person's pace, by the world clock. At Normal speed one second is one hour: a 2 m block of soil takes a man with pick and shovel about 13 hours.</p>
+    </section>
+
+    <section>
+      <h2>World</h2>
+      <div class="row">
+        <input id="seed" type="text" spellcheck="false" aria-label="Seed">
+        <button id="randomSeed" title="New random seed">Random</button>
+      </div>
+      <div class="row">
+        <select id="size" aria-label="Planet size">
+          <option value="128">Small planet</option>
+          <option value="160" selected>Medium planet</option>
+          <option value="192">Large planet</option>
+        </select>
+        <button id="generate" class="primary">Generate</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Time</h2>
+      <label class="slider"><span>Local time</span><output id="timeOut"></output>
+        <input id="time" type="range" min="0" max="24" step="0.05" value="12"></label>
+      <div class="seg" id="speed"></div>
+      <label class="slider"><span>Season</span><output id="seasonOut"></output>
+        <input id="season" type="range" min="0" max="1" step="0.001" value="0.2"></label>
+      <label class="check"><input id="seasonsTurn" type="checkbox" checked> Seasons turn with time</label>
+    </section>
+
+    <section>
+      <h2>Climate</h2>
+      <label class="slider"><span>Temperature</span><output id="tempOut"></output>
+        <input id="temp" type="range" min="-15" max="15" step="0.5" value="0"></label>
+      <label class="slider"><span>Humidity</span><output id="humidOut"></output>
+        <input id="humid" type="range" min="-0.35" max="0.35" step="0.01" value="0"></label>
+    </section>
+
+    <section>
+      <h2>Weather</h2>
+      <div class="seg" id="weatherSeg"></div>
+      <label class="slider"><span>Wind</span><output id="windOut"></output>
+        <input id="wind" type="range" min="0" max="3" step="0.05" value="1"></label>
+      <label class="check"><input id="rainFills" type="checkbox" checked> Rain collects into streams and lakes</label>
+    </section>
+
+    <section>
+      <h2>Shape the world</h2>
+      <div class="tools" id="tools"></div>
+      <p class="tip" id="toolTip"></p>
+      <label class="slider"><span>Brush</span><output id="brushOut"></output>
+        <input id="brush" type="range" min="1" max="8" step="1" value="3"></label>
+      <label class="pick" id="matPick"><span>Material</span><select id="mat"></select></label>
+      <label class="pick" id="spPick"><span>Species</span><select id="species"></select></label>
+    </section>
+
+    <section>
+      <h2>View</h2>
+      <div class="seg" id="overlaySeg"></div>
+      <label class="check"><input id="showClouds" type="checkbox" checked> Clouds</label>
+      <label class="check"><input id="shadows" type="checkbox" checked> Shadows</label>
+    </section>
+
+    <footer id="stats"></footer>
+  </aside>
+
+  <div id="hover" hidden></div>
+  <div id="help">Drag to turn · scroll to zoom · with a tool picked, right-drag turns · keys 1–8 tools, [ ] brush, space pause</div>
+  <div id="crosshair" hidden></div>
+  <div id="walkHint" hidden>
+    <b>Click to look around</b><br>
+    WASD walk · Shift run · Space jump / swim up<br>
+    Hold left mouse to dig · hold right mouse to heap up · keys 1–5 pick the material<br>
+    Esc frees the mouse · F flies back to orbit
+  </div>
+  <div id="loading">Shaping the planet…</div>
+
+  <!-- All the code in src/ joined into one file by Build.bat -->
+  <script src="build/planet.js"></script>
+</body>
+</html>

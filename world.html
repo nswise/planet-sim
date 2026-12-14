@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The Moon, full size</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px/1.45 system-ui, sans-serif; color: #e8ecf2; }
+    #view { position: fixed; inset: 0; }
+    #panel { position: fixed; top: 12px; left: 12px; width: 250px; padding: 12px 14px; background: rgba(18, 22, 30, 0.86); border-radius: 10px; }
+    h1 { margin: 0 0 8px; font-size: 15px; }
+    .row { display: flex; gap: 6px; margin: 6px 0; }
+    input { flex: 1; min-width: 0; background: #0c0f15; color: #e8ecf2; border: 1px solid #39404d; border-radius: 6px; padding: 5px 7px; }
+    button { flex: 1; background: #262c38; color: #e8ecf2; border: 1px solid #39404d; border-radius: 6px; padding: 5px 7px; cursor: pointer; }
+    button:hover { background: #303849; }
+    #hud { margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .dim, .help { color: #97a0ad; }
+    .help { margin-top: 8px; font-size: 12px; }
+    a { color: #e0a65a; }
+  </style>
+</head>
+<body>
+  <div id="view"></div>
+  <div id="panel">
+    <h1>The moon, full size</h1>
+    <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
+    <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
+    <div class="row"><button id="tPause">Pause</button><button id="tNormal">1 min/s</button><button id="tFast">1 h/s</button></div>
+    <div id="hud"></div>
+    <div class="help">Click to look around · WASD move · Space up / jump · C down · Shift faster · mouse wheel changes flying speed · Esc frees the mouse<br>
+    Radius 5,097 km, bigger than Mars. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
+  </div>
+  <script src="build/world.js"></script>
+</body>
+</html>
