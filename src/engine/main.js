@@ -10,6 +10,7 @@ import { groundMaterial, waterMaterial } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
 import workerSrc from '../../build/world-worker.txt';
+import { weatherFrame, weatherHud } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -198,6 +199,8 @@ function step() {
   camera.lookAt(F);
 
   terrain.update(pos, frameNo);
+  // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
+  weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
 
   // light and sky
   const sd = U.dot(sunDir);
@@ -233,7 +236,7 @@ function step() {
       `${walking ? 'Walking' : 'Flying'} · ${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? 'E' : 'W'}<br>` +
       `height above ground ${fmt(alt)} · ground ${gH >= 0 ? fmt(gH) + ' above' : fmt(-gH) + ' below'} sea level<br>` +
       `time ${h}:${String(mm).padStart(2, '0')} of ${DAY_HOURS} h · ${sd > 0.05 ? 'day' : sd > -0.12 ? 'twilight' : 'night'}<br>` +
-      hazards(U) +
+      hazards(U) + weatherHud() + // WEATHER hook: date, season, weather here
       `<span class="dim">${s.shown} chunks shown · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k triangles</span>`;
   }
   requestAnimationFrame(step);
