@@ -63,7 +63,12 @@ The moon in our physics (environment.js) is 5,097 km in radius, bigger than Mars
 4. **Climate, biomes, plants and weather.**
    - Sea and freshwater life: MARINE.md and FRESHWATER.md (river zones, bank forests, water plants by depth, lakes, wetlands, water colours).
    - Move the climate model, the 23 tree species and the grass onto the full-size planet.
-   - Trees go back to real height.
+     - **Plants: done (src/engine/placement.js, plants.js).** Each species is chosen from temperature, moisture and height: boreal conifers, temperate broadleaf, rainforest, Mediterranean, savanna with acacias and baobabs, palms on tropical coasts, cacti in deserts, dwarf shrubs near the tree line. Clearings, forest edges and canopy gaps come from the seed. Trees grown in a crowded forest are tall and slim with their lower branches shed; trees alone in the open are shorter, wider and stout.
+     - The forest floor follows the light and the climate: ferns, moss and bilberry under closed canopies (moss carpets in the taiga, a dark floor in the rainforest), grass and wildflowers in the open, tall dry grass in savanna, and in deserts small plants only in a tree's shade.
+     - Nothing grows in water (but water plants), on steep rock or on beaches (but palms and mangroves).
+     - Placed from a fixed lattice in the background workers, chunk by chunk: full models within 50 m; beyond, pictures of those same full models (taken once when the page opens, for each species and growth form) on crossed cards, every tree to about 400 m and fewer, a little wider ones out to about 6 km. Grass and small plants within about 85 m. The HUD's last line counts plants, triangles and draw calls.
+     - Still to do: seasons on the plants (autumn colours, bare winter trees, spring flowers before the leaves), lianas and epiphytes in rainforests, fire, and plants that grow and spread over time as in the old engine.
+   - Trees go back to real height. **Done** in the new engine (the old one keeps its 40% scale models).
    - Weather gets pressure and three layers of air. The checklist is WEATHER.md.
 5. **Sky.** The gas giant, eclipses, the atmosphere seen from orbit, and the clouds as real layers.
 

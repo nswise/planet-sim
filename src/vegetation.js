@@ -194,8 +194,25 @@ const KINDS = {
 };
 
 // Build one plant. Returns { bark, leaf } geometries, in blocks, base at 0.
-export function growPlant(kind, H, seed, far = false) {
-  const K = KINDS[kind];
+// thick: trunk and branch thickness factor (the full-size moon uses slimmer
+// trunks for its full-height trees; 1 keeps the old look).
+// form: how the tree grew, from -1 (in a dense forest: shaded neighbours make
+// it race upward, so a tall bare trunk that shed its lower branches, a small
+// crown high up and a slim trunk) to +1 (alone in the open: branches kept low
+// to catch light from the side, a broad crown, a stout trunk against the
+// wind). 0 keeps the old look. leafMul: size of the leaf clusters (bigger
+// for full-height trees, so their crowns stay as full).
+export function growPlant(kind, H, seed, far = false, thick = 1, form = 0, leafMul = 1) {
+  let K = KINDS[kind];
+  if (form && K.kids && !K.stems) {
+    const f = form, cone = K.trunk >= 1, cl = (x, a, b) => Math.min(b, Math.max(a, x));
+    const tr = cone ? 1 : cl(K.trunk - (f > 0 ? 0.12 : 0.15) * f, 0.05, 0.9);
+    K = { ...K, trunk: tr,
+      start: K.start.map((v, i) => (i ? v : cl(v - (f > 0 ? 0.12 : 0.15) * f, 0.02, Math.max(v, 0.72)))),
+      len: K.len.map((v, i) => (i ? v : v * (1 + 0.22 * f) * (cone ? 1 : K.trunk / tr))),
+      angle: K.angle.map((v, i) => (i ? v : v + 8 * f)) };
+    thick *= 1 + 0.2 * f;
+  }
   const rnd = mulberry32(seed);
   const bark = new Geo(), leaf = new Geo();
   const bendW = (y) => 0.05 * H * Math.pow(Math.max(y, 0) / H, 2);
@@ -244,8 +261,14 @@ export function growPlant(kind, H, seed, far = false) {
 
   // far away: only trunk and main limbs, with fewer, bigger leaf cards
   const levels = K.kids ? (far ? 1 : K.kids.length) : 0;
-  const leafPer = K.leaf ? (far ? (K.cone ? 2 : 3) : K.leaf.per) : 0;
-  const leafSize = K.leaf ? K.leaf.size * (far ? (K.cone ? 1.7 : 2.3) : 1) : 0;
+  // full-height trees (leafMul > 1, the new engine): slimmer limbs, conifers
+  // with more needle sprays, tilted every way so they show from any side
+  const full = leafMul > 1;
+  // needle sprays (tile 1) are not blown up past 1.7x, or their needles show
+  // as coarse stripes: more of them instead
+  const needles = full && K.leaf && K.leaf.tile === 1, sizeMul = needles ? Math.min(leafMul, 1.7) : leafMul;
+  const leafPer = K.leaf ? (far ? (K.cone ? 2 : 3) : Math.round(K.leaf.per * (needles ? 1.6 * leafMul / sizeMul : full && K.trunk >= 1 ? 1.6 : 1))) : 0;
+  const leafSize = K.leaf ? K.leaf.size * sizeMul * (far ? (K.cone ? 1.7 : 2.3) : 1) : 0;
 
   const branch = (origin, dir, len, rad, level, sway0, phase) => {
     const segs = level === 0 ? (far ? 3 : 7) : far ? 2 : level >= 2 ? 2 : 4;
@@ -284,7 +307,7 @@ export function growPlant(kind, H, seed, far = false) {
         const cd = pt.t.clone().multiplyScalar(Math.cos(ang)).addScaledVector(perp, Math.sin(ang)).normalize();
         let cl = len * K.len[level] * (0.8 + rnd() * 0.4);
         if (K.cone && level === 0) cl = H * K.len[0] * (1.08 - f) + 0.1;
-        branch(pt.p, cd, cl, Math.max(pt.r * 0.6, 0.006), level + 1, pt.sway, phase + rnd() * 6);
+        branch(pt.p, cd, cl, Math.max(pt.r * (full ? (K.cone ? 0.3 : 0.5) : 0.6), 0.006), level + 1, pt.sway, phase + rnd() * 6);
       }
     }
     if (K.leaf && level >= Math.min(K.leaf.from, levels)) {
@@ -295,7 +318,7 @@ export function growPlant(kind, H, seed, far = false) {
         if (K.leaf.flat) {
           ax = pt.t.clone(); ax.y *= 0.3; ax.normalize();
           ay = new THREE.Vector3().crossVectors(ax, UP).normalize();
-          ay.y += (rnd() - 0.5) * 0.5; ay.normalize();
+          ay.y += (rnd() - 0.5) * (full ? 1.6 : 0.5); ay.normalize();
         } else {
           ax = new THREE.Vector3().randomDirection();
           ay = new THREE.Vector3().randomDirection().cross(ax).normalize();
@@ -379,12 +402,12 @@ export function growPlant(kind, H, seed, far = false) {
         const pts = [];
         for (let j = 0; j <= 5; j++) {
           const u = j / 5;
-          pts.push({ p: new THREE.Vector3(Math.cos(a) * reach * u, h0 * (1 - u * u) - 0.1 * u, Math.sin(a) * reach * u), r: K.radius * H * 0.35 * (1 - u * 0.4), sway: 0 });
+          pts.push({ p: new THREE.Vector3(Math.cos(a) * reach * u, h0 * (1 - u * u) - 0.1 * u, Math.sin(a) * reach * u), r: K.radius * H * thick * 0.35 * (1 - u * 0.4), sway: 0 });
         }
         tube(pts, far ? 3 : 4, 0);
       }
     }
-    branch(new THREE.Vector3(), UP.clone(), H * K.trunk, K.radius * H, 0, 0, rnd() * 6);
+    branch(new THREE.Vector3(), UP.clone(), H * K.trunk, K.radius * H * thick, 0, 0, rnd() * 6);
   }
   return { bark: bark.build(), leaf: leaf.i.length ? leaf.build() : null };
 }

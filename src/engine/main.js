@@ -302,7 +302,9 @@ function step() {
       `height above ground ${fmt(alt)} · ground ${gH >= 0 ? fmt(gH) + ' above' : fmt(-gH) + ' below'} sea level<br>` +
       `time ${h}:${String(mm).padStart(2, '0')} of ${DAY_HOURS} h · ${sd > 0.05 ? 'day' : sd > -0.12 ? 'twilight' : 'night'}<br>` +
       hazards(U) + weatherHud() + // WEATHER hook: date, season, weather here
-      `<span class="dim">${s.shown} chunks shown · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k triangles</span>`;
+      `<span class="dim">${s.shown} chunks shown · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k triangles</span>` +
+      // plants hook (plants specialist, src/engine/plants.js): one HUD line with the plants drawn
+      (terrain.plants ? `<br><span class="dim">${terrain.plants.hudLine()}</span>` : '');
   }
   requestAnimationFrame(step);
 }

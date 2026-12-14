@@ -47,11 +47,11 @@ The sea is deep and wide. On Earth it covers 71% of the surface and averages abo
 
 | Habitat | Where it grows | Status |
 |---|---|---|
-| Seagrass meadows | Sandy or muddy bottoms 0 to about 50 m, warm and temperate seas, calm water | To do |
-| Kelp forests (giant brown algae, up to 30 to 45 m tall) | Cold, nutrient-rich coasts (water under about 20 °C) on rocky bottoms 5 to 40 m deep | To do |
+| Seagrass meadows | Sandy or muddy bottoms 0 to about 50 m, warm and temperate seas, calm water | Now (0.5 to 15 m deep, where the sea is above about 6 °C) |
+| Kelp forests (giant brown algae, up to 30 to 45 m tall) | Cold, nutrient-rich coasts (water under about 20 °C) on rocky bottoms 5 to 40 m deep | Now (4 to 26 m deep, reaching up to the surface; any bottom for now) |
 | Other seaweed: red, green and brown algae on rocks | Shore and shallow rocky bottoms; red algae go deepest, past 200 m in clear water | To do |
 | Coral reefs (built by animals living with algae) | Warm (about 20 to 29 °C), clear, shallow water 0 to about 50 m, tropics only | To do |
-| Mangroves | Tropical muddy shores, between tides | Old engine (needs moving) |
+| Mangroves | Tropical muddy shores, between tides | Now (warm wet coasts, from 1.4 m deep to just above the tide line) |
 | Salt marshes | Temperate muddy shores, between tides | To do |
 | Phytoplankton (floating microscopic algae) | Sunlit water. It colours the sea green where it is rich: cold upwelling coasts and polar summer seas. Clear blue where it is poor: the middle of the tropical oceans | To do (as water colour) |
 | Seaweed rafts (floating sargassum) | Warm open sea | To do |
@@ -68,7 +68,7 @@ The sea is deep and wide. On Earth it covers 71% of the surface and averages abo
    - Darkness below 200 m.
    - Caustics (light patterns) in the shallows.
 3. **Sea life** joins the plant system in milestone 4:
-   - Seagrass and kelp swaying in the currents with the same wind shader as the trees.
+   - Seagrass and kelp swaying in the currents with the same wind shader as the trees. **Now** (src/engine/placement.js and plants.js).
    - Coral as rigid models.
    - Water colour from plankton.
 

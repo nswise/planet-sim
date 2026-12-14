@@ -3,6 +3,7 @@
 import { PlanetShape, R } from './planet.js';
 import { buildChunk } from './chunkgen.js';
 import { buildWorldMap } from './tectonics.js';
+import { placePlants } from './placement.js';
 
 let shape = null;
 self.onmessage = (e) => {
@@ -21,6 +22,8 @@ self.onmessage = (e) => {
   if (m.type === 'build') {
     const res = buildChunk(shape, m.ox, m.oy, m.oz, m.s);
     const tr = [];
+    // the plants growing on this chunk (placement.js)
+    if (res) { res.plants = placePlants(shape, res, m.ox, m.oy, m.oz, m.s); if (res.plants) tr.push(res.plants.buffer); }
     if (res) for (const part of [res.ground, res.water]) if (part) for (const k in part) tr.push(part[k].buffer);
     self.postMessage({ type: 'done', key: m.key, gen: m.gen, res }, tr);
   }

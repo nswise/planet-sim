@@ -9,6 +9,8 @@ import { R, MAX_UP, MAX_DOWN, PlanetShape } from './planet.js';
 import { CH, buildChunk } from './chunkgen.js';
 import { buildWorldMap } from './tectonics.js';
 import { loadMap, saveMap } from './mapcache.js';
+import { placePlants } from './placement.js';
+import { Plants } from './plants.js';
 
 export const LEVELS = 20;                       // level 0: 1 m voxels
 const ROOT = CH * 2 ** (LEVELS - 1);            // 16,777 km: the whole moon
@@ -22,6 +24,7 @@ export class Terrain {
   constructor(scene, seed, groundMat, waterMat, workerSrc, useWorkers = true) {
     this.scene = scene; this.groundMat = groundMat; this.waterMat = waterMat;
     this.root = new THREE.Group(); scene.add(this.root);
+    this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.nodes = new Map();
     this.gen = 0;
     this.shown = [];
@@ -158,6 +161,7 @@ export class Terrain {
       tris += n.tris;
     }
     this.shown = show;
+    this.plants.update(show, cam);
 
     // build the most needed chunks first: coarse ones, then the nearest
     want.sort((a, b) => b.l - a.l || this.dist(a, cam) - this.dist(b, cam));
@@ -168,7 +172,9 @@ export class Terrain {
       const t0 = performance.now();
       while (want.length && performance.now() - t0 < 12) {
         const n = want.shift();
-        this.finish(n, buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH));
+        const res = buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH);
+        if (res) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
+        this.finish(n, res);
       }
     }
 
@@ -206,6 +212,7 @@ export class Terrain {
   finish(n, res) {
     n.state = 3;
     if (!res) { n.empty = true; return; }
+    if (res.plants) this.plants.add(n, res.plants);
     n.group = new THREE.Group();
     n.group.visible = false;
     n.tris = 0;
@@ -237,6 +244,7 @@ export class Terrain {
   }
 
   dispose(n) {
+    this.plants.drop(n);
     if (n.group) {
       for (const c of n.group.children) c.geometry.dispose();
       this.root.remove(n.group);

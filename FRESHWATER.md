@@ -18,6 +18,8 @@ Rapids and waterfalls form where a river crosses hard rock, so they wait for the
 
 ## 2. River banks (the riparian zone)
 
+**Now (new engine):** the bank strip is the river's flood plain and the low shores of lakes. Trees there are denser than around them (at least 78% cover, so a gallery forest even in dry lands), with willows, alders, poplars and birches favoured; jungle trees, palms and tree ferns in the tropics; date palms and acacias at desert oases; reeds at the water's edge. Still to do: the other species named below (tamarisk, oleander, figs, bamboo, papyrus, sedges, horsetails, cotton grass), and flooded forest.
+
 The strip along a river is the greenest place in any climate. In a desert it is a ribbon of green (a gallery forest).
 
 | Climate | Bank trees and shrubs | Ground |
@@ -35,8 +37,8 @@ The strip along a river is the greenest place in any climate. In a desert it is 
 This order holds for lakes, ponds and slow rivers anywhere.
 
 1. **Wet ground:** sedges, rushes, marsh marigold, horsetails.
-2. **Emergent plants** (rooted under water, standing above it): reeds, cattails (bulrush), papyrus in the tropics, wild rice. Up to about 1.5 m of water.
-3. **Floating-leaved plants** (rooted, with leaves on the surface): water lilies, lotus, pondweeds. About 0.5 to 3 m deep.
+2. **Emergent plants** (rooted under water, standing above it): reeds, cattails (bulrush), papyrus in the tropics, wild rice. Up to about 1.5 m of water. **Now:** reeds and cattails (cattails in warmer water) up to 1 m deep and on the bank just above the water.
+3. **Floating-leaved plants** (rooted, with leaves on the surface): water lilies, lotus, pondweeds. About 0.5 to 3 m deep. **Now:** water lilies, with white and pink flowers, 1 to 2.8 m deep on lakes (still water).
 4. **Submerged plants:** waterweeds, water milfoil, hornwort, stoneworts. As deep as light reaches, often 5 to 10 m in clear water.
 5. **Free-floating plants:** duckweed, water lettuce, water hyacinth. These cover still, warm, nutrient-rich water.
 6. **Open water:** phytoplankton (microscopic algae) colours the water green in summer.
@@ -70,7 +72,7 @@ In cold climates, lakes freeze over in winter, from the shore inwards.
 | Bog | Rain-fed, acidic, peat | Sphagnum moss, heather, cotton grass, sundews, stunted pines | Cool, wet, flat ground |
 | Fen | Fed by groundwater, less acidic, peat | Sedges, reeds, orchids, alder carr | Cool lowlands |
 | Seasonal flood plain | Flooded for part of the year | Grasses, flooded forest | Big tropical rivers |
-| Oasis, desert spring | Groundwater reaches the surface | Palms, reeds | Deserts |
+| Oasis, desert spring | Groundwater reaches the surface | Palms, reeds | Deserts (**Now** where a river or lake crosses a desert) |
 
 ## 6. The water's colour (for the renderer)
 
@@ -92,7 +94,7 @@ Rivers also carry floating leaves in autumn, ice floes at the spring thaw and fo
 - **To add:**
   - waterfalls and rock layers (milestone 2);
   - water colour from where the river comes from: glacier, bog or mud;
-  - water plants placed by depth and current;
-  - bank vegetation from the climate, in a band along every river;
+  - water plants placed by depth (**now**; by current still to do);
+  - bank vegetation from the climate, in a band along every river (**now**);
   - wetlands where the ground is flat, low and wet;
   - seasonal floods and freezing (milestone 4 weather and seasons).
