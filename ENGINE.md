@@ -36,8 +36,21 @@ The moon in our physics (environment.js) is 5,097 km in radius, bigger than Mars
        - In 3D, rivers wind (meanders) and carve flat flood plains with channels in them. Their width and depth come from their flow (Leopold's hydraulic geometry). Valleys get wider where the relief around them is steeper.
        - River and lake water have their own surface above sea level, and you can swim in them.
      - The map's height is the valley floor; hills and peaks from the noise only rise above it, so rivers always run in the lowest ground.
-     - Still to do: waterfalls where a river drops over a step, deltas, springs, volcanoes on hotspots and arcs, and saving the map so the 15 s happens only once per seed.   - Rock layers (hard and soft) shape cliffs, mesas, canyons and overhangs.
-   - Erosion on a global map gives river networks, valleys, lakes, deltas, waterfalls and springs.
+     - **Done:** the map is saved in the browser (mapcache.js), so the wait happens only once per seed.
+     - **Done:** volcanoes (about 600 per world).
+       - Steep cones (stratovolcanoes) 30 to 60 km apart along the volcanic arcs behind trenches, and on rifts; summits stop near 6.5 km above the sea.
+       - Every cone has a summit crater; about one in five has a wide caldera instead, most of them holding a crater lake.
+       - Hotspots: broad shield volcanoes rising from the sea floor as islands, and a chain of older, lower, more worn islands and drowned seamounts trailing away in the direction the plate drifts (sometimes bending). Under a continent, a hotspot makes a wide caldera on a low swell, with older calderas trailing behind.
+       - Lava flows make their outlines lobed, and gullies run down their flanks, deeper on old ones.
+       - The map gets a low, broad version of each volcano, so rivers flow round them.
+     - **Done:** waterfalls and rapids.
+       - Where a river is steep, its water goes down in steps: it runs over the top of a hard rock bed, falls to the next one, and runs on. Falls are 25 m to a few hundred metres high; fairly steep rivers get rapids of a few metres instead.
+       - Below each fall the river has cut a gorge back into the step, with a plunge pool at its foot.
+       - Falls only start high enough above a plain for their gorge to run out before it, and the river's floor never rises downstream, so water never runs uphill.
+     - **Done:** rock layers. Flat beds 25 m thick, about a third of them hard; they tilt and fold gently over hundreds of km. In layered regions (plateaus and basins, not mountain belts) the soft beds wear back into slopes and the hard ones stand as cliffs: hills become mesas and buttes, valley sides become stepped canyon walls, and valleys are narrower. The hardness is a 3D formula (planet.js hardness()), ready for overhangs and caves.
+     - **Done:** deltas where big rivers reach a low coast: flat land a few metres above the sea, built out into it, with the river splitting into a fan of wandering channels.
+     - **Done:** springs. Every river starts at a small pool, in a valley head that closes off gradually above it.
+     - Fixed: narrow rivers used to vanish in the middle of each map stretch (the straight line between two map points dips below the ground).
    - Glaciers carve U-valleys and fjords near the poles and on high peaks.
    - 3D terms in the formula make caves, grottoes, arches, sinkholes and lava tubes.
    - The checklist is LANDFORMS.md.

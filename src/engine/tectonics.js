@@ -26,6 +26,15 @@ export const FACES = [
   { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] },
 ];
 const Q4 = Math.PI / 4;
+// numbers kept per volcano in map.vol: centre x, y, z; base height; height;
+// foot radius; crater radius; crater depth; type; lake level; age; noise
+// offset; sideways direction x, y, z; radius of its low swell on the map
+export const VS = 16;
+// numbers kept per delta in map.deltas: apex x, y, z; seaward direction x, y, z;
+// radius; spread (radians); number of channels; noise offset; river flow; spare
+export const DS = 12;
+// the smallest river drawn (m³/s, about a large stream)
+export const RIVER_MIN = 25;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -351,6 +360,151 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
       }
     }
   }
+  // ---- volcanoes: cones on the arcs and rifts, shields and island chains on hotspots ----
+  // They are young, so they go on after erosion. The map gets only a broad,
+  // low version of each (so rivers flow round them); the real cone with its
+  // crater is drawn by the height formula in planet.js.
+  const vol = [];          // VS numbers per volcano, see VS below
+  const vnear = new Int32Array(n * 3).fill(-1); // up to 3 volcanoes near each node
+  {
+    const vr = mulberry32(hashString(String(seed) + '/volcanoes'));
+    const gm = { N, S: G.S, ids: G.ids };
+    const before = Float32Array.from(h);
+    const hAt = (x, y, z) => sampleMapCubic(gm, before, x, y, z);
+    const near = (x, y, z, km) => { // is there a volcano closer than km?
+      for (let k = 0; k < vol.length; k += VS) {
+        const dx = vol[k] - x, dy = vol[k + 1] - y, dz = vol[k + 2] - z;
+        if ((dx * dx + dy * dy + dz * dz) * R * R < km * km * 1e6) return true;
+      }
+      return false;
+    };
+    // type: 0 cone (stratovolcano), 1 shield, 2 caldera field on a hotspot under a continent
+    const add = (x, y, z, type, H, Rb, rc, cd, lakeFill, age) => {
+      const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+      const base = hAt(x, y, z);
+      // a sideways direction at the volcano, to measure angles round it
+      let ex = -z, ey = 0, ez = x; if (Math.abs(y) > 0.9) { ex = 0; ey = z; ez = -y; }
+      const el = Math.hypot(ex, ey, ez); ex /= el; ey /= el; ez /= el;
+      const prof = (t) => (type === 0 ? (1 - t) * (1 - t) : (1 - t * t) * (1 - t * t));
+      const rim = base + H * prof(rc / Rb);
+      const lake = lakeFill > 0 && rim > 0 ? rim - cd * (1 - lakeFill) : -1e9;
+      vol.push(x, y, z, base, H, Rb, rc, cd, type, lake, age, vr() * 100, ex, ey, ez, 0);
+    };
+    const nodeNear = (x, y, z) => {
+      facePos(gm, x, y, z, FP);
+      return G.ids[FP[0] * G.S * G.S + Math.round(clamp(FP[2], 0, N)) * G.S + Math.round(clamp(FP[1], 0, N))];
+    };
+    // move along the ground from p, in tangent direction t, by dist metres
+    const move = (p, t, dist, out) => {
+      const a = dist / R, c = Math.cos(a), s = Math.sin(a);
+      out[0] = p[0] * c + t[0] * s; out[1] = p[1] * c + t[1] * s; out[2] = p[2] * c + t[2] * s;
+      return out;
+    };
+    // 1. hotspots: the plate drifts over the plume, so a chain of older and
+    // older volcanoes trails away in the direction the plate moves
+    for (const hp of hot) {
+      let p = hp.slice();
+      const i0 = nodeNear(p[0], p[1], p[2]), pl = plate[i0];
+      const onLand = h[i0] > 200;
+      const K = 5 + Math.floor(vr() * 9);
+      const top = 1500 + vr() * 2700;           // summit of the active one, m above sea
+      const spacing = 55000 + vr() * 45000;
+      const bendAt = vr() < 0.4 ? 2 + Math.floor(vr() * K) : 99; // chains sometimes bend
+      const bend = (vr() - 0.5) * 1.6;
+      const v = [0, 0, 0];
+      for (let k = 0; k < K; k++) {
+        const i = nodeNear(p[0], p[1], p[2]);
+        if (plate[i] !== pl) break; // carried off the plate's edge
+        const age = k / K;
+        if (onLand) {
+          // a wide caldera on a low swell (like Yellowstone); older ones sink into a lava plain
+          const H = (900 + vr() * 600) * Math.pow(0.7, k);
+          add(p[0], p[1], p[2], 2, H, 45000 + vr() * 25000, 12000 + vr() * 12000, 250 + vr() * 250 * (1 - age), k === 0 || vr() < 0.5 ? 0.5 + vr() * 0.4 : 0, age);
+        } else {
+          const base = hAt(p[0], p[1], p[2]);
+          const sum = top - k * (450 + vr() * 400); // older islands sink and wear down
+          const H = sum - base;
+          if (H > 600) {
+            const Rb = clamp(H * (6 + vr() * 3), 18000, 60000);
+            const cal = k < 2 ? 1500 + vr() * 2500 : 600 + vr() * 1000;
+            add(p[0], p[1], p[2], 1, H, Rb, cal, k < 2 ? 120 + vr() * 150 : 40, vr() < 0.3 ? 0.6 : 0, age);
+          }
+        }
+        vel(pl, i, v);
+        let tx = v[0], ty = v[1], tz = v[2];
+        if (k >= bendAt) { // turn the chain
+          const cx = p[1] * tz - p[2] * ty, cy = p[2] * tx - p[0] * tz, cz = p[0] * ty - p[1] * tx;
+          tx += cx * bend; ty += cy * bend; tz += cz * bend;
+        }
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        // a little side-to-side wander
+        const sx = p[1] * tz - p[2] * ty, sy = p[2] * tx - p[0] * tz, sz = p[0] * ty - p[1] * tx;
+        const w = (vr() - 0.5) * 0.35;
+        const t = [(tx + sx * w) / tl, (ty + sy * w) / tl, (tz + sz * w) / tl];
+        const ttl = Math.hypot(t[0], t[1], t[2]);
+        p = move(p, [t[0] / ttl, t[1] / ttl, t[2] / ttl], spacing * (0.8 + vr() * 0.4), [0, 0, 0]);
+        const pl2 = Math.hypot(p[0], p[1], p[2]); p[0] /= pl2; p[1] /= pl2; p[2] /= pl2;
+      }
+    }
+    // 2. volcanic arcs (behind trenches) and rifts: cones a few tens of km apart
+    const cand = [];
+    for (let i = 0; i < n; i++) if (volc[i] > 0.5 && bconv[i] !== 0) cand.push(i);
+    for (let k = cand.length - 1; k > 0; k--) { const j = Math.floor(vr() * (k + 1)); const t = cand[k]; cand[k] = cand[j]; cand[j] = t; }
+    for (const i of cand) {
+      const nearHot = hot.some((q) => q[0] * P[i * 3] + q[1] * P[i * 3 + 1] + q[2] * P[i * 3 + 2] > Math.cos(450e3 / R));
+      if (nearHot) continue;
+      if (vr() > 0.35 * volc[i]) continue;
+      // a random spot inside the cell, so they don't line up on the grid
+      const jit = 26000 / R;
+      const x = P[i * 3] + (vr() - 0.5) * jit, y = P[i * 3 + 1] + (vr() - 0.5) * jit, z = P[i * 3 + 2] + (vr() - 0.5) * jit;
+      const rift = bconv[i] < 0;
+      if (near(x, y, z, rift ? 70 : 45 + vr() * 25)) continue;
+      if (rift && h[i] < -500) continue; // ridge volcanoes under the deep sea: not drawn
+      const shield = rift && vr() < 0.5;
+      if (shield) {
+        const H = 1000 + vr() * 1800;
+        add(x, y, z, 1, H, H * (9 + vr() * 5), 800 + vr() * 1500, 60 + vr() * 120, vr() < 0.3 ? 0.5 : 0, vr() * 0.6);
+      } else {
+        const big = vr();
+        // summits stop near 6.5 km above the sea, even on high plateaus
+        const H = Math.min((1700 + 2800 * big * big) * (0.7 + 0.3 * volc[i]), Math.max(1200, 6500 - h[i] * 0.8));
+        const caldera = vr() < 0.22;
+        const Rb = H * (2.8 + vr() * 1.4);
+        if (caldera) add(x, y, z, 0, H, Rb, 0.22 * Rb + vr() * 0.12 * Rb, 350 + vr() * 500, vr() < 0.75 ? 0.35 + vr() * 0.4 : 0, vr() * 0.5);
+        else add(x, y, z, 0, H, Rb, 200 + vr() * 450, 80 + vr() * 160, 0, vr() * 0.8);
+      }
+    }
+    // the broad, low version on the map, and which volcanoes each node should look at
+    const nv = vol.length / VS;
+    const stack = [];
+    for (let k = 0; k < nv; k++) {
+      const o = k * VS, x = vol[o], y = vol[o + 1], z = vol[o + 2];
+      const H = vol[o + 4], Rb = vol[o + 5];
+      const Rs = Math.max(Rb, 45000), Hs = H * Math.min(1, (Rb / 45000) ** 2) * (vol[o + 8] === 0 ? 0.6 : 0.85);
+      const lim = Rs + 40000;
+      vol[o + 15] = Rs;
+      const seen2 = new Set();
+      stack.length = 0; stack.push(nodeNear(x, y, z));
+      while (stack.length) {
+        const i = stack.pop();
+        if (seen2.has(i)) continue; seen2.add(i);
+        const dx = P[i * 3] - x, dy = P[i * 3 + 1] - y, dz = P[i * 3 + 2] - z;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;
+        if (d > lim) continue;
+        for (let s = 0; s < 3; s++) if (vnear[i * 3 + s] < 0) { vnear[i * 3 + s] = k; break; }
+        if (d < Rs) {
+          // never above the crater's floor, so the real crater stays open
+          const prof = vol[o + 8] === 0 ? (1 - vol[o + 6] / Rb) ** 2 : (1 - (vol[o + 6] / Rb) ** 2) ** 2;
+          const floor = vol[o + 3] + H * prof - vol[o + 7] - 150;
+          const t = d / Rs, lift = Math.min(floor, vol[o + 3] + Hs * (1 - t * t) * (1 - t * t));
+          if (lift > h[i]) h[i] = lift;
+        }
+        for (let q = start[i]; q < start[i + 1]; q++) stack.push(nb[q]);
+      }
+    }
+    log(`volcanoes: ${nv}`);
+  }
+
   count = route();
   const level = Float32Array.from(fill); // water surface along the rivers
   log(`erosion: ${STEPS} steps, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -376,6 +530,92 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   const flow = new Float32Array(n);
   for (let i = 0; i < n; i++) flow[i] = (area[i] * 1.0) / 3.15e7 * 0.4; // 40% runs off
   const height = Float32Array.from(h);
+  // the floor of every river, at 7 points between each map point and the
+  // next one down: the smooth map height, but never rising downstream
+  const rprof = new Int32Array(n).fill(-1);
+  let nr = 0;
+  for (let i = 0; i < n; i++) if (!ocean[i] && rec[i] >= 0 && flow[i] >= 20) rprof[i] = nr++;
+  const rfloor = new Float32Array(nr * 7);
+  {
+    const gm = { N, S: G.S, ids: G.ids };
+    for (let i = 0; i < n; i++) {
+      const o = rprof[i];
+      if (o < 0) continue;
+      const r = rec[i];
+      let lastH = height[i];
+      for (let k = 1; k <= 7; k++) {
+        const t = k / 8;
+        const x = P[i * 3] + (P[r * 3] - P[i * 3]) * t, y = P[i * 3 + 1] + (P[r * 3 + 1] - P[i * 3 + 1]) * t, z = P[i * 3 + 2] + (P[r * 3 + 2] - P[i * 3 + 2]) * t;
+        const l = Math.hypot(x, y, z);
+        // and always at least a tenth of the straight slope, so it never lies quite flat
+        const lo = Math.min(height[i], height[r]), ramp = lo + 0.1 * Math.max(0, height[i] - height[r]) * (1 - t);
+        lastH = Math.max(ramp, Math.min(lastH, sampleMapCubic(gm, height, x / l, y / l, z / l)));
+        rfloor[o * 7 + k - 1] = lastH;
+      }
+    }
+  }
+  // rock layers: where the rock lies in flat beds (plateaus and basins), and
+  // how far the beds are lifted or lowered here (they tilt and fold gently)
+  const layer = new Float32Array(n), shift = new Float32Array(n);
+  {
+    const nl = makeNoise3(mulberry32(hashString(String(seed) + '/layers')));
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      const r = nl(x * 4.2 + 11.3, y * 4.2, z * 4.2) + 0.4 * nl(x * 11, y * 11 + 4.4, z * 11);
+      layer[i] = smooth(0.05, 0.35, r) * (1 - Math.min(1, mount[i] * 2));
+      shift[i] = 400 * nl(x * 7 + 3.1, y * 7, z * 7 + 50) + 60 * nl(x * 30, y * 30 + 7.7, z * 30 + 50);
+    }
+  }
+  // springs: where a river begins (no river flows into that map point)
+  const spring = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!ocean[i] && flow[i] >= RIVER_MIN && rec[i] >= 0) spring[i] = 1;
+  for (let i = 0; i < n; i++) if (flow[i] >= RIVER_MIN && rec[i] >= 0 && !ocean[i]) spring[rec[i]] = 0;
+  // deltas: big rivers reaching a low coast spread into a fan of channels
+  // and build flat land out into the sea
+  const deltas = [];
+  const dnear = new Int32Array(n * 2).fill(-1);
+  {
+    const dr = mulberry32(hashString(String(seed) + '/deltas'));
+    for (let i = 0; i < n; i++) {
+      const r = rec[i];
+      if (ocean[i] || r < 0 || !ocean[r] || flow[i] < 800 || height[i] > 20) continue;
+      // seaward direction, along the ground
+      let tx = P[r * 3] - P[i * 3], ty = P[r * 3 + 1] - P[i * 3 + 1], tz = P[r * 3 + 2] - P[i * 3 + 2];
+      const up = tx * P[i * 3] + ty * P[i * 3 + 1] + tz * P[i * 3 + 2];
+      tx -= up * P[i * 3]; ty -= up * P[i * 3 + 1]; tz -= up * P[i * 3 + 2];
+      const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+      const Rd = clamp(9000 * Math.sqrt(flow[i] / 1000), 12000, 70000);
+      deltas.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], tx, ty, tz, Rd, 1.3 + dr() * 1.1, 4 + Math.min(6, Math.floor(flow[i] / 2500) + Math.floor(dr() * 3)), dr() * 100, flow[i], 0);
+    }
+    const nd = deltas.length / DS;
+    for (let k = 0; k < nd; k++) {
+      const o = k * DS, lim = deltas[o + 6] + 40000;
+      const seen2 = new Set(), stack = [];
+      facePos({ N, S: G.S }, deltas[o], deltas[o + 1], deltas[o + 2], FP);
+      stack.push(G.ids[FP[0] * G.S * G.S + Math.round(clamp(FP[2], 0, N)) * G.S + Math.round(clamp(FP[1], 0, N))]);
+      while (stack.length) {
+        const i = stack.pop();
+        if (seen2.has(i)) continue; seen2.add(i);
+        const d = Math.hypot(P[i * 3] - deltas[o], P[i * 3 + 1] - deltas[o + 1], P[i * 3 + 2] - deltas[o + 2]) * R;
+        if (d > lim) continue;
+        if (dnear[i * 2] < 0) dnear[i * 2] = k; else if (dnear[i * 2 + 1] < 0) dnear[i * 2 + 1] = k;
+        for (let q = start[i]; q < start[i + 1]; q++) stack.push(nb[q]);
+      }
+    }
+    log(`deltas: ${nd}`);
+  }
+  // how far below its valley floor a river may drop in falls (fallCap) and
+  // rapids (rapidCap), in metres. Steep rivers get falls; and going upstream
+  // from a plain the allowance grows only as fast as the ground rises, so the
+  // gorge below the last fall always runs out before the river reaches the plain.
+  const fallCap = new Float32Array(n), rapidCap = new Float32Array(n);
+  for (let a = 0; a < count; a++) {
+    const i = order[a], r = rec[i];
+    if (ocean[i] || r < 0 || lake[i] > -1e8) continue;
+    const S = Math.max(0, (h[i] - h[r]) / recL[i]), dh = Math.max(0, h[i] - h[r]);
+    fallCap[i] = Math.min(300 * smooth(0.006, 0.022, S), fallCap[r] + 0.8 * dh);
+    rapidCap[i] = Math.min(2.5 * smooth(0.0015, 0.005, S), rapidCap[r] + 0.8 * dh);
+  }
 
   // ---- 4. where the dangers belong ----
   const isSea = (x, y, z) => sampleMap({ N, S: G.S, ids: G.ids }, height, x, y, z) < 0;
@@ -447,7 +687,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   for (let i = 0; i < n; i++) { if (height[i] > 0) land++; maxH = Math.max(maxH, height[i]); minH = Math.min(minH, height[i]); }
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: land ${(land / n * 100).toFixed(0)}%, highest ${maxH.toFixed(0)} m, deepest ${minH.toFixed(0)} m`);
   return { N, S: G.S, n, ids: G.ids, P: Float32Array.from(P), height, mount, lake, level, flow, rec, plate, ocean,
-    quake, volc, tsunami, cyclone, monsoon };
+    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift };
 }
 
 // Which face a direction falls on, and its fractional grid position there.
@@ -462,6 +702,13 @@ function facePos(map, x, y, z, out) {
   return out;
 }
 const FP = [0, 0, 0];
+export const LAST = { node: 0, base: 0, i: 0, j: 0, ti: 0, tj: 0 }; // the grid node nearest the last sampleMapCubic
+
+// Bilinear lookup of another field at the same place as the last sampleMapCubic.
+export function sampleLast(map, field) {
+  const S = map.S, ids = map.ids, o = LAST.base + LAST.j * S + LAST.i, ti = LAST.ti, tj = LAST.tj;
+  return (field[ids[o]] * (1 - ti) + field[ids[o + 1]] * ti) * (1 - tj) + (field[ids[o + S]] * (1 - ti) + field[ids[o + S + 1]] * ti) * tj;
+}
 const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 
 // Smooth (bicubic) lookup: no visible creases along the grid lines.
@@ -470,6 +717,8 @@ export function sampleMapCubic(map, field, x, y, z) {
   const N = map.N, S = map.S, base = FP[0] * S * S, ids = map.ids;
   const fi = clamp(FP[1], 0, N - 1e-6), fj = clamp(FP[2], 0, N - 1e-6);
   const i = fi | 0, j = fj | 0, ti = fi - i, tj = fj - j;
+  LAST.node = ids[base + (tj < 0.5 ? j : j + 1) * S + (ti < 0.5 ? i : i + 1)];
+  LAST.base = base; LAST.i = i; LAST.j = j; LAST.ti = ti; LAST.tj = tj;
   const row = (jj) => {
     jj = clamp(jj, 0, N);
     const o = base + jj * S;
@@ -509,7 +758,10 @@ function nearRiversOn(map, f, x, y, z, R, qMin, fn) {
       const ee = ex * ex + ey * ey + ez * ez;
       const t = clamp(((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / ee, 0, 1);
       const dx = x - ax - t * ex, dy = y - ay - t * ey, dz = z - az - t * ez;
-      fn(a, b, t, Math.sqrt(dx * dx + dy * dy + dz * dz) * R);
+      // sideways distance only: the straight line between two map points dips
+      // below the ground (up to ~40 m mid-way), which must not count
+      const up = dx * x + dy * y + dz * z;
+      fn(a, b, t, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up)) * R);
     }
   }
 }

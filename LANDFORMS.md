@@ -14,10 +14,10 @@ Status:
 |---|---|---|
 | Mountain range (fold mountains) | Plates collide; long ridges along the collision line | Done (new engine: plates, then erosion) |
 | Isolated peak, inselberg | Hard rock left standing after the land around it wore away | To do |
-| Volcano: cone, shield, caldera, crater lake | Hotspots and plate edges | Partial: where they belong is on the new engine's map, and hotspots raise the ground; the cones themselves are to do |
-| Plateau, tableland | Uplifted flat rock layers | To do |
-| Mesa, butte | Plateau broken down by erosion, flat cap of hard rock | To do |
-| Escarpment | Long step between two levels, fault or erosion | To do |
+| Volcano: cone, shield, caldera, crater lake | Hotspots and plate edges | Done (new engine: cones on arcs and rifts, shields and island chains on hotspots, summit craters, calderas, crater lakes) |
+| Plateau, tableland | Uplifted flat rock layers | Done (new engine: layered uplands with flat benches on the hard beds) |
+| Mesa, butte | Plateau broken down by erosion, flat cap of hard rock | Done (new engine: hills in layered rock wear into flat-topped mesas and buttes) |
+| Escarpment | Long step between two levels, fault or erosion | Partial (cliffs of hard beds, tens of metres; big fault scarps to do) |
 | Ridge, arête, saddle, pass | Erosion between valleys; glaciers sharpen them | Partial |
 | Cirque, horn (glacial peaks) | Glaciers carving mountain heads | To do |
 | Hills, rolling hills, foothills | Low-level noise, old worn mountains | Now |
@@ -27,7 +27,7 @@ Status:
 |---|---|---|
 | River valley (V-shaped) | Rivers cutting down | Done (new engine; steeper in mountains) |
 | Glacial valley (U-shaped), fjord | Glaciers, then flooded by the sea | To do |
-| Canyon, gorge | River cutting through rising or layered rock | To do |
+| Canyon, gorge | River cutting through rising or layered rock | Done (new engine: canyons with stepped walls in layered rock; gorges below waterfalls) |
 | Ravine, gully | Small, steep stream cuts | To do |
 | Rift valley, graben | Plates pulling apart | Done (new engine, on land where plates part) |
 | Basin, endorheic lake basin | Low ground with no outlet to the sea | Done (new engine: basins fill into lakes) |
@@ -36,9 +36,9 @@ Status:
 ## 3. Cliffs and rock faces
 | Feature | How it forms | Status |
 |---|---|---|
-| Inland cliff, rock face | Hard rock layers, faults | Partial (steep noise) |
+| Inland cliff, rock face | Hard rock layers, faults | Done (new engine: hard beds stand as cliffs) |
 | Sea cliff | Waves undercutting the coast | To do |
-| Overhang | Soft rock eroded under hard rock (needs voxels: we have them) | To do |
+| Overhang | Soft rock eroded under hard rock (needs voxels: we have them) | To do (the rock hardness is already a 3D formula, ready for it) |
 | Natural arch, sea stack | Erosion through a thin rock wall | To do |
 | Hoodoo, rock pillar | Hard caps protecting soft columns | To do |
 | Boulder fields, scree and talus slopes | Rock falling from cliffs | Partial (loose gravel) |
@@ -52,15 +52,15 @@ Status:
 | Underground river and lake | Water running through caves | To do |
 | Lava tube | Flowing lava crusting over | To do |
 | Stalactites and stalagmites (small details) | Dripping mineral water | To do (detail models) |
-| Ore veins and mineral layers | Rock strata | To do |
+| Ore veins and mineral layers | Rock strata | Partial (hard and soft rock beds; ores to do) |
 
 ## 5. Water on land
 | Feature | How it forms | Status |
 |---|---|---|
-| Spring | Groundwater meeting the surface, often at the foot of a slope or a cliff | To do |
-| Stream, river, delta, meanders, oxbow lake | Rain running downhill to the sea | Partial (new engine: river networks and meanders; deltas and oxbows to do) |
-| Waterfall, cascade, rapids | River crossing a step of hard rock | To do |
-| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (new engine: basin lakes; glacial and crater lakes to do) |
+| Spring | Groundwater meeting the surface, often at the foot of a slope or a cliff | Done (new engine: every river starts at a spring pool in a valley head) |
+| Stream, river, delta, meanders, oxbow lake | Rain running downhill to the sea | Partial (new engine: river networks, meanders and deltas; oxbows to do) |
+| Waterfall, cascade, rapids | River crossing a step of hard rock | Done (new engine: falls over hard beds with gorges and plunge pools; rapids on fairly steep rivers) |
+| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (new engine: basin lakes, crater and caldera lakes; glacial and oxbow lakes to do) |
 | Marsh, swamp, bog, peat | Flat, wet, badly drained ground | To do |
 | Hot spring, geyser | Groundwater heated by volcanoes | To do |
 | Oasis | Spring in a desert | To do |
@@ -71,9 +71,9 @@ Status:
 | Beach | Sand left by waves | Now |
 | Bay, cove, cape, headland, peninsula | Sea eroding soft and hard rock unevenly | Partial |
 | Lagoon, sandbar, spit, barrier island | Sand carried along the coast | To do |
-| Estuary, delta | River mouths | To do |
+| Estuary, delta | River mouths | Partial (new engine: deltas with fans of channels; river mouths below sea level flood as estuaries) |
 | Coral reef, atoll | Warm shallow seas | To do |
-| Island, archipelago | Seafloor peaks, volcanoes | Now (random) |
+| Island, archipelago | Seafloor peaks, volcanoes | Done (new engine: volcanic island arcs, hotspot island chains, seamounts) |
 | Continental shelf, slope, ocean trench, mid-ocean ridge | Plates | Done (new engine; island arcs too) |
 
 ## 7. Ice and cold

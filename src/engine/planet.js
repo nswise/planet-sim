@@ -5,7 +5,7 @@
 
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
 import { MOON_RADIUS_KM } from '../environment.js';
-import { sampleMapCubic, nearRivers } from './tectonics.js';
+import { sampleMapCubic, sampleMap, sampleLast, nearRivers, LAST, VS, DS, RIVER_MIN } from './tectonics.js';
 
 export const R = MOON_RADIUS_KM * 1000;   // sea-level radius, metres
 export const MAX_UP = 9000;               // highest peaks (m above sea)
@@ -13,11 +13,30 @@ export const MAX_DOWN = 9000;             // deepest sea floor (m below sea)
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// the larger of a and b, rounded off over k metres (no crease where they meet)
+const smax = (a, b, k) => { const d = Math.abs(a - b); return d >= k ? Math.max(a, b) : Math.max(a, b) + (k - d) * (k - d) / (4 * k); };
+// Rock layers: beds LAYER metres thick; about a third are hard (sandstone,
+// basalt, limestone), the rest soft (shale, clay). Bed j is the one between
+// heights j * LAYER and (j + 1) * LAYER, before the shift.
+export const LAYER = 25;
+export const hardBed = (j) => { const s = Math.sin(j * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) < 0.3; };
+// The hard beds just below and above a (shifted) height: their tops, in
+// shifted metres, go to BEDS[0] and BEDS[1].
+const BEDS = [0, 0];
+function bedsAround(hs) {
+  const j = Math.floor(hs / LAYER);
+  let lo = j; while (lo > j - 16 && !hardBed(lo)) lo--;
+  let hi = j + 1; while (hi < j + 17 && !hardBed(hi)) hi++;
+  BEDS[0] = lo * LAYER; BEDS[1] = hi * LAYER;
+  return BEDS;
+}
+const VK = new Int32Array(3), VDIST = new Float64Array(3);
 
 // Fade factor for an octave of wavelength w when nothing finer than minWave is wanted.
 const keep = (w, minWave) => clamp(w / minWave - 1, 0, 1);
 const HW = [0, 0];
-const Q_MIN = 25; // smallest river drawn (m³/s, about a large stream)
+const Q_MIN = RIVER_MIN; // smallest river drawn (m³/s, about a large stream)
+const frac = (v) => v - Math.floor(v);
 
 export class PlanetShape {
   constructor(seed) {
@@ -49,7 +68,21 @@ export class PlanetShape {
     const map = this.map;
     if (!map) { out[0] = this.noiseHeight(x, y, z, minWave); out[1] = 0; return out; }
     const base = sampleMapCubic(map, map.height, x, y, z);
+    const node = LAST.node;
+    const layerHere = map.layer ? sampleLast(map, map.layer) : -1, shiftHere = map.shift ? sampleLast(map, map.shift) : 0;
     const mnt = clamp(sampleMapCubic(map, map.mount, x, y, z), 0, 1);
+    // volcanoes near here (the map lists up to 3 per grid point)
+    let nv = 0, vw = 0;
+    const V = map.vol;
+    if (map.vnear) for (let s = 0; s < 3; s++) {
+      const k = map.vnear[node * 3 + s];
+      if (k < 0) break;
+      const o = k * VS, dx = x - V[o], dy = y - V[o + 1], dz = z - V[o + 2];
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;
+      if (d > V[o + 15] * 1.2) continue;
+      VK[nv] = k; VDIST[nv++] = d;
+      vw = Math.max(vw, 1 - smooth(0.5 * V[o + 15], V[o + 15], d));
+    }
     const land = smooth(-40, 250, base);
     let h = base;
     const wx = x + 0.08 * this.nX(x * 3 + 7, y * 3, z * 3);
@@ -57,7 +90,7 @@ export class PlanetShape {
     const wz = z + 0.08 * this.nX(x * 3, y * 3, z * 3 + 7);
 
     // mountains: rough where the plates pushed the land up, and wherever it stands high
-    const mw = clamp(mnt * 1.3 + 0.8 * smooth(900, 3600, base), 0, 1) * land;
+    const mw = clamp(mnt * 1.3 + 0.8 * smooth(900, 3600, base), 0, 1) * land * (1 - vw);
     if (mw > 0.001) {
       let s = 0, amp = 0.5, fq = R / 16000, wgt = 1; // only shapes smaller than the map's grid
       for (let i = 0; i < 20; i++) {
@@ -87,7 +120,7 @@ export class PlanetShape {
       hl += a * k * this.nH(wx * f, wy * f, wz * f);
       a *= 0.5; f *= 2.1;
     }
-    h += Math.max(0, hl + 0.8) * 0.55 * (30 + 260 * land * (0.2 + 0.8 * this.nB(x * 13, y * 13, z * 13) ** 2)); // hills rise from the plains
+    h += (1 - vw) * Math.max(0, hl + 0.8) * 0.55 * (30 + 260 * land * (0.2 + 0.8 * this.nB(x * 13, y * 13, z * 13) ** 2)); // hills rise from the plains
     // abyssal hills on the deep sea floor
     h += (1 - smooth(-4000, -2500, base)) * 220 * this.nH(wx * 140, wy * 140, wz * 140);
     // fine detail
@@ -99,10 +132,55 @@ export class PlanetShape {
       d += a * k * this.nD(x * f, y * f, z * f);
       a *= 0.57; f *= 2.0;
     }
-    h += d * 110 * rough;
+    h += d * 110 * rough * (1 - 0.7 * vw);
+
+    // volcanoes: the cone, its crater or caldera, and a lake in some of them
+    let wl = 0;
+    for (let q = 0; q < nv; q++) {
+      const o = VK[q] * VS, dist = VDIST[q];
+      const H = V[o + 4], rc = V[o + 6], cd = V[o + 7], type = V[o + 8], age = V[o + 10], sd = V[o + 11];
+      // angle round the volcano, for lava lobes and gullies
+      const ex = V[o + 12], ey = V[o + 13], ez = V[o + 14];
+      const cx = V[o], cy = V[o + 1], cz = V[o + 2];
+      const fx = cy * ez - cz * ey, fy = cz * ex - cx * ez, fz = cx * ey - cy * ex;
+      const px = x - cx, py = y - cy, pz = z - cz;
+      const ang = Math.atan2(px * fx + py * fy + pz * fz, px * ex + py * ey + pz * ez);
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      // lava flows make the outline lobed (but not round the crater, so its rim stays level)
+      const lobe = smooth(rc, rc + 0.3 * V[o + 5], dist);
+      const Rb = V[o + 5] * (1 + lobe * (0.16 * this.nX(ca * 1.3 + sd, sa * 1.3, sd) + 0.07 * this.nX(ca * 4 + sd, sa * 4 + 3, sd)));
+      const t = dist / Rb;
+      if (t >= 1) continue;
+      const prof = (u) => (type === 0 ? (1 - u) * (1 - u) : (1 - u * u) * (1 - u * u));
+      let z0;
+      if (dist > rc) z0 = H * prof(t);
+      else {
+        // inside the crater: steep walls, and a flat floor in calderas
+        const u = dist / rc, rim = H * prof(rc / Rb);
+        const bowl = rc > 1500 ? 1 - smooth(0.7, 1, u) : 1 - u * u;
+        z0 = rim - cd * bowl;
+      }
+      const ur = (dist / rc - 1) / 0.15;
+      z0 += 0.15 * cd * Math.exp(-ur * ur); // a raised lip round the rim
+      // gullies running down the flanks, deeper on old volcanoes
+      const gN = clamp(V[o + 5] / 2200, 2, 9);
+      const g = this.nX(ca * gN + sd, sa * gN, dist / 3000 + sd);
+      const slope = 4 * t * (1 - t);
+      z0 -= (40 + 260 * age) * Math.min(1.5, H / 2500) * slope * (1 - smooth(0.03, 0.2, Math.abs(g)));
+      // older ones lose their sharp shape
+      const hv = V[o + 3] + z0 + d * (18 + 30 * age);
+      h = smax(h, hv, 120);
+      if (V[o + 9] > -1e8 && dist < rc) wl = Math.max(wl, V[o + 9]);
+    }
+
+    // layered rock (plateaus away from the mountains): soft beds wear back
+    // into slopes and hard beds stand as cliffs, so hills become mesas and
+    // buttes, and valleys become canyons with stepped walls
+    const layered = (layerHere >= 0 ? layerHere * smooth(80, 400, base) : this.layered(x, y, z, base)) * (1 - vw) * (1 - smooth(0.15, 0.5, mw));
+    let floorLev = -1e9; // the river's or lake's level nearby: cliffs never cut below it
+    let chan = 0;        // 1 in the middle of a river's channel, 0 outside it
 
     // rivers: valleys, flood plains and channels, carved down to the river's level
-    let wl = 0;
     if (land > 0 || base > -200) {
       // meanders: rivers wind instead of following the map's straight lines
       const m1 = 2200 / R, m2 = 380 / R;
@@ -112,12 +190,23 @@ export class PlanetShape {
       const ql = Math.hypot(qx, qy, qz); qx /= ql; qy /= ql; qz /= ql;
       // the nearest river (measured from its bank)
       let best = Infinity, bd = 0, bq = 0, lakeLev = -1e9, bA = 0, bB = 0, bt = 0;
+      let bts = -1;
       nearRivers(map, qx, qy, qz, R, Q_MIN, (A, B, t, dist) => {
-        const q = map.flow[A] + (map.flow[B] - map.flow[A]) * t * 0.5;
+        let q = map.flow[A] + (map.flow[B] - map.flow[A]) * t * 0.5;
+        let ts = -1;
+        if (map.spring[A]) {
+          // the river starts at a spring part-way down the first stretch, and widens from there
+          ts = 0.1 + 0.3 * frac(A * 0.6180339);
+          const L = R * Math.hypot(map.P[A * 3] - map.P[B * 3], map.P[A * 3 + 1] - map.P[B * 3 + 1], map.P[A * 3 + 2] - map.P[B * 3 + 2]);
+          if (t < ts - 0.12) return;
+          q *= 0.03 + 0.97 * smooth(ts, ts + 0.35, t);
+        }
         const hw = 1.3 * Math.sqrt(q);
-        if (dist - hw < best) { best = dist - hw; bd = dist; bq = q; bA = A; bB = B; bt = t; lakeLev = map.lake[A] > -1e8 ? map.lake[A] : -1e9; }
+        if (dist - hw < best) { best = dist - hw; bd = dist; bq = q; bA = A; bB = B; bt = t; bts = ts; lakeLev = map.lake[A] > -1e8 ? map.lake[A] : -1e9; }
       });
       if (best < Infinity) {
+        const h0 = h;
+        const pre = bts >= 0 && bt < bts; // above the spring: a dry valley head
         const hw = 1.3 * Math.sqrt(bq);            // half the channel's width (m)
         const depth = 0.4 * Math.pow(bq, 0.35);    // channel depth (m)
         const plain = hw * 3 + 40;                 // flat flood plain each side
@@ -125,20 +214,156 @@ export class PlanetShape {
         const P = map.P;
         let sx = P[bA * 3] + (P[bB * 3] - P[bA * 3]) * bt, sy = P[bA * 3 + 1] + (P[bB * 3 + 1] - P[bA * 3 + 1]) * bt, sz = P[bA * 3 + 2] + (P[bB * 3 + 2] - P[bA * 3 + 2]) * bt;
         const sl = Math.hypot(sx, sy, sz);
-        const floor = sampleMapCubic(map, map.height, sx / sl, sy / sl, sz / sl);
+        const floor = this.riverFloor(map, bA, bB, bt);
         // a lake has one level all over
         const lev = lakeLev > -1e8 ? Math.max(lakeLev, floor - 0.5) : floor - 0.5;
         // hills and mountains settle smoothly onto the flood plain: the steeper
         // the relief, the wider the valley it needs
         const relief = h - lev - 0.8;
-        const att = smooth(hw + plain * 0.5, hw + plain + 500 + 5 * Math.abs(relief), bd);
+        const att = smooth(hw + plain * 0.5, hw + plain + (500 + 5 * Math.abs(relief)) * (1 - 0.7 * layered), bd);
         if (lakeLev < -1e8 || relief > 0) h = lev + 0.8 + relief * att;
-        if (lakeLev < -1e8 && bd < hw && hw > minWave * 0.4) h = Math.min(h, lev - depth * (1 - (bd / hw) ** 2));
-        if (bd < hw + plain || (lakeLev > -1e8 && bd < 30000)) wl = Math.max(0, lev);
+        // waterfalls and rapids: where the river is steep its level goes down
+        // in steps instead of a smooth slope. The steps sit at fixed heights
+        // (the tops of rock layers), so every river crossing a layer falls
+        // there. Below each fall the river has cut a gorge back into the step,
+        // with a plunge pool at its foot.
+        let wlev = lev, pool = 0;
+        if (lakeLev < -1e8) {
+          const hA = map.height[bA], hB = map.height[bB];
+          // the allowances change with height (not distance), so the water never climbs
+          const u = hA - hB > 0.5 ? clamp((lev + 0.5 - hB) / (hA - hB), 0, 1) : 1 - bt;
+          const cf = map.fallCap[bB] + (map.fallCap[bA] - map.fallCap[bB]) * u;
+          const cr = map.rapidCap[bB] + (map.rapidCap[bA] - map.rapidCap[bB]) * u;
+          if (cr > 0.01 || cf > 0.01) {
+            const S = Math.max(0.002, this.riverSlope(map, bA, bB, bt));
+            // falls: the water stays on the top of a hard bed, then drops to the next one
+            let cutF = 0;
+            if (cf > 0.01) {
+              const sh = this.layerShift(sx / sl, sy / sl, sz / sl);
+              bedsAround(lev + sh);
+              const b0 = BEDS[0] - sh, b1 = BEDS[1] - sh, fh = b1 - b0;
+              const dz = (4 + 0.08 * fh) * S; // the fall's face, a few metres wide
+              const wf = lev > b1 - dz ? b0 + fh * smooth(b1 - dz, b1, lev) : b0;
+              cutF = Math.min(cf, (lev - wf) * 0.7); // the pools between falls still run gently downhill
+              const after = (b1 - dz - lev) / S; // metres below the fall
+              if (after > 0) pool = Math.exp(-((after / (0.3 * fh + hw + 4)) ** 2)) * Math.min(0.3 * fh, 30, 0.3 * cf);
+            }
+            // rapids: many small steps where the river is only fairly steep
+            const r0 = 2.5 * Math.floor(lev / 2.5), dr = 6 * S;
+            const wr = lev > r0 + 2.5 - dr ? r0 + 2.5 * smooth(r0 + 2.5 - dr, r0 + 2.5, lev) : r0;
+            wlev = lev - Math.max(cutF, Math.min(cr, lev - wr));
+          }
+        }
+        const cut = lev - wlev;
+        if (cut > 0.3) { const g = smooth(hw * 0.8, hw + 0.45 * cut + 5, bd); h = Math.min(h, wlev + 0.8 + (h - wlev - 0.8) * g); }
+        const hwp = hw * (1 + pool / 25);
+        if (lakeLev < -1e8 && bd < hwp && hw > minWave * 0.4 && !pre) h = Math.min(h, wlev - (depth + pool) * (1 - (bd / hwp) ** 2));
+        if ((bd < hw + plain && !pre) || (lakeLev > -1e8 && bd < 30000)) wl = Math.max(wl, wlev);
+        if (bts >= 0) {
+          // the valley closes off gradually above the spring
+          h = h0 + (h - h0) * smooth(bts - 0.12, bts, bt);
+          // the spring: a small pool where the water comes out of the ground
+          const L = R * Math.hypot(P[bA * 3] - P[bB * 3], P[bA * 3 + 1] - P[bB * 3 + 1], P[bA * 3 + 2] - P[bB * 3 + 2]);
+          const rp = 5 + 9 * frac(bA * 0.7548777), ds = Math.hypot((bt - bts) * L, bd);
+          if (ds < rp) { h = Math.min(h, wlev - 1.5 * (1 - (ds / rp) ** 2)); wl = Math.max(wl, wlev); }
+        }
+        floorLev = lakeLev > -1e8 ? Math.max(lakeLev, wlev) : wlev;
+        if (bd < hw && lakeLev < -1e8 && !pre) chan = 1 - (bd / hw) ** 2;
+      }
+    }
+    if (layered > 0.01) {
+      const sh = map.shift ? shiftHere : this.layerShift(x, y, z);
+      bedsAround(h + sh);
+      const b0 = BEDS[0], U = BEDS[1] - b0, c = LAYER / U;
+      const u = (h + sh - b0) / U, e = 0.07 * c; // the cliff takes only a sliver of the slope
+      // a bench on top of each hard bed, a slope steepening down the soft beds, then the cliff
+      const v = u < 1 - e ? (1 - c) * Math.pow(u / (1 - e), 1.7) : 1 - c + c * (u - 1 + e) / e;
+      let ht = b0 + v * U - sh;
+      const keep = Math.max(floorLev, wl) + 0.8; // never below the water nearby
+      if (ht < keep) ht = Math.min(h, keep);
+      h += (ht - h) * layered;
+    }
+    // deltas: a fan of flat, low land with branching channels where a big river meets the sea
+    if (map.dnear) for (let q = 0; q < 2; q++) {
+      const k = map.dnear[node * 2 + q];
+      if (k < 0) break;
+      const D = map.deltas, o = k * DS;
+      const vx = x - D[o], vy = y - D[o + 1], vz = z - D[o + 2];
+      const along = (vx * D[o + 3] + vy * D[o + 4] + vz * D[o + 5]) * R;
+      // sideways: across the seaward direction, along the ground
+      const sx2 = D[o + 1] * D[o + 5] - D[o + 2] * D[o + 4], sy2 = D[o + 2] * D[o + 3] - D[o] * D[o + 5], sz2 = D[o] * D[o + 4] - D[o + 1] * D[o + 3];
+      const side = (vx * sx2 + vy * sy2 + vz * sz2) * R;
+      const dist = Math.hypot(along, side), ang = Math.atan2(side, along);
+      const Rd = D[o + 6], half = D[o + 7] / 2, nch = D[o + 8], sd = D[o + 9];
+      const RdE = Rd * (1 + 0.18 * this.nX(ang * 1.7 + sd, sd, 3.3) + 0.08 * this.nX(ang * 6 + sd, sd + 2, 1.1));
+      let w = (1 - smooth(0.7, 1, Math.abs(ang) / half)) * (1 - smooth(0.8, 1, dist / RdE)) * smooth(0.02 * Rd, 0.1 * Rd, dist);
+      w *= 1 - smooth(30, 150, base);
+      // the plain: a few metres above the sea, lower towards the front
+      const hd = 0.6 + 2.8 * (1 - Math.min(1, dist / Rd)) + d * 0.8;
+      // all round the mouth, drowned low ground is filled up to the plain
+      const wb = (1 - smooth(0.35 * RdE, 0.6 * RdE, dist)) * (1 - smooth(5, 40, base));
+      if (wb > 0 && h < hd && !(wl > 0.01 && wl > h)) { // (rivers and lakes above the sea stay)
+        h += (hd - h) * wb; wl *= 1 - wb;
+        if (chan > 0) h = Math.min(h, -4 * chan); // the river's own channel runs on through it
+      }
+      if (w <= 0) continue;
+      h += (hd - h) * w;
+      wl *= 1 - w;
+      // the channels fan out from the river's mouth and wander as they go
+      const flow = D[o + 10];
+      for (let c = 0; c < nch; c++) {
+        const th = ((c + 0.5) / nch - 0.5) * 2 * half * 0.8 * smooth(0, 0.45 * Rd, dist)
+          + 0.25 * half * this.nX(dist / 9000 + c * 3.7 + sd, sd + c, 0.5) * smooth(0, 0.2 * Rd, dist);
+        const lat = (ang - th) * dist;
+        const hwc = 1.3 * Math.sqrt(flow / nch) * (1 - 0.5 * dist / Rd) * (1 + 0.3 * this.nX(dist / 3000, c + sd, 2.2));
+        if (Math.abs(lat) < hwc && dist < RdE * 1.05) h = Math.min(h, -2.5 * (1 - (lat / hwc) ** 2));
       }
     }
     out[0] = h; out[1] = wl;
     return out;
+  }
+
+  // The floor of the river from map point A to B, at t (0..1) along it: never rises downstream.
+  riverFloor(map, A, B, t) {
+    const o = map.rprof[A];
+    if (o < 0) return map.height[A] + (map.height[B] - map.height[A]) * t;
+    const f = t * 8, k = Math.min(7, f | 0), u = f - k;
+    const a = k === 0 ? map.height[A] : map.rfloor[o * 7 + k - 1];
+    const b = k === 7 ? map.height[B] : map.rfloor[o * 7 + k];
+    return a + (b - a) * u;
+  }
+
+  // How much the rock here is flat-lying layers (0..1): broad regions of the
+  // lower and middle uplands, not the mountain belts or the sea floor.
+  layered(x, y, z, base) {
+    const r = this.nC(x * 4.2 + 11.3, y * 4.2, z * 4.2) + 0.4 * this.nC(x * 11, y * 11 + 4.4, z * 11);
+    return smooth(0.05, 0.35, r) * smooth(80, 400, base);
+  }
+  // How hard the rock is at height hgt (m above sea) over a direction: 1 hard, 0.25 soft.
+  // A formula in 3D, so cliffs, overhangs and caves can follow the beds later.
+  hardness(x, y, z, hgt) {
+    const j = Math.floor((hgt + this.layerShift(x, y, z)) / LAYER);
+    return hardBed(j + 1) ? 1 : 0.25;
+  }
+
+  // How steep a river is (drop per metre) at a point t along its map segment
+  // A -> B, blended between the two nodes so it has no jumps.
+  riverSlope(map, A, B, t) {
+    const sA = this.segSlope(map, A), C = map.rec[B];
+    const sB = C >= 0 && !map.ocean[B] ? this.segSlope(map, B) : sA;
+    return sA + (sB - sA) * t;
+  }
+  segSlope(map, A) {
+    const B = map.rec[A], P = map.P;
+    if (B < 0) return 0;
+    const L = Math.hypot(P[A * 3] - P[B * 3], P[A * 3 + 1] - P[B * 3 + 1], P[A * 3 + 2] - P[B * 3 + 2]) * R;
+    return Math.max(0, (map.height[A] - map.height[B]) / L);
+  }
+  // Rock beds are LAYER m thick, nearly flat, gently tilted and folded: the
+  // height of every bed is shifted by this many metres here.
+  layerShift(x, y, z) {
+    if (this.map && this.map.shift) return sampleMap(this.map, this.map.shift, x, y, z);
+    return 400 * this.nC(x * 7 + 3.1, y * 7, z * 7) + 60 * this.nC(x * 30, y * 30 + 7.7, z * 30);
   }
 
   noiseHeight(x, y, z, minWave = 1) {
