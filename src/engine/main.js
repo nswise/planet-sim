@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { R } from './planet.js';
 import { Terrain, LEVELS } from './lod.js';
-import { groundMaterial, waterMaterial } from './materials.js';
+import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
 import workerSrc from '../../build/world-worker.txt';
@@ -17,7 +17,10 @@ const params = new URLSearchParams(location.hash.slice(1));
 const num = (k, d) => (params.has(k) && !isNaN(+params.get(k)) ? +params.get(k) : d);
 
 // ---------- scene ----------
+installAtmosphere(); // aerial perspective replaces three.js's fog (see materials.js)
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 $('view').appendChild(renderer.domElement);
@@ -28,8 +31,14 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
 const sun = new THREE.DirectionalLight(0xfff2e0, 3);
-const hemi = new THREE.HemisphereLight(0x9cc4ff, 0x40362a, 0.6);
-scene.add(sun, sun.target, hemi);
+// sun shadows for the nearby ground: a box a few km wide that follows the eye
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 10; sun.shadow.camera.far = 80000;
+sun.shadow.bias = -0.0002;
+const hemi = new THREE.HemisphereLight(0x8fb8f0, 0x3a3226, 0.5);
+const skyMesh = skyDome();
+scene.add(sun, sun.target, hemi, skyMesh);
+// fog is used only under water; above it the air is drawn by the aerial perspective
 scene.fog = new THREE.FogExp2(0xa8c4e0, 0);
 
 const seed = params.get('seed') || 'Talveno';
@@ -137,8 +146,13 @@ for (const [id, sc] of [['tPause', 0], ['tNormal', 60], ['tFast', 3600]]) $(id).
 let last = performance.now(), frameNo = 0;
 const GW = [0, 0];
 const LAZY = params.get('lazy') === '1';
-const sky = new THREE.Color(), night = new THREE.Color(0.004, 0.006, 0.014), day = new THREE.Color(0.32, 0.55, 0.92), dusk = new THREE.Color(0.9, 0.45, 0.2);
-const space = new THREE.Color(0, 0, 0), sea = new THREE.Color(0.02, 0.12, 0.2);
+const sky = new THREE.Color(), space = new THREE.Color(0, 0, 0), sea = new THREE.Color(0.02, 0.12, 0.2);
+// sky colours (linear): pale blue haze at the horizon, deeper blue overhead
+const hazeDay = new THREE.Color(0.50, 0.62, 0.80), zenithDay = new THREE.Color(0.11, 0.26, 0.62);
+const duskTint = new THREE.Color(1.5, 0.8, 0.5), nightFloor = new THREE.Color(0.003, 0.004, 0.008), sunLow = new THREE.Color(1, 0.62, 0.35);
+const horizon = new THREE.Color(), zenith = new THREE.Color(), tmpC = new THREE.Color();
+const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-grey from about 20 km
+const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 // What nature can throw at this place, from the world map.
 function hazards(u) {
@@ -203,25 +217,76 @@ function step() {
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
 
   // light and sky
-  const sd = U.dot(sunDir);
+  const sd = U.dot(sunDir);                                  // the sun's height in the sky (sine)
   const dayF = THREE.MathUtils.smoothstep(sd, -0.12, 0.15);
-  const duskF = Math.max(0, 1 - Math.abs(sd) / 0.18) * 0.7;
+  const duskF = (1 - THREE.MathUtils.smoothstep(sd, 0, 0.35)) * dayF;
   const air = 1 - THREE.MathUtils.smoothstep(alt, 2e4, 1.2e5);
-  sun.position.copy(sunDir).multiplyScalar(1000);
-  sun.intensity = 3.0 * THREE.MathUtils.smoothstep(sd, -0.1, 0.05) + (1 - air) * 3 * 0;
-  if (alt > 1e5) sun.intensity = 3.0;
-  hemi.intensity = 0.15 + 0.55 * dayF;
-  sky.copy(night).lerp(day, dayF).lerp(dusk, duskF * dayF);
   const under = r < R + wl && gH < wl;
+  sun.intensity = 3.0 * THREE.MathUtils.smoothstep(sd, -0.1, 0.05);
+  if (alt > 1e5) sun.intensity = 3.0;
+  // a low sun shines through more air: warmer
+  sun.color.setRGB(1, 0.95, 0.88).lerp(sunLow, duskF * air);
+  hemi.position.copy(U);                                     // sky light comes from local up, not world +Y
+  hemi.intensity = 0.06 + 0.34 * dayF;
+  // horizon and haze colour: the same formula as apHaze() in materials.js
+  horizon.copy(hazeDay).multiplyScalar(dayF);
+  horizon.lerp(tmpC.copy(horizon).multiply(duskTint), duskF).add(nightFloor);
+  zenith.copy(zenithDay).multiplyScalar(dayF).lerp(tmpC.copy(zenithDay).multiply(duskTint).multiplyScalar(0.5 * dayF), duskF * 0.6).add(nightFloor);
+  const su = skyMesh.material.uniforms;
+  su.uUp.value.copy(U); su.uSun.value.copy(sunDir);
+  su.uHorizon.value.copy(horizon).multiplyScalar(Math.max(air, 0.0));
+  su.uZenith.value.copy(zenith).multiplyScalar(air);
+  su.uSunCol.value.copy(sun.color).multiplyScalar(THREE.MathUtils.smoothstep(sd, -0.05, 0.02) * (0.3 + 0.7 * air) + (1 - air));
+  su.uGlow.value = 0.4 + 0.6 * air;
+  skyMesh.visible = !under;
+  // aerial perspective (materials.js): eye's up and height, sun, haze
+  atmosphere.a[0] = U.x; atmosphere.a[1] = U.y; atmosphere.a[2] = U.z; atmosphere.a[3] = r - R;
+  atmosphere.b[0] = sunDir.x; atmosphere.b[1] = sunDir.y; atmosphere.b[2] = sunDir.z; atmosphere.b[3] = under ? 0 : HAZE;
+  atmosphere.c[0] = hazeDay.r; atmosphere.c[1] = hazeDay.g; atmosphere.c[2] = hazeDay.b; atmosphere.c[3] = 0.8;
+  atmosphere.cam[0] = pos.x; atmosphere.cam[1] = pos.y; atmosphere.cam[2] = pos.z;
   if (under) {
     sky.copy(sea).multiplyScalar(0.3 + 0.7 * dayF);
     scene.fog.density = 1 / 25;
+    scene.background = sky;
   } else {
-    sky.lerp(space, 1 - air);
-    scene.fog.density = air * Math.exp(-Math.max(alt, 0) / 9000) / 60000;
+    scene.fog.density = 0;
+    scene.background = space;
   }
-  scene.background = sky;
-  scene.fog.color.copy(sky).lerp(new THREE.Color(0.75, 0.82, 0.9), 0.25 * dayF * (under ? 0 : 1));
+  scene.fog.color.copy(sky);
+
+  // sun shadows near the eye (off high up, at night and under water)
+  const wantShadow = !under && sd > -0.03 && alt < (sun.castShadow ? 60000 : 40000);
+  if (wantShadow !== sun.castShadow) sun.castShadow = wantShadow;
+  if (frameNo % 15 === 0) {
+    for (const g of terrain.root.children) for (const m of g.children) {
+      if (m.userData.shadowSet) continue;
+      m.userData.shadowSet = true;
+      m.receiveShadow = true;
+      m.castShadow = !!m.geometry.attributes.aMat;   // ground casts, the sea only receives
+    }
+  }
+  if (sun.castShadow) {
+    // box half-width: 400 m when walking, growing with height, in steps so texels stay put
+    const hs = Math.min(6400, 400 * 2 ** Math.ceil(Math.log2(Math.max(1, (alt * 2.5 + 300) / 400))));
+    const sc = sun.shadow.camera;
+    if (sc.right !== hs) { sc.left = sc.bottom = -hs; sc.right = sc.top = hs; sc.updateProjectionMatrix(); }
+    // centred on the ground a little ahead of the eye
+    fwdH.copy(F).addScaledVector(U, -F.dot(U));
+    if (fwdH.lengthSq() > 1e-6) fwdH.normalize();
+    shCtr.copy(U).multiplyScalar(-Math.max(0, alt)).addScaledVector(fwdH, hs * 0.55);
+    // snap to whole texels measured from the moon's centre, so edges don't crawl as you move
+    shX.crossVectors(Y_AXIS, sunDir).normalize(); shY.crossVectors(sunDir, shX);
+    const tx = (2 * hs) / sun.shadow.mapSize.x;
+    const ax = pos.dot(shX) + shCtr.dot(shX), ay = pos.dot(shY) + shCtr.dot(shY);
+    shCtr.addScaledVector(shX, Math.round(ax / tx) * tx - ax).addScaledVector(shY, Math.round(ay / tx) * tx - ay);
+    sun.target.position.copy(shCtr);
+    sun.position.copy(shCtr).addScaledVector(sunDir, 40000);
+    sun.shadow.normalBias = tx * 1.5;
+  } else {
+    sun.target.position.set(0, 0, 0);
+    sun.position.copy(sunDir).multiplyScalar(1000);
+  }
+  sun.target.updateMatrixWorld();
 
   // lazy=1 (for test pictures on machines without a graphics card): draw rarely while chunks load
   if (!LAZY || frameNo % 60 === 0 || (terrain.ready && !terrain.stats.queued && !terrain.stats.building)) renderer.render(scene, camera);
