@@ -566,6 +566,45 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
       shift[i] = 400 * nl(x * 7 + 3.1, y * 7, z * 7 + 50) + 60 * nl(x * 30, y * 30 + 7.7, z * 30 + 50);
     }
   }
+  // glaciers of the ice ages: how strongly ice filled each valley (0..1).
+  // A valley held a glacier when the highest ground above it rose over the
+  // snowline; the ice flowed down until the air got too warm for it, and
+  // near the poles it reached the sea and carved fjords.
+  const glacier = new Float32Array(n);
+  {
+    const maxUp = Float32Array.from(height);
+    for (let a = count - 1; a >= 0; a--) { const i = order[a], r = rec[i]; if (r >= 0 && maxUp[i] > maxUp[r]) maxUp[r] = maxUp[i]; }
+    // mean temperature (°C), the same formula as PlanetShape.temperature, 5 °C colder in the ice ages
+    const temp = (i, hh) => 28 - 48 * Math.pow(Math.abs(P[i * 3 + 1]), 1.4) - 5.1 * Math.max(0, hh) / 1000 - 5;
+    for (let i = 0; i < n; i++) {
+      if (ocean[i]) continue;
+      glacier[i] = smooth(-1, -7, temp(i, maxUp[i])) * smooth(6, 1, temp(i, height[i]));
+    }
+  }
+  // glacial work (0..1): ice cut U-shaped troughs and cirques only where it
+  // had relief to work on, not on the plains
+  const glac = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!(glacier[i] > 0)) continue;
+    let mx = height[i];
+    for (let q = start[i]; q < start[i + 1]; q++) mx = Math.max(mx, height[nb[q]]);
+    glac[i] = glacier[i] * Math.max(smooth(150, 700, mx - height[i]), smooth(0.15, 0.5, mount[i]));
+  }
+  // fjords: where a glacier reached the sea it scoured its trough far below
+  // sea level. fjord[i] is how far below the river's floor the trough goes;
+  // it is set from the sea upwards and never grows going upstream, so the
+  // floor (and the water) still only goes downhill
+  const fjord = new Float32Array(n);
+  for (let a = 0; a < count; a++) {
+    const i = order[a], r = rec[i];
+    if (ocean[i] || r < 0 || flow[i] < RIVER_MIN) continue;
+    const own = 700 * glac[i] * (1 - smooth(0, 1100, height[i]));
+    fjord[i] = ocean[r] ? own : Math.min(own, fjord[r]);
+    if (fjord[i] < 1) fjord[i] = 0;
+  }
+  // past the coast the trough shallows again (the sill at a fjord's mouth)
+  for (let i = 0; i < n; i++) { const r = rec[i]; if (!ocean[i] && r >= 0 && ocean[r]) fjord[r] = Math.max(fjord[r], 0.4 * fjord[i]); }
+  log(`fjords: ${(() => { let c = 0; for (let i = 0; i < n; i++) if (!ocean[i] && rec[i] >= 0 && ocean[rec[i]] && fjord[i] > 150) c++; return c; })()} glaciated land: ${(() => { let c = 0, l = 0; for (let i = 0; i < n; i++) if (!ocean[i]) { l++; if (glac[i] > 0.5) c++; } return Math.round(100 * c / l); })()}%`);
   // springs: where a river begins (no river flows into that map point)
   const spring = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (!ocean[i] && flow[i] >= RIVER_MIN && rec[i] >= 0) spring[i] = 1;
@@ -578,7 +617,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
     const dr = mulberry32(hashString(String(seed) + '/deltas'));
     for (let i = 0; i < n; i++) {
       const r = rec[i];
-      if (ocean[i] || r < 0 || !ocean[r] || flow[i] < 800 || height[i] > 20) continue;
+      if (ocean[i] || r < 0 || !ocean[r] || flow[i] < 800 || height[i] > 20 || fjord[i] > 30) continue;
       // seaward direction, along the ground
       let tx = P[r * 3] - P[i * 3], ty = P[r * 3 + 1] - P[i * 3 + 1], tz = P[r * 3 + 2] - P[i * 3 + 2];
       const up = tx * P[i * 3] + ty * P[i * 3 + 1] + tz * P[i * 3 + 2];
@@ -687,7 +726,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   for (let i = 0; i < n; i++) { if (height[i] > 0) land++; maxH = Math.max(maxH, height[i]); minH = Math.min(minH, height[i]); }
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: land ${(land / n * 100).toFixed(0)}%, highest ${maxH.toFixed(0)} m, deepest ${minH.toFixed(0)} m`);
   return { N, S: G.S, n, ids: G.ids, P: Float32Array.from(P), height, mount, lake, level, flow, rec, plate, ocean,
-    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift };
+    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord };
 }
 
 // Which face a direction falls on, and its fractional grid position there.

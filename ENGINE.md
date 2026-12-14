@@ -51,7 +51,8 @@ The moon in our physics (environment.js) is 5,097 km in radius, bigger than Mars
      - **Done:** deltas where big rivers reach a low coast: flat land a few metres above the sea, built out into it, with the river splitting into a fan of wandering channels.
      - **Done:** springs. Every river starts at a small pool, in a valley head that closes off gradually above it.
      - Fixed: narrow rivers used to vanish in the middle of each map stretch (the straight line between two map points dips below the ground).
-   - Glaciers carve U-valleys and fjords near the poles and on high peaks.
+     - **Done:** glaciers' work. The map works out where ice-age glaciers filled the valleys (where the ground above a valley rose over the snowline, down to where the air was too warm), only where there was relief to carve. There the valleys are U-shaped (a wide flat floor and steep walls) and straighter; every glaciated river head has a cirque, a bowl with a steep back wall, most with a small lake (a tarn). Where the glaciers reached the sea they scoured fjords several hundred metres below sea level, broad near the sea and narrowing inland; the trough's depth never grows upstream, so water still never runs uphill. About 9% of the land shows glacial work.
+     - Not yet: hanging side valleys, moraines, ribbon lakes in over-deepened troughs, today's glaciers as ice (snow cover only).
    - 3D terms in the formula make caves, grottoes, arches, sinkholes and lava tubes.
    - The checklist is LANDFORMS.md.
 3. **Digging and physics on the new ground.**

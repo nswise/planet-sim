@@ -70,6 +70,7 @@ export class PlanetShape {
     const base = sampleMapCubic(map, map.height, x, y, z);
     const node = LAST.node;
     const layerHere = map.layer ? sampleLast(map, map.layer) : -1, shiftHere = map.shift ? sampleLast(map, map.shift) : 0;
+    const glacHere = map.glac ? sampleLast(map, map.glac) : 0;
     const mnt = clamp(sampleMapCubic(map, map.mount, x, y, z), 0, 1);
     // volcanoes near here (the map lists up to 3 per grid point)
     let nv = 0, vw = 0;
@@ -183,7 +184,8 @@ export class PlanetShape {
     // rivers: valleys, flood plains and channels, carved down to the river's level
     if (land > 0 || base > -200) {
       // meanders: rivers wind instead of following the map's straight lines
-      const m1 = 2200 / R, m2 = 380 / R;
+      // (glaciers straightened their valleys: little winding where the ice was)
+      const m1 = 2200 * (1 - 0.75 * glacHere) / R, m2 = 380 * (1 - 0.6 * glacHere) / R;
       let qx = x + m1 * this.nX(x * 520 + 3, y * 520, z * 520) + m2 * this.nX(x * 2600, y * 2600 + 5, z * 2600);
       let qy = y + m1 * this.nX(x * 520, y * 520 + 3, z * 520) + m2 * this.nX(x * 2600, y * 2600, z * 2600 + 5);
       let qz = z + m1 * this.nX(x * 520, y * 520, z * 520 + 3) + m2 * this.nX(x * 2600 + 5, y * 2600, z * 2600);
@@ -216,12 +218,28 @@ export class PlanetShape {
         const sl = Math.hypot(sx, sy, sz);
         const floor = this.riverFloor(map, bA, bB, bt);
         // a lake has one level all over
-        const lev = lakeLev > -1e8 ? Math.max(lakeLev, floor - 0.5) : floor - 0.5;
+        let lev = lakeLev > -1e8 ? Math.max(lakeLev, floor - 0.5) : floor - 0.5;
+        // glaciers: how strongly the ice shaped this valley, and how far below
+        // the floor it scoured near the sea (a fjord, flooded by the sea)
+        let gU = 0, fd = 0;
+        if (map.glac && lakeLev < -1e8) {
+          gU = map.glac[bA] + (map.glac[bB] - map.glac[bA]) * bt;
+          fd = map.fjord[bA] + (map.fjord[bB] - map.fjord[bA]) * bt;
+          lev -= fd;
+        }
         // hills and mountains settle smoothly onto the flood plain: the steeper
         // the relief, the wider the valley it needs
         const relief = h - lev - 0.8;
-        const att = smooth(hw + plain * 0.5, hw + plain + (500 + 5 * Math.abs(relief)) * (1 - 0.7 * layered), bd);
+        let att = smooth(hw + plain * 0.5, hw + plain + (500 + 5 * Math.abs(relief)) * (1 - 0.7 * layered), bd);
+        if (gU > 0.01) {
+          // a glacier's trough: a wide flat floor and steep walls (U, not V)
+          const Wu = hw + plain + Math.min(2500, 120 + 40 * Math.sqrt(bq)) + 1.5 * fd; // fjords are broad
+          const u = clamp((bd - Wu) / (250 + 0.9 * Math.abs(relief)), 0, 1);
+          att += (u * u * (2 - u) - att) * gU;
+        }
         if (lakeLev < -1e8 || relief > 0) h = lev + 0.8 + relief * att;
+        // a fjord's floor dips towards its middle, so its head ends rounded
+        if (fd > 1 && bd < hw + plain + 1.5 * fd) h -= Math.min(150, fd) * (1 - (bd / (hw + plain + 1.5 * fd)) ** 2);
         // waterfalls and rapids: where the river is steep its level goes down
         // in steps instead of a smooth slope. The steps sit at fixed heights
         // (the tops of rock layers), so every river crossing a layer falls
@@ -266,6 +284,22 @@ export class PlanetShape {
           const L = R * Math.hypot(P[bA * 3] - P[bB * 3], P[bA * 3 + 1] - P[bB * 3 + 1], P[bA * 3 + 2] - P[bB * 3 + 2]);
           const rp = 5 + 9 * frac(bA * 0.7548777), ds = Math.hypot((bt - bts) * L, bd);
           if (ds < rp) { h = Math.min(h, wlev - 1.5 * (1 - (ds / rp) ** 2)); wl = Math.max(wl, wlev); }
+          if (gU > 0.05) {
+            // a cirque: the glacier's head scooped out a bowl with a steep back
+            // wall just above the spring, often holding a small lake (a tarn)
+            const rc = (800 + 1000 * frac(bA * 0.381966)) * (0.5 + 0.5 * gU);
+            const dc = Math.hypot((bt - bts) * L + 0.5 * rc, bd);
+            if (dc < 1.15 * rc) {
+              const wb = smooth(0.3 * rc, 1.15 * rc, dc);
+              const hb = wlev + 0.8 + Math.max(0, h0 - wlev - 0.8) * wb * wb;
+              if (hb < h) h -= (h - hb) * gU;
+              const rt = 0.28 * rc, dt = Math.hypot((bt - bts) * L + rt, bd);
+              if (dt < rt && gU > 0.3) {
+                h = Math.min(h, wlev - (3 + 12 * frac(bA * 0.5698403)) * (1 - (dt / rt) ** 2));
+                wl = Math.max(wl, wlev);
+              }
+            }
+          }
         }
         floorLev = lakeLev > -1e8 ? Math.max(lakeLev, wlev) : wlev;
         if (bd < hw && lakeLev < -1e8 && !pre) chan = 1 - (bd / hw) ** 2;

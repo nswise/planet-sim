@@ -19,14 +19,14 @@ Status:
 | Mesa, butte | Plateau broken down by erosion, flat cap of hard rock | Done (new engine: hills in layered rock wear into flat-topped mesas and buttes) |
 | Escarpment | Long step between two levels, fault or erosion | Partial (cliffs of hard beds, tens of metres; big fault scarps to do) |
 | Ridge, arête, saddle, pass | Erosion between valleys; glaciers sharpen them | Partial |
-| Cirque, horn (glacial peaks) | Glaciers carving mountain heads | To do |
+| Cirque, horn (glacial peaks) | Glaciers carving mountain heads | Partial (new engine: a cirque with a steep back wall at every glaciated river head, most with a tarn; horns where cirques meet to do) |
 | Hills, rolling hills, foothills | Low-level noise, old worn mountains | Now |
 
 ## 2. Valleys and cuts
 | Feature | How it forms | Status |
 |---|---|---|
 | River valley (V-shaped) | Rivers cutting down | Done (new engine; steeper in mountains) |
-| Glacial valley (U-shaped), fjord | Glaciers, then flooded by the sea | To do |
+| Glacial valley (U-shaped), fjord | Glaciers, then flooded by the sea | Done (new engine: ice-age glaciers where the ground rose over the snowline; U-shaped, straighter valleys; fjords hundreds of metres deep where they reach the sea. Hanging side valleys to do) |
 | Canyon, gorge | River cutting through rising or layered rock | Done (new engine: canyons with stepped walls in layered rock; gorges below waterfalls) |
 | Ravine, gully | Small, steep stream cuts | To do |
 | Rift valley, graben | Plates pulling apart | Done (new engine, on land where plates part) |
@@ -60,7 +60,7 @@ Status:
 | Spring | Groundwater meeting the surface, often at the foot of a slope or a cliff | Done (new engine: every river starts at a spring pool in a valley head) |
 | Stream, river, delta, meanders, oxbow lake | Rain running downhill to the sea | Partial (new engine: river networks, meanders and deltas; oxbows to do) |
 | Waterfall, cascade, rapids | River crossing a step of hard rock | Done (new engine: falls over hard beds with gorges and plunge pools; rapids on fairly steep rivers) |
-| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (new engine: basin lakes, crater and caldera lakes; glacial and oxbow lakes to do) |
+| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (new engine: basin lakes, crater and caldera lakes, tarns in cirques; ribbon lakes and oxbow lakes to do) |
 | Marsh, swamp, bog, peat | Flat, wet, badly drained ground | To do |
 | Hot spring, geyser | Groundwater heated by volcanoes | To do |
 | Oasis | Spring in a desert | To do |

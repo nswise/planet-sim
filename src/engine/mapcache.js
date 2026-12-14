@@ -3,7 +3,7 @@
 // If the browser refuses storage, everything still works, just slower.
 
 const DB = 'moon-world-maps', STORE = 'maps';
-export const MAP_VERSION = 4; // bump when tectonics.js changes its output
+export const MAP_VERSION = 5; // bump when tectonics.js changes its output
 
 function open() {
   return new Promise((resolve, reject) => {
