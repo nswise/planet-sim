@@ -23,6 +23,7 @@ export const hardBed = (j) => { const s = Math.sin(j * 127.1 + 311.7) * 43758.54
 // The hard beds just below and above a (shifted) height: their tops, in
 // shifted metres, go to BEDS[0] and BEDS[1].
 const BEDS = [0, 0];
+const FALL = [0, 0, 0, 0];
 function bedsAround(hs) {
   const j = Math.floor(hs / LAYER);
   let lo = j; while (lo > j - 16 && !hardBed(lo)) lo--;
@@ -180,6 +181,7 @@ export class PlanetShape {
     const layered = (layerHere >= 0 ? layerHere * smooth(80, 400, base) : this.layered(x, y, z, base)) * (1 - vw) * (1 - smooth(0.15, 0.5, mw));
     let floorLev = -1e9; // the river's or lake's level nearby: cliffs never cut below it
     let chan = 0;        // 1 in the middle of a river's channel, 0 outside it
+    let rivA = -1, rivT = 0, rivBd = 1e9, rivEdge = 0, rivW = -1e9, rivDepth = 0, rivHw = 0; // the nearest river, for the deltas
 
     // rivers: valleys, flood plains and channels, carved down to the river's level
     if (land > 0 || base > -200) {
@@ -216,17 +218,18 @@ export class PlanetShape {
         const P = map.P;
         let sx = P[bA * 3] + (P[bB * 3] - P[bA * 3]) * bt, sy = P[bA * 3 + 1] + (P[bB * 3 + 1] - P[bA * 3 + 1]) * bt, sz = P[bA * 3 + 2] + (P[bB * 3 + 2] - P[bA * 3 + 2]) * bt;
         const sl = Math.hypot(sx, sy, sz);
-        const floor = this.riverFloor(map, bA, bB, bt);
-        // a lake has one level all over
-        let lev = lakeLev > -1e8 ? Math.max(lakeLev, floor - 0.5) : floor - 0.5;
+        // the river's (or lake's) level here: from the map's levels, which never
+        // rise downstream, so neither does this
+        const lev0 = this.riverLevel(map, bA, bB, bt);
         // glaciers: how strongly the ice shaped this valley, and how far below
-        // the floor it scoured near the sea (a fjord, flooded by the sea)
+        // the floor it scoured near the sea (a fjord, flooded by the sea).
+        // The fjord's depth only grows downstream, so it only lowers the water.
         let gU = 0, fd = 0;
         if (map.glac && lakeLev < -1e8) {
           gU = map.glac[bA] + (map.glac[bB] - map.glac[bA]) * bt;
           fd = map.fjord[bA] + (map.fjord[bB] - map.fjord[bA]) * bt;
-          lev -= fd;
         }
+        const lev = lev0 - fd;
         // hills and mountains settle smoothly onto the flood plain: the steeper
         // the relief, the wider the valley it needs
         const relief = h - lev - 0.8;
@@ -237,9 +240,13 @@ export class PlanetShape {
           const u = clamp((bd - Wu) / (250 + 0.9 * Math.abs(relief)), 0, 1);
           att += (u * u * (2 - u) - att) * gU;
         }
-        if (lakeLev < -1e8 || relief > 0) h = lev + 0.8 + relief * att;
-        // a fjord's floor dips towards its middle, so its head ends rounded
-        if (fd > 1 && bd < hw + plain + 1.5 * fd) h -= Math.min(150, fd) * (1 - (bd / (hw + plain + 1.5 * fd)) ** 2);
+        if (relief > 0) h = lev + 0.8 + relief * att;
+        else if (lakeLev < -1e8) {
+          // ground lower than the river nearby: the river keeps banks of its own
+          h = lev + 0.8 + relief * smooth(hw + plain + 10, hw + plain + 300 + 5 * Math.abs(relief), bd);
+        }
+        // a fjord's floor curves up towards its sides, so its head ends rounded
+        if (fd > 1) h += Math.min(150, fd) * Math.min(1, (bd / (hw + plain + 1.5 * fd)) ** 2);
         // waterfalls and rapids: where the river is steep its level goes down
         // in steps instead of a smooth slope. The steps sit at fixed heights
         // (the tops of rock layers), so every river crossing a layer falls
@@ -247,29 +254,12 @@ export class PlanetShape {
         // with a plunge pool at its foot.
         let wlev = lev, pool = 0;
         if (lakeLev < -1e8) {
-          const hA = map.height[bA], hB = map.height[bB];
-          // the allowances change with height (not distance), so the water never climbs
-          const u = hA - hB > 0.5 ? clamp((lev + 0.5 - hB) / (hA - hB), 0, 1) : 1 - bt;
-          const cf = map.fallCap[bB] + (map.fallCap[bA] - map.fallCap[bB]) * u;
-          const cr = map.rapidCap[bB] + (map.rapidCap[bA] - map.rapidCap[bB]) * u;
-          if (cr > 0.01 || cf > 0.01) {
+          wlev = this.riverWater(map, bA, bB, bt, lev0) - fd;
+          const F = FALL;
+          if (F[3] > 0.01) {
             const S = Math.max(0.002, this.riverSlope(map, bA, bB, bt));
-            // falls: the water stays on the top of a hard bed, then drops to the next one
-            let cutF = 0;
-            if (cf > 0.01) {
-              const sh = this.layerShift(sx / sl, sy / sl, sz / sl);
-              bedsAround(lev + sh);
-              const b0 = BEDS[0] - sh, b1 = BEDS[1] - sh, fh = b1 - b0;
-              const dz = (4 + 0.08 * fh) * S; // the fall's face, a few metres wide
-              const wf = lev > b1 - dz ? b0 + fh * smooth(b1 - dz, b1, lev) : b0;
-              cutF = Math.min(cf, (lev - wf) * 0.7); // the pools between falls still run gently downhill
-              const after = (b1 - dz - lev) / S; // metres below the fall
-              if (after > 0) pool = Math.exp(-((after / (0.3 * fh + hw + 4)) ** 2)) * Math.min(0.3 * fh, 30, 0.3 * cf);
-            }
-            // rapids: many small steps where the river is only fairly steep
-            const r0 = 2.5 * Math.floor(lev / 2.5), dr = 6 * S;
-            const wr = lev > r0 + 2.5 - dr ? r0 + 2.5 * smooth(r0 + 2.5 - dr, r0 + 2.5, lev) : r0;
-            wlev = lev - Math.max(cutF, Math.min(cr, lev - wr));
+            const after = (F[1] - F[2] - lev0) / S; // metres below the fall
+            if (after > 0) pool = Math.exp(-((after / (0.3 * F[0] + hw + 4)) ** 2)) * Math.min(0.3 * F[0], 30, 0.3 * F[3]);
           }
         }
         const cut = lev - wlev;
@@ -282,8 +272,10 @@ export class PlanetShape {
           h = h0 + (h - h0) * smooth(bts - 0.12, bts, bt);
           // the spring: a small pool where the water comes out of the ground
           const L = R * Math.hypot(P[bA * 3] - P[bB * 3], P[bA * 3 + 1] - P[bB * 3 + 1], P[bA * 3 + 2] - P[bB * 3 + 2]);
+          // (the pool and the tarn are flat, at the river's level where it starts)
+          const wS = this.riverWater(map, bA, bB, bts, this.riverLevel(map, bA, bB, bts)) - (map.fjord ? map.fjord[bA] + (map.fjord[bB] - map.fjord[bA]) * bts : 0);
           const rp = 5 + 9 * frac(bA * 0.7548777), ds = Math.hypot((bt - bts) * L, bd);
-          if (ds < rp) { h = Math.min(h, wlev - 1.5 * (1 - (ds / rp) ** 2)); wl = Math.max(wl, wlev); }
+          if (ds < rp) { h = Math.min(h, wS - 1.5 * (1 - (ds / rp) ** 2)); wl = Math.max(wl, wS); }
           if (gU > 0.05) {
             // a cirque: the glacier's head scooped out a bowl with a steep back
             // wall just above the spring, often holding a small lake (a tarn)
@@ -291,18 +283,19 @@ export class PlanetShape {
             const dc = Math.hypot((bt - bts) * L + 0.5 * rc, bd);
             if (dc < 1.15 * rc) {
               const wb = smooth(0.3 * rc, 1.15 * rc, dc);
-              const hb = wlev + 0.8 + Math.max(0, h0 - wlev - 0.8) * wb * wb;
+              const hb = wS + 0.8 + Math.max(0, h0 - wS - 0.8) * wb * wb;
               if (hb < h) h -= (h - hb) * gU;
               const rt = 0.28 * rc, dt = Math.hypot((bt - bts) * L + rt, bd);
               if (dt < rt && gU > 0.3) {
-                h = Math.min(h, wlev - (3 + 12 * frac(bA * 0.5698403)) * (1 - (dt / rt) ** 2));
-                wl = Math.max(wl, wlev);
+                h = Math.min(h, wS - (3 + 12 * frac(bA * 0.5698403)) * (1 - (dt / rt) ** 2));
+                wl = Math.max(wl, wS);
               }
             }
           }
         }
         floorLev = lakeLev > -1e8 ? Math.max(lakeLev, wlev) : wlev;
         if (bd < hw && lakeLev < -1e8 && !pre) chan = 1 - (bd / hw) ** 2;
+        if (lakeLev < -1e8 && !pre) { rivA = bA; rivT = bt; rivBd = bd; rivEdge = hw + plain; rivW = wlev; rivDepth = depth; rivHw = hw; }
       }
     }
     if (layered > 0.01) {
@@ -340,9 +333,16 @@ export class PlanetShape {
         h += (hd - h) * wb; wl *= 1 - wb;
         if (chan > 0) h = Math.min(h, -4 * chan); // the river's own channel runs on through it
       }
-      if (w <= 0) continue;
+      // the delta's own river fades out going down the fan, by how far along
+      // its own line it has come, so its water only ever goes down
+      const own = rivA >= 0 && rivA === D[o + 11];
+      if (own) {
+        const P = map.P, B2 = map.rec[rivA];
+        const alongR = rivT * ((P[B2 * 3] - P[rivA * 3]) * D[o + 3] + (P[B2 * 3 + 1] - P[rivA * 3 + 1]) * D[o + 4] + (P[B2 * 3 + 2] - P[rivA * 3 + 2]) * D[o + 5]) * R;
+        wl *= 1 - smooth(0.02 * Rd, 0.1 * Rd, alongR);
+      }
+      if (w > 0) {
       h += (hd - h) * w;
-      wl *= 1 - w;
       // the channels fan out from the river's mouth and wander as they go
       const flow = D[o + 10];
       for (let c = 0; c < nch; c++) {
@@ -352,9 +352,59 @@ export class PlanetShape {
         const hwc = 1.3 * Math.sqrt(flow / nch) * (1 - 0.5 * dist / Rd) * (1 + 0.3 * this.nX(dist / 3000, c + sd, 2.2));
         if (Math.abs(lat) < hwc && dist < RdE * 1.05) h = Math.min(h, -2.5 * (1 - (lat / hwc) ** 2));
       }
+      }
+      // any other river crossing the fan keeps its level, its banks and its channel
+      if (!own && rivA >= 0 && rivW > 0 && (w > 0 || wb > 0)) {
+        const bank = rivW + 0.8;
+        if (h < bank) h = bank - (bank - h) * smooth(rivEdge, rivEdge + 200, rivBd);
+        if (rivBd < rivHw) h = Math.min(h, rivW - rivDepth * (1 - (rivBd / rivHw) ** 2));
+      }
     }
     out[0] = h; out[1] = wl;
     return out;
+  }
+
+  // The water level of the river (or lake) from map point A to B, at t (0..1)
+  // along it, before waterfalls: never rises downstream (tectonics.js wlev).
+  riverLevel(map, A, B, t) {
+    const top = map.wlev[A], bot = Math.min(top, map.wlev[B]);
+    const o = map.rprof[A];
+    if (o < 0) return top + (bot - top) * t;
+    const f = t * 8, k = Math.min(7, f | 0), u = f - k;
+    const a = k === 0 ? top : map.rfloor[o * 7 + k - 1];
+    const b = k === 7 ? bot : map.rfloor[o * 7 + k];
+    return a + (b - a) * u;
+  }
+
+  // The river's water surface at level lev (from riverLevel at t), with its
+  // waterfalls and rapids. Where a river is steep its level goes down in steps
+  // instead of a smooth slope: it runs over the top of a hard rock bed, then
+  // drops to the next one. The beds lie at one set of heights for a whole
+  // river system and the allowances for falls (fallCap, rapidCap) change by
+  // less than the level does, so this only ever lowers the water, and lower
+  // levels give lower water: going downstream it never rises.
+  // FALL is left with [bed step, top bed, face, fall allowance] for the pools.
+  riverWater(map, A, B, t, lev) {
+    const top = map.wlev[A], bot = Math.min(top, map.wlev[B]);
+    const u = top - bot > 1e-3 ? clamp((lev - bot) / (top - bot), 0, 1) : 1 - t;
+    const cf = map.fallCap[B] + (map.fallCap[A] - map.fallCap[B]) * u;
+    const cr = map.rapidCap[B] + (map.rapidCap[A] - map.rapidCap[B]) * u;
+    FALL[3] = 0;
+    if (!(cr > 0.01 || cf > 0.01)) return lev;
+    let cutF = 0;
+    if (cf > 0.01) {
+      // falls: the water stays on the top of a hard bed, then drops to the next one
+      const sh = map.bshift[A];
+      bedsAround(lev + sh);
+      const b0 = BEDS[0] - sh, b1 = BEDS[1] - sh, fh = b1 - b0, dz = 0.3;
+      const wf = lev > b1 - dz ? b0 + fh * smooth(b1 - dz, b1, lev) : b0;
+      cutF = Math.min(cf, (lev - wf) * 0.7); // the pools between falls still run gently downhill
+      FALL[0] = fh; FALL[1] = b1; FALL[2] = dz; FALL[3] = cf;
+    }
+    // rapids: many small steps where the river is only fairly steep
+    const r0 = 2.5 * Math.floor(lev / 2.5), dr = 0.08;
+    const wr = lev > r0 + 2.5 - dr ? r0 + 2.5 * smooth(r0 + 2.5 - dr, r0 + 2.5, lev) : r0;
+    return lev - Math.max(cutF, Math.min(cr, lev - wr));
   }
 
   // The floor of the river from map point A to B, at t (0..1) along it: never rises downstream.

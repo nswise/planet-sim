@@ -530,8 +530,32 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   const flow = new Float32Array(n);
   for (let i = 0; i < n; i++) flow[i] = (area[i] * 1.0) / 3.15e7 * 0.4; // 40% runs off
   const height = Float32Array.from(h);
-  // the floor of every river, at 7 points between each map point and the
-  // next one down: the smooth map height, but never rising downstream
+  // the water level of every river and lake at each map point (wlev): a lake's
+  // own level, or half a metre below the river's floor. Water never runs
+  // uphill: going down any river the level never rises. Ground just upstream
+  // of a lake that lies below the lake's surface joins the lake; then, from
+  // the sources down, each point's level is clamped to at most the level of
+  // every river flowing into it (where rivers or a lake meet, the lowest wins).
+  const wlev = new Float32Array(n);
+  for (let i = 0; i < n; i++) wlev[i] = lake[i] > -1e8 ? lake[i] : height[i] - 0.5;
+  {
+    const need = new Float32Array(n).fill(-1e9); // the highest lake level downstream
+    for (let a = 0; a < count; a++) {
+      const i = order[a], r = rec[i];
+      if (ocean[i] || r < 0 || ocean[r]) continue;
+      need[i] = Math.max(need[r], lake[r]);
+      if (wlev[i] < need[i]) { lake[i] = need[i]; wlev[i] = need[i]; }
+    }
+  }
+  for (let a = count - 1; a >= 0; a--) {
+    const i = order[a], r = rec[i];
+    if (ocean[i] || r < 0 || ocean[r]) continue;
+    if (wlev[r] > wlev[i]) wlev[r] = wlev[i];
+  }
+  // the water level of every river at 7 points between each map point and the
+  // next one down: the smooth map height half a metre down, kept between the
+  // two map points' levels and never rising downstream (a lake keeps its level
+  // to the end of the stretch)
   const rprof = new Int32Array(n).fill(-1);
   let nr = 0;
   for (let i = 0; i < n; i++) if (!ocean[i] && rec[i] >= 0 && flow[i] >= 20) rprof[i] = nr++;
@@ -542,15 +566,18 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
       const o = rprof[i];
       if (o < 0) continue;
       const r = rec[i];
-      let lastH = height[i];
+      const top = wlev[i], bot = ocean[r] ? Math.min(top, height[r] - 0.5) : wlev[r];
+      let last = top;
       for (let k = 1; k <= 7; k++) {
         const t = k / 8;
+        if (lake[i] > -1e8) { rfloor[o * 7 + k - 1] = top; continue; }
         const x = P[i * 3] + (P[r * 3] - P[i * 3]) * t, y = P[i * 3 + 1] + (P[r * 3 + 1] - P[i * 3 + 1]) * t, z = P[i * 3 + 2] + (P[r * 3 + 2] - P[i * 3 + 2]) * t;
         const l = Math.hypot(x, y, z);
         // and always at least a tenth of the straight slope, so it never lies quite flat
-        const lo = Math.min(height[i], height[r]), ramp = lo + 0.1 * Math.max(0, height[i] - height[r]) * (1 - t);
-        lastH = Math.max(ramp, Math.min(lastH, sampleMapCubic(gm, height, x / l, y / l, z / l)));
-        rfloor[o * 7 + k - 1] = lastH;
+        const ramp = bot + 0.1 * (top - bot) * (1 - t);
+        const v = Math.max(ramp, Math.min(last, sampleMapCubic(gm, height, x / l, y / l, z / l) - 0.5));
+        last = Math.min(top, Math.max(bot, v));
+        rfloor[o * 7 + k - 1] = last;
       }
     }
   }
@@ -565,6 +592,13 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
       layer[i] = smooth(0.05, 0.35, r) * (1 - Math.min(1, mount[i] * 2));
       shift[i] = 400 * nl(x * 7 + 3.1, y * 7, z * 7 + 50) + 60 * nl(x * 30, y * 30 + 7.7, z * 30 + 50);
     }
+  }
+  // the rock beds a river's waterfalls drop over: one height for the whole
+  // river system (taken where it meets the sea), so the steps never climb
+  const bshift = new Float32Array(n);
+  for (let a = 0; a < count; a++) {
+    const i = order[a], r = rec[i];
+    bshift[i] = r < 0 || ocean[r] || ocean[i] ? shift[i] : bshift[r];
   }
   // glaciers of the ice ages: how strongly ice filled each valley (0..1).
   // A valley held a glacier when the highest ground above it rose over the
@@ -603,7 +637,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
     if (fjord[i] < 1) fjord[i] = 0;
   }
   // past the coast the trough shallows again (the sill at a fjord's mouth)
-  for (let i = 0; i < n; i++) { const r = rec[i]; if (!ocean[i] && r >= 0 && ocean[r]) fjord[r] = Math.max(fjord[r], 0.4 * fjord[i]); }
+  for (let i = 0; i < n; i++) { const r = rec[i]; if (!ocean[i] && r >= 0 && ocean[r]) fjord[r] = Math.max(fjord[r], fjord[i]); }
   log(`fjords: ${(() => { let c = 0; for (let i = 0; i < n; i++) if (!ocean[i] && rec[i] >= 0 && ocean[rec[i]] && fjord[i] > 150) c++; return c; })()} glaciated land: ${(() => { let c = 0, l = 0; for (let i = 0; i < n; i++) if (!ocean[i]) { l++; if (glac[i] > 0.5) c++; } return Math.round(100 * c / l); })()}%`);
   // springs: where a river begins (no river flows into that map point)
   const spring = new Uint8Array(n);
@@ -624,7 +658,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
       tx -= up * P[i * 3]; ty -= up * P[i * 3 + 1]; tz -= up * P[i * 3 + 2];
       const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
       const Rd = clamp(9000 * Math.sqrt(flow[i] / 1000), 12000, 70000);
-      deltas.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], tx, ty, tz, Rd, 1.3 + dr() * 1.1, 4 + Math.min(6, Math.floor(flow[i] / 2500) + Math.floor(dr() * 3)), dr() * 100, flow[i], 0);
+      deltas.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], tx, ty, tz, Rd, 1.3 + dr() * 1.1, 4 + Math.min(6, Math.floor(flow[i] / 2500) + Math.floor(dr() * 3)), dr() * 100, flow[i], i); // (the last: the river's mouth)
     }
     const nd = deltas.length / DS;
     for (let k = 0; k < nd; k++) {
@@ -651,7 +685,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   for (let a = 0; a < count; a++) {
     const i = order[a], r = rec[i];
     if (ocean[i] || r < 0 || lake[i] > -1e8) continue;
-    const S = Math.max(0, (h[i] - h[r]) / recL[i]), dh = Math.max(0, h[i] - h[r]);
+    const dh = ocean[r] ? 0 : Math.max(0, wlev[i] - wlev[r]), S = Math.max(0, (h[i] - h[r]) / recL[i]);
     fallCap[i] = Math.min(300 * smooth(0.006, 0.022, S), fallCap[r] + 0.8 * dh);
     rapidCap[i] = Math.min(2.5 * smooth(0.0015, 0.005, S), rapidCap[r] + 0.8 * dh);
   }
@@ -726,7 +760,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   for (let i = 0; i < n; i++) { if (height[i] > 0) land++; maxH = Math.max(maxH, height[i]); minH = Math.min(minH, height[i]); }
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: land ${(land / n * 100).toFixed(0)}%, highest ${maxH.toFixed(0)} m, deepest ${minH.toFixed(0)} m`);
   return { N, S: G.S, n, ids: G.ids, P: Float32Array.from(P), height, mount, lake, level, flow, rec, plate, ocean,
-    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord };
+    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord, wlev, bshift };
 }
 
 // Which face a direction falls on, and its fractional grid position there.
