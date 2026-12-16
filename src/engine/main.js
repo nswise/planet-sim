@@ -9,7 +9,8 @@ import { Terrain, LEVELS } from './lod.js';
 import { ModifyTerrain } from './edits.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
-import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
+import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
+import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
 import { weatherFrame, weatherHud } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 
@@ -61,11 +62,13 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 // ---------- where we are ----------
 const pos = new THREE.Vector3();           // metres from the moon's centre
 const deg = Math.PI / 180;
+let headingSet = false, yawIn = 0;   // view heading: see frame()
 function placeAt(latD, lonD, alt) {
   const la = latD * deg, lo = lonD * deg;
   pos.set(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo));
   const g = Math.max(0, terrain.groundHeight(pos.x, pos.y, pos.z));
   pos.multiplyScalar(R + g + alt);
+  headingSet = false;                       // a new place: take the heading from #yaw again
 }
 let hour = num('hour', 40);                 // 0 = midnight at longitude 0
 const hasAlt = params.has('alt');
@@ -100,21 +103,31 @@ if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walkin
 let vUp = 0, onGround = false, speedMul = 1;
 
 // local directions: up (away from the centre), north, east (right-handed: E = N x U = screen right when facing N)
+// N and E are for the compass, the HUD and the weather. The view heading H is a
+// separate tangent vector carried along by parallel transport (physics.js), so
+// it never flips or spins at the poles. #yaw= only sets the starting heading.
 const U = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3(), F = new THREE.Vector3(), Rt = new THREE.Vector3();
+const H = new THREE.Vector3(), prevU = new THREE.Vector3();
 function frame() {
   U.copy(pos).normalize();
   N.set(0, 1, 0).addScaledVector(U, -U.y);
   if (N.lengthSq() < 1e-8) N.set(1, 0, 0).addScaledVector(U, -U.x);
   N.normalize();
   E.crossVectors(N, U);
-  F.copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw)).multiplyScalar(Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
+  if (!headingSet) { headingFromYaw(U, yaw, H); headingSet = true; }
+  else transportHeading(H, prevU, U);
+  if (yawIn) { yawHeading(H, U, yawIn); yawIn = 0; }
+  prevU.copy(U);
+  F.copy(H).multiplyScalar(Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
   Rt.crossVectors(F, U).normalize();
 }
 
 // ---------- time and sun ----------
 // The moon is locked to the gas giant, not the sun: it turns once per 108 h
 // orbit, so every place gets day and night (about 54 h each).
-let timeScale = 60;                         // game seconds per real second
+// LOCKED (decision D3): real time by default, 1 game second per real second;
+// #timescale=N starts faster, and the buttons change it.
+let timeScale = num('timescale', 1);         // game seconds per real second
 const sunDir = new THREE.Vector3();
 function sunAt(h) {
   const a = (h / DAY_HOURS) * Math.PI * 2 - Math.PI;   // the sun is overhead at longitude 0 at hour 54
@@ -132,7 +145,7 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  yaw += e.movementX * 0.0022;
+  yawIn += e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
 addEventListener('wheel', (e) => { speedMul = Math.max(0.05, Math.min(20, speedMul * (e.deltaY > 0 ? 0.8 : 1.25))); });
@@ -166,13 +179,14 @@ $('land').onclick = () => {
     const h = terrain.groundHeight(dx, dy, dz);
     if (h > 40 && h < 2200) {
       pos.set(dx, dy, dz).multiplyScalar(R + h + (walking ? 1.7 : 150));
+      headingSet = false;
       pitch = walking ? -0.08 : -0.2;
       vUp = 0;
       return;
     }
   }
 };
-for (const [id, sc] of [['tPause', 0], ['tNormal', 60], ['tFast', 3600]]) $(id).onclick = () => { timeScale = sc; };
+for (const [id, sc] of [['tPause', 0], ['tNormal', 1], ['tMin', 60], ['tFast', 3600]]) { const b = $(id); if (b) b.onclick = () => { timeScale = sc; }; }
 
 // ---------- each frame ----------
 let last = performance.now(), frameNo = 0;
@@ -253,7 +267,7 @@ function step() {
   if (walking && terrain.ready) {
     const swim = gH < wl - 1.2 && r < R + wl + 0.5;
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
-    const fw = new THREE.Vector3().copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw));
+    const fw = H;
     const mv = new THREE.Vector3();
     if (keys.KeyW || keys.ArrowUp) mv.add(fw); if (keys.KeyS || keys.ArrowDown) mv.sub(fw);
     if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
@@ -261,7 +275,7 @@ function step() {
     pos.setLength(r);
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
     const floor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
-    vUp -= GRAVITY * dt;
+    vUp -= gravityAt(r) * dt;
     if (swim && keys.Space) vUp = 1;
     let nr = pos.length() + vUp * dt;
     if (hit && nr > hit.ceilR && vUp > 0) { nr = hit.ceilR; vUp = 0; }
