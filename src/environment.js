@@ -50,7 +50,8 @@ export const GIANT_SKY_DEG = (2 * Math.asin(GIANT_RADIUS_KM / ORBIT_KM) * 180) /
 export const RING_OUTER_KM = 136000, RING_INNER_KM = 74500, RING_TILT_DEG = 12;
 // Eclipses: the moon's orbit lies in the giant's own orbital plane, so it
 // crosses the giant's shadow (116,000 km wide) every cycle at 37,000 km/h:
-// about 3.2 h of blood-red twilight around the Watched Hemisphere's midnight.
+// about 3.2 h of blood-red twilight around local NOON at the centre of the
+// Watched Hemisphere, when the sun passes behind the giant overhead.
 export const ECLIPSE_HOURS = (2 * GIANT_RADIUS_KM * 1000) / ((2 * Math.PI * a) / (ORBIT_HOURS * 3600)) / 3600;
 // Tidal heating: about 2 W/m2 on average, strongest along the equator and the
 // sub-giant bulge corridors: volcanic chains, earthquakes, deep-sea vents.
@@ -99,9 +100,9 @@ export const METERS_PER_BLOCK = 2;
 export const WALK_MS = 1.4;          // normal walking pace
 export const RUN_MS = 4.5;           // a steady run
 export const SWIM_MS = 0.9;
-// A standing jump that rises 0.5 m on Earth leaves the ground at 3.1 m/s;
-// here the same push lifts you 3.1^2 / (2 * 7.8) = 0.63 m.
-export const JUMP_MS = 3.13;
+// LOCKED (master context): take-off at 4.0 m/s, which lifts you
+// 4.0^2 / (2 * 7.8) = 1.03 m under the moon's heavier pull.
+export const JUMP_MS = 4.0;
 export const STEP_UP_M = [0.3, 0.6, 0.9]; // stepping up, climbing onto a ledge
 
 // in blocks, for the code that works in blocks

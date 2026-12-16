@@ -11,7 +11,8 @@ import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
-import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
+import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
+import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
 import { weatherFrame, weatherHud } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 
@@ -64,11 +65,13 @@ const worldObjects = new WorldObjects(scene, terrain);
 // ---------- where we are ----------
 const pos = new THREE.Vector3();           // metres from the moon's centre
 const deg = Math.PI / 180;
+let headingSet = false, yawIn = 0;   // view heading: see frame()
 function placeAt(latD, lonD, alt) {
   const la = latD * deg, lo = lonD * deg;
   pos.set(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo));
   const g = Math.max(0, terrain.groundHeight(pos.x, pos.y, pos.z));
   pos.multiplyScalar(R + g + alt);
+  headingSet = false;                       // a new place: take the heading from #yaw again
 }
 let hour = num('hour', 40);                 // 0 = midnight at longitude 0
 const hasAlt = params.has('alt');
@@ -106,21 +109,33 @@ if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walkin
 let vUp = 0, onGround = false, speedMul = 1;
 
 // local directions: up (away from the centre), north, east (right-handed: E = N x U = screen right when facing N)
+// N and E are for the compass, the HUD and the weather. The view heading H is a
+// separate tangent vector carried along by parallel transport (physics.js), so
+// it never flips or spins at the poles. #yaw= only sets the starting heading.
 const U = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3(), F = new THREE.Vector3(), Rt = new THREE.Vector3();
+const H = new THREE.Vector3(), prevU = new THREE.Vector3();
 function frame() {
   U.copy(pos).normalize();
   N.set(0, 1, 0).addScaledVector(U, -U.y);
   if (N.lengthSq() < 1e-8) N.set(1, 0, 0).addScaledVector(U, -U.x);
   N.normalize();
   E.crossVectors(N, U);
-  F.copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw)).multiplyScalar(Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
+  if (!headingSet) { headingFromYaw(U, yaw, H); headingSet = true; }
+  else transportHeading(H, prevU, U);
+  if (yawIn) { yawHeading(H, U, yawIn); yawIn = 0; }
+  prevU.copy(U);
+  F.copy(H).multiplyScalar(Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
   Rt.crossVectors(F, U).normalize();
 }
+// compass heading of H (0 = north, + = east), for code that still thinks in yaw (the world builder)
+function headingYaw() { return Math.atan2(H.dot(E), H.dot(N)); }
 
 // ---------- time and sun ----------
 // The moon is locked to the gas giant, not the sun: it turns once per 108 h
 // orbit, so every place gets day and night (about 54 h each).
-let timeScale = 60;                         // game seconds per real second
+// LOCKED (decision D3): real time by default, 1 game second per real second;
+// #timescale=N starts faster, and the buttons change it.
+let timeScale = num('timescale', 1);         // game seconds per real second
 const sunDir = new THREE.Vector3();
 function sunAt(h) {
   const a = (h / DAY_HOURS) * Math.PI * 2 - Math.PI;   // the sun is overhead at longitude 0 at hour 54
@@ -267,7 +282,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
 renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  yaw += e.movementX * 0.0022;
+  yawIn += e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
 addEventListener('wheel', (e) => {
@@ -307,13 +322,14 @@ $('land').onclick = () => {
     const h = terrain.groundHeight(dx, dy, dz);
     if (h > 40 && h < 2200) {
       pos.set(dx, dy, dz).multiplyScalar(R + h + (walking ? 1.7 : 150));
+      headingSet = false;
       pitch = walking ? -0.08 : -0.2;
       vUp = 0;
       return;
     }
   }
 };
-for (const [id, sc] of [['tPause', 0], ['tNormal', 60], ['tFast', 3600]]) $(id).onclick = () => { timeScale = sc; };
+for (const [id, sc] of [['tPause', 0], ['tNormal', 1], ['tMin', 60], ['tFast', 3600]]) { const b = $(id); if (b) b.onclick = () => { timeScale = sc; }; }
 
 // ---------- each frame ----------
 let last = performance.now(), frameNo = 0;
@@ -394,7 +410,7 @@ function step() {
   if (walking && terrain.ready) {
     const swim = gH < wl - 1.2 && r < R + wl + 0.5;
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
-    const fw = new THREE.Vector3().copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw));
+    const fw = H;
     const mv = new THREE.Vector3();
     if (keys.KeyW || keys.ArrowUp) mv.add(fw); if (keys.KeyS || keys.ArrowDown) mv.sub(fw);
     if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
@@ -405,7 +421,7 @@ function step() {
     const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor);
     const floor = Math.max(baseFloor, assetCol.floorR);
     const ceil = Math.min(hit ? hit.ceilR : Infinity, assetCol.ceilR);
-    vUp -= GRAVITY * dt;
+    vUp -= gravityAt(r) * dt;
     if (swim && keys.Space) vUp = 1;
     let nr = pos.length() + vUp * dt;
     if (nr > ceil && vUp > 0) { nr = ceil; vUp = 0; }
@@ -431,7 +447,7 @@ function step() {
   terrain.update(pos, frameNo);
   if (buildMode && terrain.ready) {
     const t = aimBuildTarget();
-    const sn = worldObjects.findSnap(buildPrefab, t.pos, yaw + buildYaw, buildSnap);
+    const sn = worldObjects.findSnap(buildPrefab, t.pos, headingYaw() + buildYaw, buildSnap);
     worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
   }
   worldObjects.update(pos);
