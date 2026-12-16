@@ -120,42 +120,48 @@ Each species file `assets/flora/<sp>/<sp>.glb` holds 6 trees: 3 seeded variants 
 |  |  | open_1 | 25.9 m | 3.6 m | 0.62 m | 17469 (6341 + 11128) | 1390 |  |  |  |
 |  |  | open_2 | 24.6 m | 3.6 m | 0.57 m | 17744 (6616 + 11128) | 1392 |  |  |  |
 |  |  | open_3 | 24.0 m | 3.8 m | 0.66 m | 16360 (5256 + 11104) | 1388 |  |  |  |
-| Scots pine (Pinus sylvestris) | pine | forest_1 | 27.6 m | 3.5 m | 0.40 m | 5715 (2459 + 3256) | 1654 | 6.0 MB | pine_bark (Poly Haven CC0) | modelled in Blender (needle) |
-|  |  | forest_2 | 29.5 m | 3.8 m | 0.42 m | 5716 (2304 + 3412) | 1670 |  |  |  |
-|  |  | forest_3 | 25.8 m | 3.5 m | 0.39 m | 5268 (2280 + 2988) | 1572 |  |  |  |
-|  |  | open_1 | 19.2 m | 7.3 m | 0.60 m | 10947 (5519 + 5428) | 2036 |  |  |  |
-|  |  | open_2 | 20.8 m | 8.0 m | 0.61 m | 13396 (6600 + 6796) | 1990 |  |  |  |
-|  |  | open_3 | 17.6 m | 6.5 m | 0.59 m | 10350 (4978 + 5372) | 1884 |  |  |  |
+| Silver fir (Abies alba) | fir | forest_1 | 35.5 m | 3.5 m | 0.55 m | 16423 (5963 + 10460) | 1442 | 9.5 MB | tree_bark_03 (Poly Haven CC0) | modelled in Blender (needle) |
+|  |  | forest_2 | 34.7 m | 3.3 m | 0.60 m | 14013 (5105 + 8908) | 1482 |  |  |  |
+|  |  | forest_3 | 37.7 m | 4.1 m | 0.51 m | 17545 (6505 + 11040) | 1484 |  |  |  |
+|  |  | open_1 | 26.3 m | 5.2 m | 0.75 m | 16251 (5139 + 11112) | 1396 |  |  |  |
+|  |  | open_2 | 27.6 m | 4.9 m | 0.71 m | 17610 (6506 + 11104) | 1388 |  |  |  |
+|  |  | open_3 | 25.3 m | 4.7 m | 0.72 m | 17855 (6851 + 11004) | 1396 |  |  |  |
+| Scots pine (Pinus sylvestris) | pine | forest_1 | 28.1 m | 4.0 m | 0.40 m | 8005 (2433 + 5572) | 1662 | 7.9 MB | pine_bark (Poly Haven CC0) | modelled in Blender (needle) |
+|  |  | forest_2 | 29.9 m | 4.2 m | 0.42 m | 9259 (2675 + 6584) | 1610 |  |  |  |
+|  |  | forest_3 | 26.0 m | 4.0 m | 0.39 m | 7008 (2200 + 4808) | 1618 |  |  |  |
+|  |  | open_1 | 19.7 m | 7.7 m | 0.60 m | 17326 (6666 + 10660) | 1860 |  |  |  |
+|  |  | open_2 | 20.3 m | 7.9 m | 0.61 m | 17635 (6603 + 11032) | 1951 |  |  |  |
+|  |  | open_3 | 18.5 m | 7.1 m | 0.59 m | 14206 (5610 + 8596) | 1788 |  |  |  |
 | European larch (Larix decidua) | larch | forest_1 | 32.5 m | 2.6 m | 0.50 m | 10480 (4240 + 6240) | 1570 | 8.5 MB | knotted_pine_bark (Poly Haven CC0) | modelled in Blender (needle) |
 |  |  | forest_2 | 29.7 m | 2.8 m | 0.46 m | 10836 (4372 + 6464) | 1594 |  |  |  |
 |  |  | forest_3 | 32.7 m | 2.7 m | 0.47 m | 12705 (5049 + 7656) | 1532 |  |  |  |
 |  |  | open_1 | 24.5 m | 3.3 m | 0.70 m | 17225 (6181 + 11044) | 1412 |  |  |  |
 |  |  | open_2 | 21.7 m | 3.3 m | 0.72 m | 17817 (6769 + 11048) | 1416 |  |  |  |
 |  |  | open_3 | 25.8 m | 3.3 m | 0.64 m | 17958 (6962 + 10996) | 1402 |  |  |  |
-| Pedunculate oak (Quercus robur) | broadleaf | forest_1 | 30.8 m | 9.0 m | 0.70 m | 15390 (4590 + 10800) | 1644 | 8.5 MB |  (Poly Haven CC0) |  |
-|  |  | forest_2 | 29.3 m | 9.4 m | 0.71 m | 17470 (6670 + 10800) | 1633 |  |  |  |
-|  |  | forest_3 | 30.1 m | 9.2 m | 0.65 m | 16430 (5630 + 10800) | 1658 |  |  |  |
-|  |  | open_1 | 22.6 m | 14.1 m | 1.25 m | 16198 (5398 + 10800) | 2057 |  |  |  |
-|  |  | open_2 | 22.5 m | 13.2 m | 1.17 m | 16946 (6146 + 10800) | 1988 |  |  |  |
-|  |  | open_3 | 23.4 m | 15.6 m | 1.24 m | 17053 (6253 + 10800) | 1892 |  |  |  |
-| European beech (Fagus sylvatica) | beech | forest_1 | 35.4 m | 6.9 m | 0.60 m | 9461 (2261 + 7200) | 1674 | 6.4 MB | japanese_zelkova_bark (Poly Haven CC0) | LeafSet014 (ambientCG CC0) |
-|  |  | forest_2 | 37.2 m | 7.3 m | 0.58 m | 10093 (2893 + 7200) | 1682 |  |  |  |
-|  |  | forest_3 | 36.2 m | 6.6 m | 0.61 m | 9735 (2535 + 7200) | 1682 |  |  |  |
-|  |  | open_1 | 25.4 m | 11.6 m | 1.00 m | 14041 (6841 + 7200) | 1735 |  |  |  |
-|  |  | open_2 | 26.3 m | 12.1 m | 0.91 m | 13187 (5987 + 7200) | 1732 |  |  |  |
-|  |  | open_3 | 25.8 m | 12.1 m | 0.97 m | 13583 (6383 + 7200) | 1782 |  |  |  |
-| Silver birch (Betula pendula) | birch | forest_1 | 22.2 m | 3.6 m | 0.28 m | 8090 (890 + 7200) | 1614 | 5.5 MB | procedural | LeafSet004 (ambientCG CC0) |
-|  |  | forest_2 | 23.1 m | 3.9 m | 0.28 m | 8561 (1361 + 7200) | 1614 |  |  |  |
-|  |  | forest_3 | 21.7 m | 3.9 m | 0.29 m | 8164 (964 + 7200) | 1602 |  |  |  |
-|  |  | open_1 | 17.1 m | 5.6 m | 0.42 m | 9198 (1998 + 7200) | 1542 |  |  |  |
-|  |  | open_2 | 18.1 m | 5.8 m | 0.41 m | 9299 (2099 + 7200) | 1554 |  |  |  |
-|  |  | open_3 | 16.9 m | 6.1 m | 0.39 m | 9003 (1803 + 7200) | 1554 |  |  |  |
-| Sycamore maple (Acer pseudoplatanus) | maple | forest_1 | 28.2 m | 6.2 m | 0.55 m | 9188 (1988 + 7200) | 1626 | 6.5 MB | trident_maple_bark (Poly Haven CC0) | LeafSet010 (ambientCG CC0) |
-|  |  | forest_2 | 28.4 m | 6.1 m | 0.59 m | 9128 (1928 + 7200) | 1626 |  |  |  |
-|  |  | forest_3 | 25.6 m | 6.7 m | 0.53 m | 8811 (1611 + 7200) | 1622 |  |  |  |
-|  |  | open_1 | 20.3 m | 9.8 m | 0.90 m | 12802 (5602 + 7200) | 1620 |  |  |  |
-|  |  | open_2 | 21.4 m | 10.1 m | 0.93 m | 12900 (5700 + 7200) | 1632 |  |  |  |
-|  |  | open_3 | 18.7 m | 10.4 m | 0.96 m | 12727 (5527 + 7200) | 1608 |  |  |  |
+| Pedunculate oak (Quercus robur) | broadleaf | forest_1 | 30.7 m | 9.5 m | 0.70 m | 15429 (4629 + 10800) | 1644 | 8.9 MB | jolcham_oak_bark_01 (Poly Haven CC0) | LeafSet016 (ambientCG CC0) |
+|  |  | forest_2 | 29.3 m | 9.6 m | 0.71 m | 17476 (6676 + 10800) | 1633 |  |  |  |
+|  |  | forest_3 | 30.2 m | 9.5 m | 0.65 m | 16436 (5636 + 10800) | 1658 |  |  |  |
+|  |  | open_1 | 22.7 m | 14.1 m | 1.25 m | 16198 (5398 + 10800) | 2057 |  |  |  |
+|  |  | open_2 | 22.7 m | 13.5 m | 1.17 m | 16946 (6146 + 10800) | 1988 |  |  |  |
+|  |  | open_3 | 23.4 m | 15.5 m | 1.24 m | 17053 (6253 + 10800) | 1892 |  |  |  |
+| European beech (Fagus sylvatica) | beech | forest_1 | 35.7 m | 7.7 m | 0.60 m | 14662 (3862 + 10800) | 1557 | 8.6 MB | japanese_zelkova_bark (Poly Haven CC0) | LeafSet014 (ambientCG CC0) |
+|  |  | forest_2 | 37.7 m | 7.7 m | 0.58 m | 14894 (4094 + 10800) | 1535 |  |  |  |
+|  |  | forest_3 | 36.4 m | 7.2 m | 0.61 m | 14628 (3828 + 10800) | 1557 |  |  |  |
+|  |  | open_1 | 25.4 m | 12.2 m | 1.00 m | 17488 (6688 + 10800) | 1807 |  |  |  |
+|  |  | open_2 | 26.6 m | 12.7 m | 0.91 m | 17492 (6692 + 10800) | 1751 |  |  |  |
+|  |  | open_3 | 26.6 m | 12.4 m | 0.97 m | 17724 (6924 + 10800) | 1990 |  |  |  |
+| Silver birch (Betula pendula) | birch | forest_1 | 22.3 m | 4.3 m | 0.28 m | 12463 (1663 + 10800) | 1524 | 7.9 MB | procedural | LeafSet004 (ambientCG CC0) |
+|  |  | forest_2 | 23.4 m | 4.3 m | 0.28 m | 12549 (1749 + 10800) | 1524 |  |  |  |
+|  |  | forest_3 | 22.2 m | 4.7 m | 0.29 m | 12619 (1819 + 10800) | 1524 |  |  |  |
+|  |  | open_1 | 17.4 m | 6.3 m | 0.42 m | 14242 (3442 + 10800) | 1440 |  |  |  |
+|  |  | open_2 | 18.4 m | 6.1 m | 0.41 m | 15096 (4296 + 10800) | 1452 |  |  |  |
+|  |  | open_3 | 17.7 m | 6.5 m | 0.39 m | 13638 (2838 + 10800) | 1452 |  |  |  |
+| Sycamore maple (Acer pseudoplatanus) | maple | forest_1 | 28.8 m | 6.8 m | 0.55 m | 14201 (3401 + 10800) | 1501 | 8.6 MB | trident_maple_bark (Poly Haven CC0) | LeafSet010 (ambientCG CC0) |
+|  |  | forest_2 | 29.1 m | 6.7 m | 0.59 m | 13761 (2961 + 10800) | 1525 |  |  |  |
+|  |  | forest_3 | 26.0 m | 7.1 m | 0.53 m | 13871 (3071 + 10800) | 1513 |  |  |  |
+|  |  | open_1 | 20.7 m | 10.0 m | 0.90 m | 17412 (6612 + 10800) | 1767 |  |  |  |
+|  |  | open_2 | 21.8 m | 10.4 m | 0.93 m | 16976 (6176 + 10800) | 1687 |  |  |  |
+|  |  | open_3 | 19.1 m | 11.1 m | 0.96 m | 17192 (6392 + 10800) | 1711 |  |  |  |
 | White willow (Salix alba) / weeping willow when open-grown | willow | forest_1 | 22.4 m | 7.2 m | 0.70 m | 10491 (3291 + 7200) | 1626 | 7.5 MB | bark_willow (Poly Haven CC0) | LeafSet013 (ambientCG CC0) |
 |  |  | forest_2 | 22.6 m | 7.2 m | 0.75 m | 10637 (3437 + 7200) | 1582 |  |  |  |
 |  |  | forest_3 | 23.8 m | 6.4 m | 0.73 m | 10056 (2856 + 7200) | 1598 |  |  |  |
@@ -168,12 +174,12 @@ Each species file `assets/flora/<sp>/<sp>.glb` holds 6 trees: 3 seeded variants 
 |  |  | open_1 | 27.4 m | 9.7 m | 1.20 m | 12974 (5774 + 7200) | 1671 |  |  |  |
 |  |  | open_2 | 27.1 m | 10.5 m | 1.13 m | 13825 (6625 + 7200) | 1730 |  |  |  |
 |  |  | open_3 | 24.9 m | 9.0 m | 1.10 m | 11649 (4449 + 7200) | 1641 |  |  |  |
-| Rainforest emergent (kapok-like, Ceiba pentandra) | emergent | forest_1 | 55.4 m | 14.8 m | 1.60 m | 13816 (6616 + 7200) | 2097 | 7.0 MB | bark_bluegum (Poly Haven CC0) | LeafSet018 (ambientCG CC0) |
-|  |  | forest_2 | 59.2 m | 14.7 m | 1.53 m | 14163 (6963 + 7200) | 2111 |  |  |  |
-|  |  | forest_3 | 55.4 m | 13.6 m | 1.53 m | 13306 (6106 + 7200) | 2157 |  |  |  |
-|  |  | open_1 | 38.2 m | 19.1 m | 1.90 m | 13774 (6574 + 7200) | 2082 |  |  |  |
-|  |  | open_2 | 35.0 m | 19.8 m | 1.76 m | 13476 (6276 + 7200) | 2108 |  |  |  |
-|  |  | open_3 | 41.1 m | 17.7 m | 1.83 m | 13620 (6420 + 7200) | 2042 |  |  |  |
+| Rainforest emergent (kapok-like, Ceiba pentandra) | emergent | forest_1 | 55.8 m | 15.7 m | 1.60 m | 17587 (6787 + 10800) | 2051 | 8.7 MB | bark_bluegum (Poly Haven CC0) | LeafSet018 (ambientCG CC0) |
+|  |  | forest_2 | 59.7 m | 15.1 m | 1.53 m | 17603 (6803 + 10800) | 2011 |  |  |  |
+|  |  | forest_3 | 55.8 m | 14.0 m | 1.53 m | 17084 (6284 + 10800) | 2055 |  |  |  |
+|  |  | open_1 | 39.1 m | 19.4 m | 1.90 m | 16650 (5850 + 10800) | 2086 |  |  |  |
+|  |  | open_2 | 35.2 m | 20.2 m | 1.76 m | 16277 (5477 + 10800) | 1848 |  |  |  |
+|  |  | open_3 | 41.1 m | 18.1 m | 1.83 m | 17681 (6881 + 10800) | 2062 |  |  |  |
 | Coconut palm (Cocos nucifera) | palm | forest_1 | 27.8 m | 6.3 m | 0.30 m | 1800 (456 + 1344) | 388 | 2.1 MB | palm_bark (Poly Haven CC0) | modelled in Blender (palm) |
 |  |  | forest_2 | 26.7 m | 6.2 m | 0.31 m | 1800 (456 + 1344) | 388 |  |  |  |
 |  |  | forest_3 | 25.5 m | 6.6 m | 0.29 m | 1848 (504 + 1344) | 388 |  |  |  |
@@ -204,15 +210,18 @@ Each species file `assets/flora/<sp>/<sp>.glb` holds 6 trees: 3 seeded variants 
 |  |  | open_1 | 8.1 m | 5.6 m | 0.32 m | 12226 (5026 + 7200) | 1554 |  |  |  |
 |  |  | open_2 | 8.4 m | 5.8 m | 0.31 m | 12811 (5611 + 7200) | 1562 |  |  |  |
 |  |  | open_3 | 8.4 m | 4.9 m | 0.29 m | 12025 (4825 + 7200) | 1542 |  |  |  |
+| Woodland and scrub shrub (hazel / hawthorn) | shrub | forest_1 | 2.8 m | 1.8 m | 0.06 m | 6864 (2064 + 4800) | 758 | 4.8 MB | bark_brown_02 (Poly Haven CC0) | LeafSet014 (ambientCG CC0) |
+|  |  | forest_2 | 2.7 m | 1.9 m | 0.06 m | 7182 (2382 + 4800) | 875 |  |  |  |
+|  |  | forest_3 | 2.9 m | 1.6 m | 0.06 m | 7254 (2454 + 4800) | 881 |  |  |  |
+|  |  | open_1 | 2.1 m | 2.1 m | 0.07 m | 6606 (1806 + 4800) | 788 |  |  |  |
+|  |  | open_2 | 1.9 m | 1.9 m | 0.07 m | 7212 (2412 + 4800) | 776 |  |  |  |
+|  |  | open_3 | 2.1 m | 2.0 m | 0.06 m | 7032 (2232 + 4800) | 722 |  |  |  |
 | Tree-line dwarf shrub (dwarf birch / willow scrub) | dwarf | forest_1 | 1.2 m | 0.9 m | 0.03 m | 5160 (760 + 4400) | 636 | 4.0 MB | bark_brown_02 (Poly Haven CC0) | LeafSet001 (ambientCG CC0) |
 |  |  | forest_2 | 1.2 m | 0.9 m | 0.03 m | 5333 (933 + 4400) | 636 |  |  |  |
 |  |  | forest_3 | 1.2 m | 0.8 m | 0.03 m | 5246 (846 + 4400) | 636 |  |  |  |
 |  |  | open_1 | 0.8 m | 1.3 m | 0.04 m | 5362 (962 + 4400) | 636 |  |  |  |
 |  |  | open_2 | 0.7 m | 1.2 m | 0.03 m | 5345 (945 + 4400) | 636 |  |  |  |
 |  |  | open_3 | 0.7 m | 1.3 m | 0.03 m | 5524 (1124 + 4400) | 636 |  |  |  |
-
-Not built yet: fir.
-
 
 Preview sheets: `tools/blender/previews/<sp>.png` (row 1 front view with a 1.8 m person by each tree; row 2 three-quarter view; row 3 close-ups from a walker's eye, forest tree left, open tree right; row 4 LOD0, LOD1 and the impostor of open_1).
 

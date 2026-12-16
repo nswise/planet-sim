@@ -72,7 +72,7 @@ From **ambientCG** (https://ambientcg.com), photographed leaves (colour, cut-out
 | LeafSet004 | silver birch |
 | LeafSet010 | sycamore maple |
 | LeafSet013 | willow |
-| LeafSet014 | beech |
+| LeafSet014 | beech, woodland shrubs |
 | LeafSet016 | oak |
 | LeafSet018 | rainforest emergent, baobab |
 | LeafSet022 | mangrove |
@@ -96,6 +96,6 @@ From **Poly Haven** (https://polyhaven.com), bark scans (colour and normal map, 
 | palm_tree_bark | date palm |
 | bark_brown_01 | acacia, mangrove |
 | japanese_sycamore | baobab |
-| bark_brown_02 | dwarf shrubs |
+| bark_brown_02 | woodland and dwarf shrubs |
 
 Needles, palm fronds, acacia leaves and the silver birch bark are modelled or generated in Blender (no outside source).

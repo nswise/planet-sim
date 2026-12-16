@@ -7,20 +7,20 @@
    "id": "forest_1",
    "form": "forest",
    "variant": 1,
-   "height": 27.63,
-   "crown_radius": 3.52,
+   "height": 28.14,
+   "crown_radius": 3.97,
    "lods": {
     "lod0": {
      "node": "pine_forest_1_lod0",
-     "triangles": 5715,
-     "bark_triangles": 2459,
-     "foliage_triangles": 3256
+     "triangles": 8005,
+     "bark_triangles": 2433,
+     "foliage_triangles": 5572
     },
     "lod1": {
      "node": "pine_forest_1_lod1",
-     "triangles": 1654,
+     "triangles": 1662,
      "bark_triangles": 114,
-     "foliage_triangles": 1540
+     "foliage_triangles": 1548
     }
    },
    "dbh": 0.4
@@ -29,20 +29,20 @@
    "id": "forest_2",
    "form": "forest",
    "variant": 2,
-   "height": 29.49,
-   "crown_radius": 3.79,
+   "height": 29.95,
+   "crown_radius": 4.19,
    "lods": {
     "lod0": {
      "node": "pine_forest_2_lod0",
-     "triangles": 5716,
-     "bark_triangles": 2304,
-     "foliage_triangles": 3412
+     "triangles": 9259,
+     "bark_triangles": 2675,
+     "foliage_triangles": 6584
     },
     "lod1": {
      "node": "pine_forest_2_lod1",
-     "triangles": 1670,
+     "triangles": 1610,
      "bark_triangles": 114,
-     "foliage_triangles": 1556
+     "foliage_triangles": 1496
     }
    },
    "dbh": 0.42
@@ -51,20 +51,20 @@
    "id": "forest_3",
    "form": "forest",
    "variant": 3,
-   "height": 25.75,
-   "crown_radius": 3.54,
+   "height": 26.02,
+   "crown_radius": 3.98,
    "lods": {
     "lod0": {
      "node": "pine_forest_3_lod0",
-     "triangles": 5268,
-     "bark_triangles": 2280,
-     "foliage_triangles": 2988
+     "triangles": 7008,
+     "bark_triangles": 2200,
+     "foliage_triangles": 4808
     },
     "lod1": {
      "node": "pine_forest_3_lod1",
-     "triangles": 1572,
+     "triangles": 1618,
      "bark_triangles": 78,
-     "foliage_triangles": 1494
+     "foliage_triangles": 1540
     }
    },
    "dbh": 0.39
@@ -73,20 +73,20 @@
    "id": "open_1",
    "form": "open",
    "variant": 1,
-   "height": 19.23,
-   "crown_radius": 7.3,
+   "height": 19.74,
+   "crown_radius": 7.68,
    "lods": {
     "lod0": {
      "node": "pine_open_1_lod0",
-     "triangles": 10947,
-     "bark_triangles": 5519,
-     "foliage_triangles": 5428
+     "triangles": 17326,
+     "bark_triangles": 6666,
+     "foliage_triangles": 10660
     },
     "lod1": {
      "node": "pine_open_1_lod1",
-     "triangles": 2036,
-     "bark_triangles": 472,
-     "foliage_triangles": 1564
+     "triangles": 1860,
+     "bark_triangles": 500,
+     "foliage_triangles": 1360
     }
    },
    "dbh": 0.6
@@ -95,20 +95,20 @@
    "id": "open_2",
    "form": "open",
    "variant": 2,
-   "height": 20.8,
-   "crown_radius": 7.96,
+   "height": 20.28,
+   "crown_radius": 7.86,
    "lods": {
     "lod0": {
      "node": "pine_open_2_lod0",
-     "triangles": 13396,
-     "bark_triangles": 6600,
-     "foliage_triangles": 6796
+     "triangles": 17635,
+     "bark_triangles": 6603,
+     "foliage_triangles": 11032
     },
     "lod1": {
      "node": "pine_open_2_lod1",
-     "triangles": 1990,
-     "bark_triangles": 524,
-     "foliage_triangles": 1466
+     "triangles": 1951,
+     "bark_triangles": 581,
+     "foliage_triangles": 1370
     }
    },
    "dbh": 0.61
@@ -117,20 +117,20 @@
    "id": "open_3",
    "form": "open",
    "variant": 3,
-   "height": 17.65,
-   "crown_radius": 6.48,
+   "height": 18.51,
+   "crown_radius": 7.07,
    "lods": {
     "lod0": {
      "node": "pine_open_3_lod0",
-     "triangles": 10350,
-     "bark_triangles": 4978,
-     "foliage_triangles": 5372
+     "triangles": 14206,
+     "bark_triangles": 5610,
+     "foliage_triangles": 8596
     },
     "lod1": {
      "node": "pine_open_3_lod1",
-     "triangles": 1884,
-     "bark_triangles": 326,
-     "foliage_triangles": 1558
+     "triangles": 1788,
+     "bark_triangles": 378,
+     "foliage_triangles": 1410
     }
    },
    "dbh": 0.59
@@ -145,8 +145,8 @@
     0.5
    ],
    "size": [
-    0.547321081161499,
-    0.547321081161499
+    0.7871774435043335,
+    0.7871774435043335
    ],
    "variant": "normal"
   },
@@ -158,8 +158,8 @@
     0.5
    ],
    "size": [
-    0.5923349261283875,
-    0.5923349261283875
+    0.8539678454399109,
+    0.8539678454399109
    ],
    "variant": "normal"
   },
@@ -171,8 +171,8 @@
     1.0
    ],
    "size": [
-    0.5263551473617554,
-    0.5263551473617554
+    0.7461413145065308,
+    0.7461413145065308
    ],
    "variant": "normal"
   },
@@ -184,8 +184,8 @@
     1.0
    ],
    "size": [
-    0.5112744569778442,
-    0.5112744569778442
+    0.737419605255127,
+    0.737419605255127
    ],
    "variant": "normal"
   }
@@ -200,131 +200,5 @@
  "bark_source": "pine_bark",
  "card_source": "modelled in Blender (needle)",
  "glb": "assets/flora/pine/pine.glb",
- "glb_bytes": 6012632,
- "impostor": {
-  "color": "pine_impostor_c.png",
-  "normal": "pine_impostor_n.png",
-  "cell_px": 256,
-  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
-  "columns": 9,
-  "rows": 6,
-  "row_ids": [
-   "forest_1",
-   "forest_2",
-   "forest_3",
-   "open_1",
-   "open_2",
-   "open_3"
-  ],
-  "frames": [
-   {
-    "side": 28.183862686157227,
-    "top": 7.1721906661987305,
-    "height": 27.63123893737793,
-    "radius": 3.515779733657837,
-    "side_box": [
-     -14.091931343078613,
-     0.0,
-     14.091931343078613,
-     28.183862686157227
-    ],
-    "top_box": [
-     -3.5860953330993652,
-     -3.5860953330993652,
-     3.5860953330993652,
-     3.5860953330993652
-    ]
-   },
-   {
-    "side": 30.079145431518555,
-    "top": 7.728876113891602,
-    "height": 29.48935890197754,
-    "radius": 3.7886648178100586,
-    "side_box": [
-     -15.039572715759277,
-     0.0,
-     15.039572715759277,
-     30.079145431518555
-    ],
-    "top_box": [
-     -3.864438056945801,
-     -3.864438056945801,
-     3.864438056945801,
-     3.864438056945801
-    ]
-   },
-   {
-    "side": 26.259960174560547,
-    "top": 7.231697082519531,
-    "height": 25.745059967041016,
-    "radius": 3.544949531555176,
-    "side_box": [
-     -13.129980087280273,
-     0.0,
-     13.129980087280273,
-     26.259960174560547
-    ],
-    "top_box": [
-     -3.6158485412597656,
-     -3.6158485412597656,
-     3.6158485412597656,
-     3.6158485412597656
-    ]
-   },
-   {
-    "side": 19.619600296020508,
-    "top": 14.894335746765137,
-    "height": 19.23490333557129,
-    "radius": 7.301145076751709,
-    "side_box": [
-     -9.809800148010254,
-     0.0,
-     9.809800148010254,
-     19.619600296020508
-    ],
-    "top_box": [
-     -7.447167873382568,
-     -7.447167873382568,
-     7.447167873382568,
-     7.447167873382568
-    ]
-   },
-   {
-    "side": 21.218666076660156,
-    "top": 16.24336051940918,
-    "height": 20.802614212036133,
-    "radius": 7.962431907653809,
-    "side_box": [
-     -10.609333038330078,
-     0.0,
-     10.609333038330078,
-     21.218666076660156
-    ],
-    "top_box": [
-     -8.12168025970459,
-     -8.12168025970459,
-     8.12168025970459,
-     8.12168025970459
-    ]
-   },
-   {
-    "side": 18.002941131591797,
-    "top": 13.22434139251709,
-    "height": 17.64994239807129,
-    "radius": 6.482520580291748,
-    "side_box": [
-     -9.001470565795898,
-     0.0,
-     9.001470565795898,
-     18.002941131591797
-    ],
-    "top_box": [
-     -6.612170696258545,
-     -6.612170696258545,
-     6.612170696258545,
-     6.612170696258545
-    ]
-   }
-  ]
- }
+ "glb_bytes": 7854620
 }

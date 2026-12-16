@@ -1,0 +1,204 @@
+{
+ "species": "shrub",
+ "name": "Woodland and scrub shrub (hazel / hawthorn)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 2.76,
+   "crown_radius": 1.78,
+   "lods": {
+    "lod0": {
+     "node": "shrub_forest_1_lod0",
+     "triangles": 6864,
+     "bark_triangles": 2064,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_forest_1_lod1",
+     "triangles": 758,
+     "bark_triangles": 114,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.06
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 2.7,
+   "crown_radius": 1.95,
+   "lods": {
+    "lod0": {
+     "node": "shrub_forest_2_lod0",
+     "triangles": 7182,
+     "bark_triangles": 2382,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_forest_2_lod1",
+     "triangles": 875,
+     "bark_triangles": 231,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.06
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 2.88,
+   "crown_radius": 1.57,
+   "lods": {
+    "lod0": {
+     "node": "shrub_forest_3_lod0",
+     "triangles": 7254,
+     "bark_triangles": 2454,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_forest_3_lod1",
+     "triangles": 881,
+     "bark_triangles": 237,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.06
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 2.1,
+   "crown_radius": 2.1,
+   "lods": {
+    "lod0": {
+     "node": "shrub_open_1_lod0",
+     "triangles": 6606,
+     "bark_triangles": 1806,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_open_1_lod1",
+     "triangles": 788,
+     "bark_triangles": 144,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.07
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 1.92,
+   "crown_radius": 1.94,
+   "lods": {
+    "lod0": {
+     "node": "shrub_open_2_lod0",
+     "triangles": 7212,
+     "bark_triangles": 2412,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_open_2_lod1",
+     "triangles": 776,
+     "bark_triangles": 132,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.07
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 2.13,
+   "crown_radius": 1.97,
+   "lods": {
+    "lod0": {
+     "node": "shrub_open_3_lod0",
+     "triangles": 7032,
+     "bark_triangles": 2232,
+     "foliage_triangles": 4800
+    },
+    "lod1": {
+     "node": "shrub_open_3_lod1",
+     "triangles": 722,
+     "bark_triangles": 78,
+     "foliage_triangles": 644
+    }
+   },
+   "dbh": 0.06
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.4924730360507965,
+    0.4924730360507965
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.5171042680740356,
+    0.5171042680740356
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.5562446713447571,
+    0.5562446713447571
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.5125616192817688,
+    0.5125616192817688
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "shrub_leaf_c.png",
+  "leaf_n": "shrub_leaf_n.jpg",
+  "leaf_s": "shrub_leaf_s.png"
+ },
+ "bark_source": "bark_brown_02",
+ "card_source": "LeafSet014",
+ "glb": "assets/flora/shrub/shrub.glb",
+ "glb_bytes": 4788020
+}

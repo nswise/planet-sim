@@ -44,11 +44,11 @@
    "species": "Norway spruce (Picea abies)"
   },
   "fir": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/fir.glb",
-   "H": 28,
-   "tile": "fir",
-   "bark": "bark_platanus"
+   "format": "blender-v1",
+   "dir": "assets/flora/fir",
+   "glb": "fir.glb",
+   "meta": "fir.json",
+   "species": "Silver fir (Abies alba)"
   },
   "larch": {
    "format": "blender-v1",
@@ -154,6 +154,13 @@
    "glb": "dwarfshrub.glb",
    "meta": "dwarfshrub.json",
    "species": "Tree-line dwarf shrub (dwarf birch / willow scrub)"
+  },
+  "shrub": {
+   "format": "blender-v1",
+   "dir": "assets/flora/shrub",
+   "glb": "shrub.glb",
+   "meta": "shrub.json",
+   "species": "Woodland and scrub shrub (hazel / hawthorn)"
   }
  },
  "small": {

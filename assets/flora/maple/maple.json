@@ -7,20 +7,20 @@
    "id": "forest_1",
    "form": "forest",
    "variant": 1,
-   "height": 28.16,
-   "crown_radius": 6.24,
+   "height": 28.8,
+   "crown_radius": 6.76,
    "lods": {
     "lod0": {
      "node": "maple_forest_1_lod0",
-     "triangles": 9188,
-     "bark_triangles": 1988,
-     "foliage_triangles": 7200
+     "triangles": 14201,
+     "bark_triangles": 3401,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_forest_1_lod1",
-     "triangles": 1626,
-     "bark_triangles": 150,
-     "foliage_triangles": 1476
+     "triangles": 1501,
+     "bark_triangles": 115,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.55
@@ -29,20 +29,20 @@
    "id": "forest_2",
    "form": "forest",
    "variant": 2,
-   "height": 28.4,
-   "crown_radius": 6.07,
+   "height": 29.06,
+   "crown_radius": 6.74,
    "lods": {
     "lod0": {
      "node": "maple_forest_2_lod0",
-     "triangles": 9128,
-     "bark_triangles": 1928,
-     "foliage_triangles": 7200
+     "triangles": 13761,
+     "bark_triangles": 2961,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_forest_2_lod1",
-     "triangles": 1626,
-     "bark_triangles": 150,
-     "foliage_triangles": 1476
+     "triangles": 1525,
+     "bark_triangles": 139,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.59
@@ -51,20 +51,20 @@
    "id": "forest_3",
    "form": "forest",
    "variant": 3,
-   "height": 25.59,
-   "crown_radius": 6.68,
+   "height": 25.98,
+   "crown_radius": 7.08,
    "lods": {
     "lod0": {
      "node": "maple_forest_3_lod0",
-     "triangles": 8811,
-     "bark_triangles": 1611,
-     "foliage_triangles": 7200
+     "triangles": 13871,
+     "bark_triangles": 3071,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_forest_3_lod1",
-     "triangles": 1622,
-     "bark_triangles": 146,
-     "foliage_triangles": 1476
+     "triangles": 1513,
+     "bark_triangles": 127,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.53
@@ -73,20 +73,20 @@
    "id": "open_1",
    "form": "open",
    "variant": 1,
-   "height": 20.32,
-   "crown_radius": 9.82,
+   "height": 20.71,
+   "crown_radius": 9.99,
    "lods": {
     "lod0": {
      "node": "maple_open_1_lod0",
-     "triangles": 12802,
-     "bark_triangles": 5602,
-     "foliage_triangles": 7200
+     "triangles": 17412,
+     "bark_triangles": 6612,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_open_1_lod1",
-     "triangles": 1620,
-     "bark_triangles": 144,
-     "foliage_triangles": 1476
+     "triangles": 1767,
+     "bark_triangles": 381,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.9
@@ -95,20 +95,20 @@
    "id": "open_2",
    "form": "open",
    "variant": 2,
-   "height": 21.36,
-   "crown_radius": 10.14,
+   "height": 21.78,
+   "crown_radius": 10.4,
    "lods": {
     "lod0": {
      "node": "maple_open_2_lod0",
-     "triangles": 12900,
-     "bark_triangles": 5700,
-     "foliage_triangles": 7200
+     "triangles": 16976,
+     "bark_triangles": 6176,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_open_2_lod1",
-     "triangles": 1632,
-     "bark_triangles": 156,
-     "foliage_triangles": 1476
+     "triangles": 1687,
+     "bark_triangles": 301,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.93
@@ -117,20 +117,20 @@
    "id": "open_3",
    "form": "open",
    "variant": 3,
-   "height": 18.66,
-   "crown_radius": 10.43,
+   "height": 19.15,
+   "crown_radius": 11.06,
    "lods": {
     "lod0": {
      "node": "maple_open_3_lod0",
-     "triangles": 12727,
-     "bark_triangles": 5527,
-     "foliage_triangles": 7200
+     "triangles": 17192,
+     "bark_triangles": 6392,
+     "foliage_triangles": 10800
     },
     "lod1": {
      "node": "maple_open_3_lod1",
-     "triangles": 1608,
-     "bark_triangles": 132,
-     "foliage_triangles": 1476
+     "triangles": 1711,
+     "bark_triangles": 325,
+     "foliage_triangles": 1386
     }
    },
    "dbh": 0.96
@@ -145,8 +145,8 @@
     0.5
    ],
    "size": [
-    0.6772726774215698,
-    0.6772726774215698
+    0.9856283664703369,
+    0.9856283664703369
    ],
    "variant": "normal"
   },
@@ -158,8 +158,8 @@
     0.5
    ],
    "size": [
-    0.7438193559646606,
-    0.7438193559646606
+    1.0501289367675781,
+    1.0501289367675781
    ],
    "variant": "normal"
   },
@@ -171,8 +171,8 @@
     1.0
    ],
    "size": [
-    0.6557390689849854,
-    0.6557390689849854
+    0.8954336047172546,
+    0.8954336047172546
    ],
    "variant": "normal"
   },
@@ -184,8 +184,8 @@
     1.0
    ],
    "size": [
-    0.7567257881164551,
-    0.7567257881164551
+    1.07476806640625,
+    1.07476806640625
    ],
    "variant": "normal"
   }
@@ -200,131 +200,5 @@
  "bark_source": "trident_maple_bark",
  "card_source": "LeafSet010",
  "glb": "assets/flora/maple/maple.glb",
- "glb_bytes": 6492104,
- "impostor": {
-  "color": "maple_impostor_c.png",
-  "normal": "maple_impostor_n.png",
-  "cell_px": 256,
-  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
-  "columns": 9,
-  "rows": 6,
-  "row_ids": [
-   "forest_1",
-   "forest_2",
-   "forest_3",
-   "open_1",
-   "open_2",
-   "open_3"
-  ],
-  "frames": [
-   {
-    "side": 28.72467041015625,
-    "top": 12.733572959899902,
-    "height": 28.161441802978516,
-    "radius": 6.241947650909424,
-    "side_box": [
-     -14.362335205078125,
-     0.0,
-     14.362335205078125,
-     28.72467041015625
-    ],
-    "top_box": [
-     -6.366786479949951,
-     -6.366786479949951,
-     6.366786479949951,
-     6.366786479949951
-    ]
-   },
-   {
-    "side": 28.972583770751953,
-    "top": 12.385233879089355,
-    "height": 28.404495239257812,
-    "radius": 6.071193218231201,
-    "side_box": [
-     -14.486291885375977,
-     0.0,
-     14.486291885375977,
-     28.972583770751953
-    ],
-    "top_box": [
-     -6.192616939544678,
-     -6.192616939544678,
-     6.192616939544678,
-     6.192616939544678
-    ]
-   },
-   {
-    "side": 26.1057071685791,
-    "top": 13.63477611541748,
-    "height": 25.593830108642578,
-    "radius": 6.683713912963867,
-    "side_box": [
-     -13.05285358428955,
-     0.0,
-     13.05285358428955,
-     26.1057071685791
-    ],
-    "top_box": [
-     -6.81738805770874,
-     -6.81738805770874,
-     6.81738805770874,
-     6.81738805770874
-    ]
-   },
-   {
-    "side": 20.722637176513672,
-    "top": 20.036828994750977,
-    "height": 20.31631088256836,
-    "radius": 9.821974754333496,
-    "side_box": [
-     -10.361318588256836,
-     0.0,
-     10.361318588256836,
-     20.722637176513672
-    ],
-    "top_box": [
-     -10.018414497375488,
-     -10.018414497375488,
-     10.018414497375488,
-     10.018414497375488
-    ]
-   },
-   {
-    "side": 21.79149627685547,
-    "top": 20.681516647338867,
-    "height": 21.364212036132812,
-    "radius": 10.137998580932617,
-    "side_box": [
-     -10.895748138427734,
-     0.0,
-     10.895748138427734,
-     21.79149627685547
-    ],
-    "top_box": [
-     -10.340758323669434,
-     -10.340758323669434,
-     10.340758323669434,
-     10.340758323669434
-    ]
-   },
-   {
-    "side": 21.28544044494629,
-    "top": 21.28544044494629,
-    "height": 18.664072036743164,
-    "radius": 10.434040069580078,
-    "side_box": [
-     -10.642720222473145,
-     0.0,
-     10.642720222473145,
-     21.28544044494629
-    ],
-    "top_box": [
-     -10.642720222473145,
-     -10.642720222473145,
-     10.642720222473145,
-     10.642720222473145
-    ]
-   }
-  ]
- }
+ "glb_bytes": 8578112
 }

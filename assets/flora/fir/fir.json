@@ -1,0 +1,204 @@
+{
+ "species": "fir",
+ "name": "Silver fir (Abies alba)",
+ "engine": "conifer",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 35.55,
+   "crown_radius": 3.52,
+   "lods": {
+    "lod0": {
+     "node": "fir_forest_1_lod0",
+     "triangles": 16423,
+     "bark_triangles": 5963,
+     "foliage_triangles": 10460
+    },
+    "lod1": {
+     "node": "fir_forest_1_lod1",
+     "triangles": 1442,
+     "bark_triangles": 78,
+     "foliage_triangles": 1364
+    }
+   },
+   "dbh": 0.55
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 34.73,
+   "crown_radius": 3.26,
+   "lods": {
+    "lod0": {
+     "node": "fir_forest_2_lod0",
+     "triangles": 14013,
+     "bark_triangles": 5105,
+     "foliage_triangles": 8908
+    },
+    "lod1": {
+     "node": "fir_forest_2_lod1",
+     "triangles": 1482,
+     "bark_triangles": 78,
+     "foliage_triangles": 1404
+    }
+   },
+   "dbh": 0.6
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 37.72,
+   "crown_radius": 4.09,
+   "lods": {
+    "lod0": {
+     "node": "fir_forest_3_lod0",
+     "triangles": 17545,
+     "bark_triangles": 6505,
+     "foliage_triangles": 11040
+    },
+    "lod1": {
+     "node": "fir_forest_3_lod1",
+     "triangles": 1484,
+     "bark_triangles": 114,
+     "foliage_triangles": 1370
+    }
+   },
+   "dbh": 0.51
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 26.27,
+   "crown_radius": 5.16,
+   "lods": {
+    "lod0": {
+     "node": "fir_open_1_lod0",
+     "triangles": 16251,
+     "bark_triangles": 5139,
+     "foliage_triangles": 11112
+    },
+    "lod1": {
+     "node": "fir_open_1_lod1",
+     "triangles": 1396,
+     "bark_triangles": 54,
+     "foliage_triangles": 1342
+    }
+   },
+   "dbh": 0.75
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 27.64,
+   "crown_radius": 4.93,
+   "lods": {
+    "lod0": {
+     "node": "fir_open_2_lod0",
+     "triangles": 17610,
+     "bark_triangles": 6506,
+     "foliage_triangles": 11104
+    },
+    "lod1": {
+     "node": "fir_open_2_lod1",
+     "triangles": 1388,
+     "bark_triangles": 54,
+     "foliage_triangles": 1334
+    }
+   },
+   "dbh": 0.71
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 25.27,
+   "crown_radius": 4.67,
+   "lods": {
+    "lod0": {
+     "node": "fir_open_3_lod0",
+     "triangles": 17855,
+     "bark_triangles": 6851,
+     "foliage_triangles": 11004
+    },
+    "lod1": {
+     "node": "fir_open_3_lod1",
+     "triangles": 1396,
+     "bark_triangles": 54,
+     "foliage_triangles": 1342
+    }
+   },
+   "dbh": 0.72
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.6307287216186523,
+    0.6307287216186523
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.6155932545661926,
+    0.6155932545661926
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.6651821732521057,
+    0.6651821732521057
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.5990051031112671,
+    0.5990051031112671
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "fir_leaf_c.png",
+  "leaf_n": "fir_leaf_n.jpg",
+  "leaf_s": "fir_leaf_s.png"
+ },
+ "bark_source": "tree_bark_03",
+ "card_source": "modelled in Blender (needle)",
+ "glb": "assets/flora/fir/fir.glb",
+ "glb_bytes": 9452092
+}

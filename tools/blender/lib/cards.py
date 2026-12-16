@@ -184,16 +184,25 @@ def broad_cluster(rng, P, ls):
     T = Geo()
     twig_col = tuple(util.srgb_to_lin(util.hexrgb(P.get('twig_col', 0x5a4a3a))))
     Lt = P['twig_len'] * rng.uniform(0.85, 1.1)
-    main = _curve(V3(0, 0, 0), V3(rng.uniform(-0.15, 0.15), 1, 0), Lt, 8, V3(0, 0, -P.get('droop', 0.0)), rng)
+    main = _curve(V3(0, 0, 0), V3(rng.uniform(-0.12, 0.12), 1, 0), Lt, 8, V3(0, 0, -P.get('droop', 0.0)), rng)
     twigs = [(main, 1.0)]
     nside = P.get('side_twigs', 3)
     for k in range(nside):
-        t = rng.uniform(0.15, 0.7)
-        p, d, _ = _along(main, t)
+        t = 0.08 + 0.68 * (k + rng.uniform(0.1, 0.85)) / max(nside, 1)
+        p, d, _ = _along(main, min(t, 0.85))
         side = 1 if k % 2 == 0 else -1
-        dd = _rot(d, V3(0, 0, 1), side * math.radians(rng.uniform(30, 55)))
-        sl = Lt * rng.uniform(0.3, 0.55) * (1 - t * 0.5)
-        twigs.append((_curve(p, dd, sl, 5, V3(0, 0, -P.get('droop', 0.0)), rng), 0.6))
+        dd = _rot(d, V3(0, 0, 1), side * math.radians(rng.uniform(28, 56)))
+        sl = Lt * rng.uniform(0.36, 0.60) * (1 - t * 0.42)
+        s1 = _curve(p, dd, sl, 5, V3(0, 0, -P.get('droop', 0.0)), rng)
+        twigs.append((s1, 0.65))
+        # secondary branchlets fill out the bough into a real leafy cluster
+        if sl > 0.22 and P.get('sub_twigs', True):
+            for k2 in range(2):
+                t2 = 0.28 + 0.36 * k2 + rng.uniform(-0.05, 0.05)
+                p2, d2, _ = _along(s1, t2)
+                sd2 = 1 if (k2 + k) % 2 == 0 else -1
+                dd2 = _rot(d2, V3(0, 0, 1), sd2 * math.radians(rng.uniform(30, 52)))
+                twigs.append((_curve(p2, dd2, sl * rng.uniform(0.38, 0.55), 3, V3(0, 0, -P.get('droop', 0.0)), rng), 0.42))
     r0 = P.get('twig_r', 0.004)
     for pts, w in twigs:
         n = len(pts)
@@ -235,15 +244,21 @@ def broad_cluster(rng, P, ls):
 
     ll = P['leaf_len']
     arr = P.get('arrange', 'alternate')
+    double_alt = P.get('dense_leaves', True) and arr == 'alternate'
     for ti, (pts, w) in enumerate(twigs):
-        n_nodes = max(2, int(P.get('leaves_per_twig', 8) * (1 if ti == 0 else 0.6)))
+        n_nodes = max(3, int(P.get('leaves_per_twig', 8) * (1.0 if ti == 0 else (0.72 if w > 0.5 else 0.5))))
         for k in range(n_nodes):
             if arr == 'rosette':
                 t = 1 - (k / n_nodes) * P.get('rosette_span', 0.3)
             else:
-                t = 0.15 + 0.85 * (k + rng.uniform(0, 0.5)) / n_nodes
+                t = 0.08 + 0.90 * (k + rng.uniform(0, 0.45)) / n_nodes
             p, d, _ = _along(pts, min(t, 1.0))
-            sides = [1, -1] if arr in ('opposite', 'rosette', 'palmate') else [1 if k % 2 == 0 else -1]
+            if arr in ('opposite', 'rosette', 'palmate'):
+                sides = [1, -1]
+            elif double_alt:
+                sides = [1, -1]
+            else:
+                sides = [1 if k % 2 == 0 else -1]
             for sd in sides:
                 if arr == 'palmate':
                     # petiole then 5-7 leaflets fanned out
@@ -255,14 +270,15 @@ def broad_cluster(rng, P, ls):
                         a = math.radians(-75 + 150 * j / (nl - 1))
                         add_leaf(tip, _rot(pd, V3(0, 0, 1), a), ll * (1 - 0.4 * abs(a) / 1.3) * rng.uniform(0.85, 1.1))
                     continue
-                ang = math.radians(P.get('leaf_angle', 50) + rng.normal(0, 12))
+                ang = math.radians(P.get('leaf_angle', 50) + rng.normal(0, 14))
                 if arr == 'rosette':
                     ang = math.radians(rng.uniform(20, 85))
                 dd = _rot(d, V3(0, 0, 1), sd * ang)
-                add_leaf(p + dd * ll * 0.05, dd, ll * rng.uniform(0.8, 1.15) * (1 - 0.3 * (1 - t) * (arr == 'alternate')))
-        # terminal leaf
+                add_leaf(p + dd * ll * 0.04, dd, ll * rng.uniform(0.85, 1.2) * (1 - 0.2 * (1 - t) * (arr == 'alternate')))
+        # terminal cluster of 3 leaves
         p, d, _ = _along(pts, 1.0)
-        add_leaf(p, d, ll * rng.uniform(0.8, 1.05))
+        for ta in (-0.45, 0.0, 0.45):
+            add_leaf(p, _rot(d, V3(0, 0, 1), ta), ll * rng.uniform(0.82, 1.1))
     return G, T
 
 
