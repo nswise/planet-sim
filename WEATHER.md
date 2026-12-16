@@ -70,7 +70,10 @@ This is written before the code, as the pack asks. Other specialists may rely on
     tideLevel,                   // m, water level offset from mean sea level: tide + storm surge
     aurora,                      // 0..1
     eclipse,                     // 0..1 of the sun hidden
-    giantPhase, watched, sunLux, giantLux }
+    giantPhase, watched, sunLux, giantLux,
+    eclipseCoolingC,             // °C an eclipse takes off the air here now (lagged; 0 outside eclipses)
+    geothermalWm2, geothermalC,  // tidal heat from below (W/m2) and the warming it gives (°C)
+    giantHeatWm2, giantHeatC }   // the giant's infrared + absorbed giantlight (W/m2, 0 on the Far Side), and °C
   ```
 - `onEnvironmentEvent(type, fn)` returns an unsubscribe function. Each `fn(ev)` gets `{ type, phase, t, lat, lon, ... }`:
   - `'eclipse'`: phases `start`, `total`, `end`;
@@ -97,6 +100,29 @@ This is written before the code, as the pack asks. Other specialists may rely on
   - rain and snow after.
 - Exposure: the look specialist owns it (`atmosphere.d[0]`). The giant and aurora domes apply the same grade as the sky dome. Their light levels are physical, on the "sun = 3.0" scale.
 - The look block in main.js already lights the giant and the eclipse from `sunDir` near +X. That matches this geometry to within 0.6° of parallax. For the exact disc overlap, read `window.__sky().eclipse`.
+
+### Heat from outside the sun (`src/engine/heat.js`)
+
+Three small heat terms on top of the sunshine. They are pure functions in `heat.js` (no three.js; node tests in `tests/weather-heat.test.mjs`). The global grid (`weather.js`) applies them per cell. The local sampler (`WeatherModel.local`, and so `sampleLocalEnvironment`) recomputes them exactly at the place, with the topocentric `eclipseAt`.
+
+1. **Blood-eclipse cooling.** While the giant hides the sun, the ground under the shadow loses its sunshine. The response lags: R(t) = ∫ eclipse(t−s)·e^(−s/τ) ds/τ, with τ = 0.75 h for land and 2.5 h for the sea.
+   - At full darkness, with the sun overhead, it takes off 8 °C on dry land, 3 °C on damp land and 1 °C at sea. Cloud reduces it by up to 60%, and it scales with √(sine of the sun's height).
+   - A 3.1 h eclipse cools dry land by about 5–6 °C at its end. The land recovers within about 2 h, the sea over about 8 h.
+   - The chilled air raises the pressure (+0.35 hPa per °C) and makes gusts (`eclipseGust`).
+2. **The giant's glow.** This applies only on the Watched Hemisphere. It is weighted by the sine of the giant's height times the part of its disc above the horizon, and it is 0 on the Far Side.
+   - Infrared: 1.5 W/m² with the giant overhead, steady.
+   - Reflected giantlight: 1,350 lux × the phase law ÷ 100 lm/W × 0.7 absorbed. That is about 9.5 W/m² at full phase, which comes at Watched midnight, and near 0 at Watched noon.
+   - The warming is 0.2 °C per W/m². The reflected part is damped over the sea like the daily swing. Watched nights at the sub-giant point are about 2 °C warmer than Far Side nights.
+3. **Tidal heat from below.** The heat flux is read from the map's `tidal` layer (W/m²) when the map has one; `tidalHeat` or `heat` are also accepted. Without one, an analytic proxy is used:
+   - e^(−|lat|/16°) + e^(−θ₊ₓ/32°) + e^(−θ₋ₓ/32°), where θ is the angle from each bulge, scaled to an area mean of exactly 2.0 W/m² (`TIDAL_HEAT_W_M2`).
+   - That gives about 8 W/m² at the bulges, 4.5 on the equator between them, and 0.5 at the poles.
+   - The air warms by 0.25 °C per W/m² above the 2.0 mean, which is already part of the base climate. That is about 1.5 °C at the bulges. A `vent` layer (0..1), if the map has one, adds up to 3 °C.
+   - Hot ground and vents also make steam fog (`steamFog`, strongest in cold, calm air) and let less snow lie (`snowKeep`).
+
+**The spin.** The moon turns once per orbit, so its sidereal period is `ORBIT_HOURS` = 59.9 h (not the 60.35 h solar day, and not Earth's 24 h). This gives Ω = 2π/(59.9 h) = 2.91×10⁻⁵ s⁻¹, and f = 2Ω sin(lat) is 0.40 of Earth's (`coriolisF`).
+- The low wind's angle across the isobars is now atan(r/|f|). The friction rates r are Earth-calibrated: 20° at sea and 35° on land at 45° on Earth. Here the angle is about 42° at sea and 60° on land at 45°, and the wind blows straight down the gradient at the equator. Before this change, the angles were fixed latitude ramps tuned to Earth.
+- Wind speeds stay as tuned, because the pressure belts are set in hPa for Earth-like winds.
+- The typhoon code, the thermal-wind latitudes (14–32°) and the typhoon birth belt (6–24°) are unchanged. On a 60 h spin, cyclogenesis would physically need roughly |lat| > 12°.
 
 ## 1. The air itself
 | Element | How it arises | Status |

@@ -43,18 +43,28 @@
 import { hashString, mulberry32 } from '../noise.js';
 import { sampleMap } from './tectonics.js';
 import { declination, lagged, dailySun, meanTemp, seaTemp, seaAirTemp, seaFrozen, swing, SWING_LAG, LAPSE, warmSeason, landAnom, seaAnom } from './seasons.js';
-import { DAY_HOURS, TIDAL_HEAT_W_M2 } from '../environment.js';
-import { eclipseGlobal, sunDir } from './sky.js';
+import { DAY_HOURS } from '../environment.js';
+import { eclipseAt, sunDir } from './sky.js';
+import {
+  eclipseResponse, eclipseCoolingC, eclipseCoolingAmp, ECL_TAU_LAND, ECL_TAU_SEA,
+  giantExposure, giantHeatFrom, giantHeatC, tidalProxy, geothermalC, steamFog, snowKeep,
+  FRICTION_SEA, FRICTION_LAND, crossIsobarAngle,
+} from './heat.js';
 
-// Blood-eclipses (sky.js): the giant hides the sun from the whole lit Watched side
-// for about 3 h. The ground there cools fast (dry land most, the sea hardly),
-// the cooled air sinks and spreads, and the wind rises. The ground answers within
-// about an hour, so the darkness is averaged over the last 1.2 h.
-export function eclipseDark(t) { return (eclipseGlobal(t) + eclipseGlobal(t - 0.4) + eclipseGlobal(t - 0.8) + eclipseGlobal(t - 1.2)) / 4; }
+// Heat from outside the sun (heat.js; WEATHER.md, "Heat from outside the sun"):
+// - Blood-eclipses (sky.js): the giant hides the sun from the whole lit Watched
+//   side for about 3 h. The ground there cools (dry land most, the sea least)
+//   with a lag: it builds while the eclipse lasts and fades after it (land
+//   e-folds in 0.75 h, the sea in 2.5 h). The cooled air sinks and spreads, and
+//   the wind rises.
+// - The giant's glow: its infrared and reflected light warm the Watched side,
+//   most at Watched midnight when its face is full; nothing on the Far Side.
+// - Tidal heat from below: the map's `tidal` layer (W/m2) or the analytic proxy;
+//   a `vent` layer (0..1) if the map has one. Warmer air, less snow, steam fog.
+// The lagged darkness for land (0..1), seen from the moon's centre.
+export function eclipseDark(t) { return eclipseResponse(t, ECL_TAU_LAND); }
 // how much an eclipse cools a place (degrees C at full darkness, the sun overhead)
-export function eclipseCooling(land, wet, cloud) { return (land * (2.5 + 6 * (1 - wet)) + (1 - land) * 0.4) * (1 - 0.6 * cloud); }
-// heat from below (tidal heating, W/m2) warms the ground air by about this much per W/m2
-const GEO_C_PER_W = 0.25;
+export function eclipseCooling(land, wet, cloud) { const a = eclipseCoolingAmp(land, wet, cloud); return land * a.land + (1 - land) * a.sea; }
 
 export const NX = 128, NY = 64, NC = NX * NY;
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
@@ -91,6 +101,8 @@ export class WeatherModel {
     this.prS = F(); this.prC = F(); this.thunder = F(); this.fog = F();
     this.tmp = F(); this.contrast = F();
     this.eCool = F(); this.geo = F();   // eclipse cooling now (C); heat from below (C)
+    this.geoW = F(); this.vent = F();   // heat from below (W/m2); vents (0..1)
+    this.gExp = F(); this.gHeat = F();  // how much the giant stands in the sky (0..1); its heat now (W/m2)
     this.dx = new Float32Array(NC); this.dy = new Float32Array(NC); // departure points
     this.lows = []; this.typhoons = [];
     this.version = 0;
@@ -116,11 +128,25 @@ export class WeatherModel {
       }
       this.land[c] = 1 - sea / 9; this.hgt[c] = h / 9; this.wet[c] = w / 9; this.mon[c] = mo / 9; this.cyc[c] = cy / 9;
     }
-    // heat from below: the landforms specialist's tidal-heating layer (W/m2), when the map has it
-    this.heatField = map.tidalHeat || map.heat || null;
-    if (this.heatField) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    // heat from below: the tectonics' tidal-heating layer (W/m2) when the map has
+    // it, else the analytic proxy; vents (0..1) when the map has them
+    this.map = map;
+    this.heatField = map.tidal || map.tidalHeat || map.heat || null;
+    this.ventField = map.vent || map.vents || null;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const c = j * NX + i;
+      let hw = 0, vt = 0;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        const la = (LAT[j] + ((a - 1) * 180) / NY / 3) * D2R, lo = (LON[i] + ((b - 1) * 360) / NX / 3) * D2R;
+        const x = Math.cos(la) * Math.cos(lo), y = Math.sin(la), z = Math.cos(la) * Math.sin(lo);
+        hw += this.heatField ? sampleMap(map, this.heatField, x, y, z) : tidalProxy(x, y, z);
+        if (this.ventField) vt += Math.max(0, Math.min(1, sampleMap(map, this.ventField, x, y, z)));
+      }
+      this.geoW[c] = hw / 9; this.vent[c] = vt / 9;
+      this.geo[c] = geothermalC(this.geoW[c], this.vent[c]);
+      // the giant never moves in the sky, so how much it stands over a cell never changes
       const la = LAT[j] * D2R, lo = LON[i] * D2R;
-      this.geo[j * NX + i] = GEO_C_PER_W * Math.max(0, sampleMap(map, this.heatField, Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)) - TIDAL_HEAT_W_M2);
+      this.gExp[c] = giantExposure(Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo));
     }
     // how far inland: land fraction averaged over about 1,200 km
     this.blur(this.land, this.inland, 1200e3);
@@ -209,8 +235,11 @@ export class WeatherModel {
     const hour = ((t % DAY_HOURS) + DAY_HOURS) % DAY_HOURS;
     const lonSun = -((hour / DAY_HOURS) * TAU - Math.PI);
     this.dec = dec; this.lag = lag; this.lonSun = lonSun;
-    const E = eclipseDark(t), sd = sunDir(t);
-    this.eclipse = E;
+    // the lagged eclipse darkness for land and sea (the whole lit side shares one
+    // shadow: parallax across the moon shifts it by only about 5 minutes)
+    const eL = eclipseResponse(t, ECL_TAU_LAND), eS = eclipseResponse(t, ECL_TAU_SEA), sd = sunDir(t);
+    const E = Math.max(eL, eS);
+    this.eclipse = eL; this.eclipseSea = eS;
     for (let j = 0; j < NY; j++) {
       const la = LAT[j];
       const Tm = meanTemp(la), Tsea = seaAirTemp(la, lag), sA = seaAnom(la, lag), frozen = seaFrozen(la, lag) ? 1 : 0;
@@ -218,15 +247,17 @@ export class WeatherModel {
       for (let i = 0; i < NX; i++) {
         const c = j * NX + i, L = this.land[c];
         const lA = landAnom(la, lag, this.inland[c]);
-        const Ts = L * (Tm + lA) + (1 - L) * Tsea - LAPSE * this.hgt[c] + this.geo[c];
+        const gh = this.gExp[c] > 0 ? giantHeatFrom(this.gExp[c], t) : null;
+        this.gHeat[c] = gh ? gh.total : 0;
+        const Ts = L * (Tm + lA) + (1 - L) * Tsea - LAPSE * this.hgt[c] + this.geo[c] + (gh ? giantHeatC({ ir: gh.ir, refl: 0 }, L) : 0);
         this.Ts[c] = Ts;
         this.ice[c] = frozen * (1 - L);
         const cloud = Math.min(1, this.cLow[c] + 0.5 * this.cMid[c] + this.cCu[c]);
         const cosH = Math.cos(LON[i] * D2R - lonSun - SWING_LAG);
-        this.Tnow[c] = Ts + swing(1 - this.wet[c], (1 - L) * (1 - frozen), cloud) * cosH * sunUp;
+        this.Tnow[c] = Ts + swing(1 - this.wet[c], (1 - L) * (1 - frozen), cloud) * cosH * sunUp + (gh ? giantHeatC({ ir: 0, refl: gh.refl }, L) : 0);
         if (E > 0) {
           const cz = CL[j] * Math.cos(LON[i] * D2R) * sd[0] + SL[j] * sd[1] + CL[j] * Math.sin(LON[i] * D2R) * sd[2];
-          const cool = cz > 0 ? E * Math.sqrt(cz) * eclipseCooling(L, this.wet[c], cloud) : 0;
+          const cool = eclipseCoolingC(L, this.wet[c], cloud, cz, eL, eS);
           this.Tnow[c] -= cool; this.eCool[c] = cool;
         } else this.eCool[c] = 0;
         this.contrast[c] = lA - sA; // seasonal land-sea contrast, for the monsoon lows and highs
@@ -278,12 +309,13 @@ export class WeatherModel {
     const ws = [clamp(warmSeason(this.t, 1) * 1.6, -1, 1), clamp(warmSeason(this.t, -1) * 1.6, -1, 1)];
     for (let j = 0; j < NY; j++) {
       const la = LAT[j], sg = la >= 0 ? 1 : -1, cl = Math.max(0.2, CL[j]);
-      const fe = sstep(3, 16, Math.abs(la));
       // the thermal wind only outside the deep tropics, where the spin matters
       const sM = sg * sstep(14, 32, Math.abs(la));
       const polar = Math.min(1, CL[j] * 6);
       const K = 1.25 * polar;
-      const aSea = (90 * (1 - fe) + 24 * fe) * D2R, aLand = (90 * (1 - fe) + 42 * fe) * D2R;
+      // how far friction turns the wind across the isobars, from the Coriolis
+      // parameter of the moon's real spin (heat.js: 59.9 h sidereal, not 24 h)
+      const aSea = crossIsobarAngle(la, FRICTION_SEA), aLand = crossIsobarAngle(la, FRICTION_LAND);
       const caS = Math.cos(aSea), saS = Math.sin(aSea), caL = Math.cos(aLand), saL = Math.sin(aLand);
       const jn = Math.min(NY - 1, j + 1), js = Math.max(0, j - 1), dyk = (jn - js) * dLat;
       const mw = 2.5 * sg * ws[sg > 0 ? 0 : 1];
@@ -457,6 +489,8 @@ export class WeatherModel {
         this.thunder[c] = clamp((inst - 0.35) * 2.5, 0, 1) * clamp(rh0 * 2.2 - 1, 0, 1);
         // fog: air near the ground saturated and calm
         this.fog[c] = clamp((R0 - 0.93) / 0.07, 0, 1) * clamp(1 - sp / 7, 0, 1) * clamp(1 - cc * 2, 0, 1);
+        // steam fog over hot ground and vents (tidal heat from below)
+        if (this.geoW[c] > 3 || this.vent[c] > 0) this.fog[c] = Math.max(this.fog[c], steamFog(this.geoW[c], this.vent[c], Tair, sp, R0));
       }
     }
   }
@@ -603,16 +637,27 @@ export class WeatherModel {
     const cloud = Math.min(1, S(this.cLow) + 0.5 * S(this.cMid) + S(this.cCu));
     const cosH = Math.cos(lonD * D2R - this.lonSun - SWING_LAG);
     const sunUp = dailySun(latD, this.dec) > 1 ? 1 : 0.3;
-    let T = Tbase + anom - LAPSE * Math.max(0, groundH) + swing(1 - S(this.wet), seaHere ? 1 : 0, cloud) * cosH * sunUp + S(this.geo);
+    // heat from outside the sun, exactly here (heat.js)
+    const la0 = latD * D2R, lo0 = lonD * D2R;
+    const ux = Math.cos(la0) * Math.cos(lo0), uy = Math.sin(la0), uz = Math.cos(la0) * Math.sin(lo0);
+    const geoW = this.heatField ? sampleMap(this.map, this.heatField, ux, uy, uz) : tidalProxy(ux, uy, uz);
+    const vent = this.ventField ? clamp(sampleMap(this.map, this.ventField, ux, uy, uz), 0, 1) : 0;
+    const geoC = geothermalC(geoW, vent);
+    const gh = giantHeatFrom(giantExposure(ux, uy, uz), tNow), ghC = giantHeatC(gh, seaHere ? 0 : 1);
+    let T = Tbase + anom - LAPSE * Math.max(0, groundH) + swing(1 - S(this.wet), seaHere ? 1 : 0, cloud) * cosH * sunUp + geoC + ghC;
     let u = S(this.u), v = S(this.v);
-    // a blood-eclipse: sharp cooling, and the wind rising as the chilled air spills out
-    const E = eclipseDark(tNow);
-    let eGust = 0;
-    if (E > 0) {
-      const sd = sunDir(tNow), la = latD * D2R, lo = lonD * D2R;
+    // a blood-eclipse: cooling that builds and fades with a lag, and the wind
+    // rising as the chilled air spills out (the eclipse as seen from here)
+    const pos = { x: ux * this.R, y: uy * this.R, z: uz * this.R }, eHere = (tt) => eclipseAt(pos, tt);
+    const E = eclipseResponse(tNow, ECL_TAU_LAND, eHere);
+    const Es = seaHere ? eclipseResponse(tNow, ECL_TAU_SEA, eHere) : 0;
+    let eGust = 0, eCoolC = 0;
+    if (E > 0 || Es > 0) {
+      const sd = sunDir(tNow), la = la0, lo = lo0;
       const cz = Math.cos(la) * Math.cos(lo) * sd[0] + Math.sin(la) * sd[1] + Math.cos(la) * Math.sin(lo) * sd[2];
       if (cz > 0) {
-        T -= E * Math.sqrt(cz) * eclipseCooling(seaHere ? 0 : 1, S(this.wet), cloud);
+        eCoolC = eclipseCoolingC(seaHere ? 0 : 1, S(this.wet), cloud, cz, E, Es);
+        T -= eCoolC;
         const k = 1 + 0.6 * E * Math.sqrt(cz);
         u *= k; v *= k; eGust = 0.5 * E;
         if (Math.hypot(u, v) < 4 * E) { u += 4 * E * Math.sin(lo); v += 4 * E * Math.sin(la - Math.asin(sd[1])); }   // outflow even in a calm
@@ -633,9 +678,14 @@ export class WeatherModel {
     return {
       T, u, v, speed: Math.hypot(u, v),
       cLow: S(this.cLow), cCu: S(this.cCu), cMid: S(this.cMid), cHigh: S(this.cHigh),
-      prS: S(this.prS), prC: S(this.prC), snow: 1 - sstep(-1, 2, T), thunder: S(this.thunder), fog: S(this.fog),
+      prS: S(this.prS), prC: S(this.prC), snow: (1 - sstep(-1, 2, T)) * snowKeep(geoW, vent), thunder: S(this.thunder),
+      fog: Math.max(S(this.fog), steamFog(geoW, vent, T, Math.hypot(u, v))),
       p: 1013 + S(this.p) + S(this.pTy), mon: S(this.mon), cyc: S(this.cyc), ice: seaHere && seaFrozen(latD, lag),
       typhoon: ty, typhoonDist: tyD, eclipse: E, eclipseGust: eGust,
+      // the outside heat terms (WEATHER.md): C taken off by an eclipse now; heat
+      // from below (W/m2, and C added); the giant's glow (W/m2, and C added)
+      eclipseCoolingC: eCoolC, geothermalWm2: geoW, geothermalC: geoC, vent,
+      giantHeatWm2: gh.total, giantHeatC: ghC,
     };
   }
   dist(la1, lo1, la2, lo2) {

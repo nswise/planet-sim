@@ -34,6 +34,7 @@ const HAZE0 = [0.5, 0.62, 0.8];
 import { DAY_HOURS, YEAR_DAYS } from '../environment.js';
 import { giantDir, giantDistance, giantPhase, eclipseAt, ringState, lightAt, nextEclipse } from './sky.js';
 import { Giant } from './giant.js';
+import { giantHeatWm2, tidalProxy, geothermalC } from './heat.js';
 import { Aurora, intensityAt as auroraAt, activity as auroraActivity } from './aurora.js';
 import { Tides } from './tides.js';
 import { EnvEvents } from './events.js';
@@ -330,6 +331,8 @@ export function weatherHud() {
     fall += ` ${r < 1 ? r.toFixed(1) : r.toFixed(0)} mm/h`;
   }
   if (L.thunderHere > 0.15) fall += ' · thunder';
+  if (L.eclipseCoolingC > 0.3) fall += ` · eclipse chill −${L.eclipseCoolingC.toFixed(1)} °C`;
+  if (L.geothermalC > 0.5) fall += ` · warm ground (${L.geothermalWm2.toFixed(0)} W/m²${L.vent > 0.1 ? ', vents' : ''})`;
   if (L.ice) fall += ' · sea ice';
   if (L.ash > 0.05) fall = `ash fall ${L.ash.toFixed(1)} mm/h` + (r > 0.03 ? ' · ' + fall : '');
   const where = L.alt > 30000 ? 'Below: ' : '';
@@ -370,7 +373,13 @@ export function sampleLocalEnvironment(pos, t = clock ? clock.t : 0) {
   const out = { t, lat, lon, temperature: null, wind: { u: 0, v: 0, speed: 0, gust: 0, fromDeg: 0 }, precip: { type: 'none', rate: 0 },
     visibility: 60000, cloud: { low: 0, cumulus: 0, mid: 0, high: 0 }, pressure: 1013, waveHeight: 0, tideLevel: 0,
     aurora: auroraAt(x, y, z, t, sd, light.eclipse, SEED), eclipse: light.eclipse, giantPhase: giantPhase(t),
-    watched: light.watched, sunLux: light.sunLux, giantLux: light.giantLux };
+    watched: light.watched, sunLux: light.sunLux, giantLux: light.giantLux,
+    // heat from outside the sun (heat.js, WEATHER.md): C an eclipse takes off now,
+    // tidal heat from below (W/m2), the giant's infrared + reflected light (W/m2)
+    eclipseCoolingC: 0, geothermalWm2: 0, geothermalC: 0, giantHeatWm2: giantHeatWm2(x, y, z, t), giantHeatC: 0 };
+  const map = TERRAIN && TERRAIN.map, hf = map && (map.tidal || map.tidalHeat || map.heat);
+  out.geothermalWm2 = hf ? sampleMap(map, hf, x, y, z) : tidalProxy(x, y, z);
+  out.geothermalC = geothermalC(out.geothermalWm2);
   if (!W || W.spinning) return out;
   const m = W.model;
   let gH = 0, wl = 0;
@@ -379,6 +388,8 @@ export function sampleLocalEnvironment(pos, t = clock ? clock.t : 0) {
   const L = m.local(lat, lon, Math.max(0, gH) + alt, sea, t);
   const gust = (1.3 + 0.3 * Math.min(1, L.cCu + L.speed / 25) + L.eclipseGust) * L.speed;
   out.temperature = L.T;
+  out.eclipseCoolingC = L.eclipseCoolingC; out.geothermalWm2 = L.geothermalWm2; out.geothermalC = L.geothermalC;
+  out.giantHeatWm2 = L.giantHeatWm2; out.giantHeatC = L.giantHeatC;
   out.wind = { u: L.u, v: L.v, speed: L.speed, gust, fromDeg: (Math.atan2(-L.u, -L.v) / D2R + 360) % 360 };
   out.cloud = { low: L.cLow, cumulus: L.cCu, mid: L.cMid, high: L.cHigh };
   out.pressure = L.p;
