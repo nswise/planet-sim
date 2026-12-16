@@ -111,6 +111,11 @@ From **Poly Haven** (https://polyhaven.com), CC0:
 | roof_slates_02 | pitched dark slate roofs and well canopies |
 | plastered_wall_02 | limewashed daub plaster on half-timbered cottage walls |
 
-## Sculpted rock models (`assets/rocks/`, `rocks-v1`, 18 shapes × 4 LODs)
+## Sculpted & photogrammetry rock models (`assets/rocks/`, `rocks-v1`, 18 shapes × 4 LODs)
 
-Modelled and decimated with baked crevice ambient occlusion in Blender 5.3 (`tools/blender/build_rocks.py`; no outside geometry source). Textured at runtime using the Poly Haven CC0 rock scans listed above.
+From **Poly Haven** (https://polyhaven.com), CC0 3D rock scans decimated to 4 smooth-shaded LODs with baked crevice AO in Blender 5.3 (`tools/blender/build_rocks.py`):
+- `boulder_01`, `rock_07`, `rock_09`
+- `namaqualand_boulder_02`, `namaqualand_boulder_03`, `namaqualand_boulder_04`, `namaqualand_boulder_05`, `namaqualand_boulder_06`
+- `moon_rock_01`, `moon_rock_02`, `moon_rock_03`, `moon_rock_04`, `moon_rock_05`, `moon_rock_06`, `moon_rock_07`, `stone_01`
+
+Hexagonal basalt columns (`column`, `column_stub`) are modelled in Blender 5.3 (no outside geometry source). All 18 shapes are textured at runtime using the Poly Haven CC0 rock scans listed above.
