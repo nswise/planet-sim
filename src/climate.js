@@ -8,8 +8,8 @@ import {
 
 // See environment.js for where each number comes from.
 export const TILT = (TILT_DEG * Math.PI) / 180; // gives the seasons
-export const DAY_HOURS = DH;   // 108 h: the moon is locked to its giant
-export const YEAR_DAYS = YD;   // about 81 local days
+export const DAY_HOURS = DH;   // 60.35 h: the moon is locked to its giant
+export const YEAR_DAYS = YD;   // about 145 local days
 
 // Circulation phase: maps latitude so that 0 is the equator, pi/2 the edge
 // of the tropics, pi the stormy wet belt and 1.5 pi the pole. On Earth this
