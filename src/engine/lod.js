@@ -17,6 +17,7 @@ import { placePlants } from './placement.js';
 import { Plants } from './plants.js';
 import { placeRocks } from './rockplace.js'; // ROCKS hook (rocks specialist): rocks.js, rockplace.js
 import { Rocks } from './rocks.js';          // ROCKS hook
+import { RiverRibbons } from './riverribbonmesh.js'; // RIVERS hook: far-field river ribbons
 import { OpList, WORKER_OPS, OP, SHAPE, MODE, fingerprint, loadOpsGuarded, saveOp, heightUnderOps,
   setActiveTerrain, opBound, MINERAL_NAMES, measureOp, applyOps,
   octree, finestVoxelFrom, finerMask, opAffectsChunk, boxDist, chunkKey } from './edits.js';
@@ -52,6 +53,7 @@ export class Terrain {
     this.root = new THREE.Group(); scene.add(this.root);
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
+    this.ribbons = new RiverRibbons(scene); // RIVERS hook: rivers drawn as ribbons where chunks are too coarse
     this.edits = new OpList();         // VOXEL: digging ops saved per planet fingerprint (edits.mismatch(): F10 guard)
     this.finest = FINEST_VOXEL_M;      // VOXEL: finest voxel, m
     this.finestLeft = FINEST_PER_FRAME;
@@ -86,6 +88,7 @@ export class Terrain {
     for (const n of this.nodes.values()) this.dispose(n);
     this.nodes.clear();
     this.edits.clear();
+    if (this.ribbons) this.ribbons.clear(); // RIVERS hook
     this.edits.setMismatch(null);
     WORKER_OPS.clear();
     this.ready = false;
@@ -131,6 +134,7 @@ export class Terrain {
     for (const w of this.workers) if (w !== from) w.postMessage({ type: 'map', map });
     if (from && !this.idle.includes(from)) this.idle.push(from);
     this.map = map;
+    this.ribbons.setMap(this.shape, map); // RIVERS hook
     this.ready = true;
     this.progress = '';
     if (this.onReady) this.onReady();
@@ -278,6 +282,7 @@ export class Terrain {
     this.shown = show;
     this.plants.update(plantShow, cam);  // VOXEL: plantShow = show, with 1 m parents for 0.5 m chunks
     this.rocks.update(show, cam);      // ROCKS hook
+    this.ribbons.update(cam);          // RIVERS hook
 
     // build the most needed chunks first: urgent edits, then smallest angular
     // distance (so nearby ground refines to 1 m AND nearby visible seam remeshes

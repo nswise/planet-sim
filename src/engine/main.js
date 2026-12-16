@@ -11,6 +11,7 @@ import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
+import { riverSpawn } from './riverribbons.js'; // RIVERS: the default start is on a river bank
 import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
 import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
@@ -80,7 +81,13 @@ let yaw = num('yaw', 0) * deg, pitch = num('pitch', hasAlt && num('alt', 2) > 2e
 let lat0 = num('lat', 28), lon0 = num('lon', -16);
 let walking = params.has('walk') ? params.get('walk') === '1' : (!hasAlt || num('alt', 2) < 20);
 function startPlace() {
-  if (!params.has('lat')) {
+  // RIVERS: by default, a dry and scenic spot a little beyond the water's edge
+  // of a river near (28, -16), facing the water (#lat= skips it, #yaw= keeps its heading)
+  const rs = params.has('lat') ? null : riverSpawn(terrain.shape, terrain.map, 28, -16);
+  if (rs) {
+    lat0 = rs.lat; lon0 = rs.lon;
+    if (!params.has('yaw')) yaw = rs.yaw * deg;
+  } else if (!params.has('lat')) {
     let best = null, bestScore = -1;
     search: for (let ring = 0; ring < 45; ring++) for (let k = 0; k < 12 + ring * 6; k++) {
       const a = (k / (12 + ring * 6)) * Math.PI * 2, la = 28 + ring * 0.5 * Math.sin(a), lo = -16 + ring * 0.5 * Math.cos(a);

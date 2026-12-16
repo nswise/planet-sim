@@ -6,9 +6,10 @@ const DB = 'moon-world-maps', STORE = 'maps';
 // bump when tectonics.js changes its output. The whole map object is stored
 // (structured clone), so new typed-array layers are cached with no field list.
 // 8: tidal heating layers (tidal, tidalHeat, vent, quakeRate, quakeMax, tidalActivity).
-export const MAP_VERSION = 8;
+// 9: rivers: more and larger deltas, estuaries (estu), alluvial fans (fans, fnear).
+export const MAP_VERSION = 9;
 // layers a cached map of this version must have; a map missing one is rebuilt
-export const MAP_FIELDS = ['height', 'flow', 'quake', 'volc', 'tidal', 'vent', 'quakeRate', 'quakeMax'];
+export const MAP_FIELDS = ['height', 'flow', 'quake', 'volc', 'tidal', 'vent', 'quakeRate', 'quakeMax', 'estu', 'fans'];
 
 function open() {
   return new Promise((resolve, reject) => {

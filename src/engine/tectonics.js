@@ -39,6 +39,10 @@ export const VS = 16;
 // numbers kept per delta in map.deltas: apex x, y, z; seaward direction x, y, z;
 // radius; spread (radians); number of channels; noise offset; river flow; spare
 export const DS = 12;
+// RIVERS: numbers kept per alluvial fan in map.fans: apex x, y, z; downstream
+// direction x, y, z; radius (m); height at the apex (m); spread (radians, each
+// side); noise offset; the stream's flow; its map point
+export const FS = 12;
 // the smallest river drawn (m³/s, about a large stream)
 export const RIVER_MIN = 25;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -675,39 +679,91 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   const spring = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (!ocean[i] && flow[i] >= RIVER_MIN && rec[i] >= 0) spring[i] = 1;
   for (let i = 0; i < n; i++) if (flow[i] >= RIVER_MIN && rec[i] >= 0 && !ocean[i]) spring[rec[i]] = 0;
-  // deltas: big rivers reaching a low coast spread into a fan of channels
-  // and build flat land out into the sea
+  // RIVERS: where rivers meet the sea. Big rivers reaching a low coast build a
+  // delta: a fan of channels and flat land out into the sea. The others end in
+  // an estuary: a funnel of tidal water, a drowned valley (estu: its half
+  // width at the first sea point, m). Fjords have their own.
   const deltas = [];
   const dnear = new Int32Array(n * 2).fill(-1);
+  const estu = new Float32Array(n);
+  const segL = (i, r) => Math.hypot(P[r * 3] - P[i * 3], P[r * 3 + 1] - P[i * 3 + 1], P[r * 3 + 2] - P[i * 3 + 2]) * R;
+  // mark every map point within reach of a feature centred at (x, y, z) in near (two per point)
+  const markNear = (near, k, x, y, z, lim) => {
+    const seen2 = new Set(), stack = [];
+    facePos({ N, S: G.S }, x, y, z, FP);
+    stack.push(G.ids[FP[0] * G.S * G.S + Math.round(clamp(FP[2], 0, N)) * G.S + Math.round(clamp(FP[1], 0, N))]);
+    while (stack.length) {
+      const i = stack.pop();
+      if (seen2.has(i)) continue; seen2.add(i);
+      const d = Math.hypot(P[i * 3] - x, P[i * 3 + 1] - y, P[i * 3 + 2] - z) * R;
+      if (d > lim) continue;
+      if (near[i * 2] < 0) near[i * 2] = k; else if (near[i * 2 + 1] < 0) near[i * 2 + 1] = k;
+      for (let q = start[i]; q < start[i + 1]; q++) stack.push(nb[q]);
+    }
+  };
   {
     const dr = mulberry32(hashString(String(seed) + '/deltas'));
+    let ne = 0;
     for (let i = 0; i < n; i++) {
       const r = rec[i];
-      if (ocean[i] || r < 0 || !ocean[r] || flow[i] < 800 || height[i] > 20 || fjord[i] > 30) continue;
+      if (ocean[i] || r < 0 || !ocean[r] || flow[i] < 60 || lake[i] > -1e8) continue;
+      const u = dr(), u2 = dr(), u3 = dr(), u4 = dr();
+      if (fjord[i] > 30) continue;
+      // deltas: the bigger the river and the lower the coast, the likelier
+      // (Earth has dozens of big ones: Nile, Ganges, Mississippi, Niger...)
+      const isDelta = height[i] < 160 && (flow[i] >= 1500 || (flow[i] >= 350 && u < 0.5 && height[i] < 120) || (flow[i] >= 150 && u < 0.15 && height[i] < 60));
+      if (!isDelta) {
+        // an estuary: half width at the first sea point, about 60 channel widths
+        estu[i] = clamp(90 * Math.sqrt(flow[i]) * (0.6 + 0.8 * u2), 400, 12000);
+        ne++;
+        continue;
+      }
       // seaward direction, along the ground
       let tx = P[r * 3] - P[i * 3], ty = P[r * 3 + 1] - P[i * 3 + 1], tz = P[r * 3 + 2] - P[i * 3 + 2];
       const up = tx * P[i * 3] + ty * P[i * 3 + 1] + tz * P[i * 3 + 2];
       tx -= up * P[i * 3]; ty -= up * P[i * 3 + 1]; tz -= up * P[i * 3 + 2];
       const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
-      const Rd = clamp(9000 * Math.sqrt(flow[i] / 1000), 12000, 70000);
-      deltas.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], tx, ty, tz, Rd, 1.3 + dr() * 1.1, 4 + Math.min(6, Math.floor(flow[i] / 2500) + Math.floor(dr() * 3)), dr() * 100, flow[i], i); // (the last: the river's mouth)
+      const Rd = clamp(15000 * Math.pow(flow[i] / 1000, 0.55), 9000, 100000);
+      deltas.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], tx, ty, tz, Rd, 1.3 + u3 * 1.1, 4 + Math.min(7, Math.floor(flow[i] / 2000) + Math.floor(u4 * 3)), u2 * 100, flow[i], i); // (the last: the river's mouth)
     }
     const nd = deltas.length / DS;
-    for (let k = 0; k < nd; k++) {
-      const o = k * DS, lim = deltas[o + 6] + 40000;
-      const seen2 = new Set(), stack = [];
-      facePos({ N, S: G.S }, deltas[o], deltas[o + 1], deltas[o + 2], FP);
-      stack.push(G.ids[FP[0] * G.S * G.S + Math.round(clamp(FP[2], 0, N)) * G.S + Math.round(clamp(FP[1], 0, N))]);
-      while (stack.length) {
-        const i = stack.pop();
-        if (seen2.has(i)) continue; seen2.add(i);
-        const d = Math.hypot(P[i * 3] - deltas[o], P[i * 3 + 1] - deltas[o + 1], P[i * 3 + 2] - deltas[o + 2]) * R;
-        if (d > lim) continue;
-        if (dnear[i * 2] < 0) dnear[i * 2] = k; else if (dnear[i * 2 + 1] < 0) dnear[i * 2 + 1] = k;
-        for (let q = start[i]; q < start[i + 1]; q++) stack.push(nb[q]);
-      }
+    for (let k = 0; k < nd; k++) { const o = k * DS; markNear(dnear, k, deltas[o], deltas[o + 1], deltas[o + 2], deltas[o + 6] + 40000); }
+    log(`deltas: ${nd}, estuaries: ${ne}`);
+  }
+  // RIVERS: alluvial fans: where a steep mountain stream comes out onto a flat
+  // basin it drops its gravel in a cone spreading from the valley's mouth.
+  // fans: FS numbers each (see FS); fnear: the fans near each map point.
+  const fans = [];
+  const fnear = new Int32Array(n * 2).fill(-1);
+  {
+    const fr = mulberry32(hashString(String(seed) + '/fans'));
+    const upS = new Float32Array(n), upQ = new Float32Array(n), upI = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const r = rec[i];
+      if (ocean[i] || r < 0 || ocean[r] || flow[i] < RIVER_MIN) continue;
+      if (flow[i] > upQ[r]) { upQ[r] = flow[i]; upS[r] = Math.max(0, (height[i] - height[r]) / segL(i, r)); upI[r] = i; }
     }
-    log(`deltas: ${nd}`);
+    for (let i = 0; i < n; i++) {
+      const r = rec[i], j = upI[i];
+      if (ocean[i] || r < 0 || ocean[r] || j < 0 || lake[i] > -1e8 || lake[j] > -1e8 || flow[i] < RIVER_MIN) continue;
+      const S = Math.max(0, (height[i] - height[r]) / segL(i, r));
+      if (!(upS[i] > 0.01 && S < 0.004 && height[i] > 5 && glac[i] < 0.5)) continue;
+      const u = fr(), u2 = fr(), u3 = fr();
+      // the apex: three quarters of the way down the steep stretch, at the mountains' foot
+      let ax = P[j * 3] + 0.75 * (P[i * 3] - P[j * 3]), ay = P[j * 3 + 1] + 0.75 * (P[i * 3 + 1] - P[j * 3 + 1]), az = P[j * 3 + 2] + 0.75 * (P[i * 3 + 2] - P[j * 3 + 2]);
+      const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
+      // it opens downstream (the steep stream's direction, along the ground)
+      let tx = P[i * 3] - P[j * 3], ty = P[i * 3 + 1] - P[j * 3 + 1], tz = P[i * 3 + 2] - P[j * 3 + 2];
+      const up = tx * ax + ty * ay + tz * az;
+      tx -= up * ax; ty -= up * ay; tz -= up * az;
+      const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+      const Rf = clamp(2200 * Math.pow(upQ[i], 0.3), 3000, 15000) * (0.8 + 0.4 * u);
+      const Hf = Rf * (0.012 + 0.012 * u2);  // a few % slope near the apex
+      fans.push(ax, ay, az, tx, ty, tz, Rf, Hf, 1.0 + 0.5 * u3, u * 100, upQ[i], i);
+    }
+    const nf = fans.length / FS;
+    for (let k = 0; k < nf; k++) { const o = k * FS; markNear(fnear, k, fans[o], fans[o + 1], fans[o + 2], fans[o + 6] * 1.3 + 25000); }
+    log(`alluvial fans: ${nf}`);
   }
   // how far below its valley floor a river may drop in falls (fallCap) and
   // rapids (rapidCap), in metres. Steep rivers get falls; and going upstream
@@ -809,7 +865,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   for (let i = 0; i < n; i++) { if (height[i] > 0) land++; maxH = Math.max(maxH, height[i]); minH = Math.min(minH, height[i]); }
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: land ${(land / n * 100).toFixed(0)}%, highest ${maxH.toFixed(0)} m, deepest ${minH.toFixed(0)} m`);
   return { N, S: G.S, n, ids: G.ids, P: Float32Array.from(P), height, mount, lake, level, flow, rec, plate, ocean,
-    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord, wlev, bshift,
+    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, estu, fans: Float64Array.from(fans), fnear, layer, shift, glacier, glac, fjord, wlev, bshift,
     // tidal heating (tidal.js): tidalHeat is the same array under the name weather.js reads
     tidal, tidalHeat: tidal, tidalActivity: ACT, vent, quakeRate, quakeMax };
 }

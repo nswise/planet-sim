@@ -98,3 +98,16 @@ Rivers also carry floating leaves in autumn, ice floes at the spring thaw and fo
   - bank vegetation from the climate, in a band along every river (**now**);
   - wetlands where the ground is flat, low and wet;
   - seasonal floods and freezing (milestone 4 weather and seasons).
+
+## 8. River landforms in the ground (done)
+
+What planet.js and tectonics.js now draw (MAP_VERSION 9). `RLAST.kind` (planet.js, `RIVER_KIND`) says which of these the last `heightWater` call was in, and `mineralAt` covers it (gravel, sand, clay, silt).
+
+- **Channel size:** the locked width 3.0 Q^0.5 and depth 0.35 Q^0.4 (rivers.js `channelWidth`, `channelDepth`).
+- **Seen at every distance:** chunks too coarse for a river still carve it at least about a third of their `minWave` wide (never more than 0.8 of its flood plain), so its water stays on the coarse ground; narrower rivers, and all rivers from hilltops and orbit, are drawn as ribbons along their real meandering centrelines (riverribbons.js traces them, riverribbonmesh.js draws them with the water's look, at least ~1.5 px wide with opacity for the part of a pixel they cover; big rivers count extra).
+- **Deltas:** at more river mouths (94 on the default map, was 26), sized by flow (9-100 km), 4-11 channels.
+- **Estuaries:** the other big mouths open into a tidal funnel (map `estu`: width at the mouth, 400 m to 12 km) with mudflats, narrowing upstream over 2-9 km.
+- **Alluvial fans:** where a steep river reaches flat ground (map `fans`, `fnear`; 62 on the default map): a gravel cone 3-15 km across with braided dry channels.
+- **Lower course:** oxbow lakes (cut-off meander loops, some still holding water) and dry meander scars on wide flood plains; river terraces (steps 5-14 m above the flood plain) along most valleys.
+- **Braided reaches:** steep, gravel-carrying rivers split around gravel bars, with one channel always through.
+- **Default start:** on a dry bank of a river near (28, -16), facing the water (`riverSpawn`).
