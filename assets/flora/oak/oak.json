@@ -1,0 +1,195 @@
+{
+ "species": "oak",
+ "name": "Pedunculate oak (Quercus robur)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 30.79,
+   "crown_radius": 9.02,
+   "lods": {
+    "lod0": {
+     "node": "oak_forest_1_lod0",
+     "triangles": 15390,
+     "bark_triangles": 4590,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_forest_1_lod1",
+     "triangles": 1644,
+     "bark_triangles": 258,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 0.7
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 29.31,
+   "crown_radius": 9.43,
+   "lods": {
+    "lod0": {
+     "node": "oak_forest_2_lod0",
+     "triangles": 17470,
+     "bark_triangles": 6670,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_forest_2_lod1",
+     "triangles": 1633,
+     "bark_triangles": 247,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 0.71
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 30.14,
+   "crown_radius": 9.17,
+   "lods": {
+    "lod0": {
+     "node": "oak_forest_3_lod0",
+     "triangles": 16430,
+     "bark_triangles": 5630,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_forest_3_lod1",
+     "triangles": 1658,
+     "bark_triangles": 272,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 0.65
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 22.56,
+   "crown_radius": 14.08,
+   "lods": {
+    "lod0": {
+     "node": "oak_open_1_lod0",
+     "triangles": 16198,
+     "bark_triangles": 5398,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_open_1_lod1",
+     "triangles": 2057,
+     "bark_triangles": 671,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 1.25
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 22.54,
+   "crown_radius": 13.23,
+   "lods": {
+    "lod0": {
+     "node": "oak_open_2_lod0",
+     "triangles": 16946,
+     "bark_triangles": 6146,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_open_2_lod1",
+     "triangles": 1988,
+     "bark_triangles": 602,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 1.17
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 23.4,
+   "crown_radius": 15.58,
+   "lods": {
+    "lod0": {
+     "node": "oak_open_3_lod0",
+     "triangles": 17053,
+     "bark_triangles": 6253,
+     "foliage_triangles": 10800
+    },
+    "lod1": {
+     "node": "oak_open_3_lod1",
+     "triangles": 1892,
+     "bark_triangles": 506,
+     "foliage_triangles": 1386
+    }
+   },
+   "dbh": 1.24
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.9783928394317627,
+    0.9783928394317627
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    1.0404647588729858,
+    1.0404647588729858
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    1.0959491729736328,
+    1.0959491729736328
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    1.0604480504989624,
+    1.0604480504989624
+   ],
+   "variant": "normal"
+  }
+ ],
+ "glb": "assets/flora/oak/oak.glb",
+ "glb_bytes": 8536756
+}

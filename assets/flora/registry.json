@@ -37,11 +37,11 @@
  },
  "trees": {
   "spruce": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/spruce.glb",
-   "H": 26,
-   "tile": "spruce",
-   "bark": "bark_brown_02"
+   "format": "blender-v1",
+   "dir": "assets/flora/spruce",
+   "glb": "spruce.glb",
+   "meta": "spruce.json",
+   "species": "Norway spruce (Picea abies)"
   },
   "fir": {
    "format": "plants-v0",
@@ -65,11 +65,11 @@
    "bark": "pine_bark"
   },
   "broadleaf": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/broadleaf.glb",
-   "H": 22,
-   "tile": "oak",
-   "bark": "bark_brown_02"
+   "format": "blender-v1",
+   "dir": "assets/flora/oak",
+   "glb": "oak.glb",
+   "meta": "oak.json",
+   "species": "Pedunculate oak (Quercus robur)"
   },
   "beech": {
    "format": "plants-v0",

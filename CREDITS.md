@@ -26,3 +26,43 @@ Plant models of the full-size moon (`assets/flora/`, first models; see ASSETS.md
 ## Code library
 
 - three.js (MIT licence), https://threejs.org, with its GLTFLoader and helpers (`vendor/addons/`, MIT)
+
+## Trees and plants made in Blender (`assets/flora/<species>/`, see ASSETS.md and tools/blender/README.md)
+
+All CC0 (public domain); no permission or payment needed, credited with thanks.
+
+From **ambientCG** (https://ambientcg.com), photographed leaves (colour, cut-out and relief), arranged into twig cards in Blender:
+
+| Leaf set | Used for |
+|---|---|
+| LeafSet001 | dwarf shrubs, saplings |
+| LeafSet004 | silver birch |
+| LeafSet010 | sycamore maple |
+| LeafSet013 | willow |
+| LeafSet014 | beech |
+| LeafSet016 | oak |
+| LeafSet018 | rainforest emergent, baobab |
+| LeafSet022 | mangrove |
+| LeafSet023 | black poplar |
+| LeafSet024 | shrubs |
+
+From **Poly Haven** (https://polyhaven.com), bark scans (colour and normal map, scaled to 1024 px):
+
+| Poly Haven texture | Used for |
+|---|---|
+| tree_bark_03 | spruce, fir |
+| pine_bark | Scots pine |
+| knotted_pine_bark | larch |
+| jolcham_oak_bark_01 | oak |
+| japanese_zelkova_bark | beech |
+| trident_maple_bark | maple |
+| bark_willow | willow |
+| bark_willow_02 | black poplar |
+| bark_bluegum | rainforest emergent |
+| palm_bark | coconut palm |
+| palm_tree_bark | date palm |
+| bark_brown_01 | acacia, mangrove |
+| japanese_sycamore | baobab |
+| bark_brown_02 | dwarf shrubs |
+
+Needles, palm fronds, acacia leaves and the silver birch bark are modelled or generated in Blender (no outside source).
