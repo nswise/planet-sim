@@ -229,10 +229,10 @@ const hw = (d, mw = 2) => { shape.heightWater(d[0], d[1], d[2], mw, HW); return 
 const nodeAt = (L, p) => { const s = CH * 2 ** L; return [0, 1, 2].map((k) => Math.floor((p[k] + ROOT / 2) / s)); };
 const originOf = (L, ix) => { const s = CH * 2 ** L; return ix.map((i) => -ROOT / 2 + i * s); };
 const timing = {}; let chunkNaN = 0, chunksBuilt = 0, emptyChunks = 0;
-function build(L, ix, extras = false) {
+function build(L, ix, extras = false, mask = '') {
   const o = originOf(L, ix), s = 2 ** L;
   const t0 = performance.now();
-  const res = buildChunk(shape, o[0], o[1], o[2], s);
+  const res = buildChunk(shape, o[0], o[1], o[2], s, { mask });
   const t1 = performance.now();
   let tp = 0, tr = 0;
   if (res && extras) {
@@ -293,24 +293,18 @@ function hitRadius(res, q) {
       if (ix[0] % 2 === 0) ix[0] -= 1; // odd, so that x + 1 is the lower corner of a coarser node
       const s = CH * 2 ** L, o = originOf(L, ix), X0 = o[0] + s;
       // the chunk column at this x: the one along the surface through p
+      // C sits on the +X side of A, so C's -X neighbour (dx=-1, dy=0, dz=0: bit 12) is finer
+      const maskNegX = '0'.repeat(12) + '1' + '0'.repeat(13);
       const A = build(L, ix, L <= 2), B = build(L, [ix[0] + 1, ix[1], ix[2]]);
-      const C = build(L + 1, [(ix[0] + 1) / 2, Math.floor(ix[1] / 2), Math.floor(ix[2] / 2)]);
+      const C = build(L + 1, [(ix[0] + 1) / 2, Math.floor(ix[1] / 2), Math.floor(ix[2] / 2)], false, maskNegX);
       if (!A || !A.ground) continue;
-      // Surface nets: a chunk's mesh ends at the vertices of its last cell
-      // column (world x in [X0 - s, X0]); the neighbour's mesh starts with
-      // the vertices of that same column. For each of A's vertices there
-      // (not its skirt copies), the radial line through it is cast onto the
-      // neighbour's mesh: the radial gap is the crack (or step) at the seam.
-      const Pp = A.ground.pos;
-      // skirt vertices are copies of border vertices moved 2.5 voxels down
-      // (chunkgen.js skirt()): find them by looking for their twin above
-      const key = (x, y, z) => `${Math.round(x / (0.01 * s))},${Math.round(y / (0.01 * s))},${Math.round(z / (0.01 * s))}`;
-      const keys = new Set(); for (let i = 0; i < Pp.length; i += 3) keys.add(key(Pp[i], Pp[i + 1], Pp[i + 2]));
+      // Dual contouring: A's mesh covers x in [X0 - s, X0], and B/C cover [X0, ...];
+      // probe vertices right on the shared boundary x = X0 (or within 1 voxel of X0).
+      const Pp = A.ground.pos, vox = 2 ** L;
       for (let i = 0; i < Pp.length; i += 3) {
         const v = [A.o[0] + Pp[i], A.o[1] + Pp[i + 1], A.o[2] + Pp[i + 2]];
-        if (v[0] < X0 - s || v[0] > X0) continue;
-        const rv = Math.hypot(v[0], v[1], v[2]), sk = 2.5 * 2 ** L;
-        if (keys.has(key(Pp[i] + v[0] / rv * sk, Pp[i + 1] + v[1] / rv * sk, Pp[i + 2] + v[2] / rv * sk))) continue; // a skirt vertex
+        if (v[0] < X0 - 1.5 * vox || v[0] > X0 + 0.5 * vox) continue;
+        const rv = Math.hypot(v[0], v[1], v[2]);
         const rB = hitRadius(B, v), rC = hitRadius(C, v);
         if (rB !== null) (same[L] ||= []).push(Math.abs(rv - rB));
         if (rC !== null) (cross[L] ||= []).push(Math.abs(rv - rC));

@@ -6,6 +6,7 @@
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
 import { MOON_RADIUS_KM } from '../environment.js';
 import { sampleMapCubic, sampleMap, sampleLast, nearRivers, LAST, VS, DS, RIVER_MIN } from './tectonics.js';
+import { mineralAt as queryMineral, MINERALS } from './minerals.js';
 
 export const R = MOON_RADIUS_KM * 1000;   // sea-level radius, metres
 export const MAX_UP = 9000;               // highest peaks (m above sea)
@@ -56,6 +57,9 @@ export class PlanetShape {
   // The world map from tectonics.js (plates, erosion, rivers). Until it is
   // set, the older all-noise formula below is used.
   setMap(map) { this.map = map; }
+  // MineralId at (x, y, z) metres from the moon's centre (minerals.js, LANDFORMS.md).
+  mineralAt(x, y, z) { return queryMineral(this, x, y, z); }
+  get mineralNames() { return MINERALS.map((m) => m.name); }
 
   // Height above sea level (m) for a unit direction.
   height(x, y, z, minWave = 1) {

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { groundMaterial as makeGround } from './ground.js';
 import { R } from './planet.js';
+import { installWaterHook } from './water.js'; // VOXEL: tide & wave displacement hook
 
 // Values shared by every material that has fog (ground, sea, and anything
 // other parts of the game add later). Typed arrays are shared by reference
@@ -137,7 +138,7 @@ export function waterMaterial() {
       '#include <opaque_fragment>\n  gl_FragColor.a = mix(gl_FragColor.a, 1.0, smoothstep(600.0, 2500.0, length(vViewPosition)));');
   };
   m.customProgramCacheKey = () => 'moon-water-1';
-  return m;
+  return installWaterHook(m);
 }
 
 // The sky: deep blue overhead, pale at the horizon, a glow round the sun,

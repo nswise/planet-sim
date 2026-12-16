@@ -3,20 +3,27 @@
 // and bigger chunks (each always 32 voxels across). Chunks are built by
 // background workers and shown as soon as they're ready; a coarser chunk
 // stays on screen until all its finer children are there.
+//
+// VOXEL: restricted 2:1 octree (splitAt >= sqrt(3)) with crack-free transition
+// cells via each chunk's 26-bit finer-neighbour mask, plus digging (edits.js).
 
 import * as THREE from 'three';
 import { R, MAX_UP, MAX_DOWN, PlanetShape } from './planet.js';
 import { CH, buildChunk } from './chunkgen.js';
+import { NO_FINER } from './mesher.js';
 import { buildWorldMap } from './tectonics.js';
-import { loadMap, saveMap } from './mapcache.js';
+import { loadMap, saveMap, MAP_VERSION } from './mapcache.js';
 import { placePlants } from './placement.js';
 import { Plants } from './plants.js';
 import { placeRocks } from './rockplace.js'; // ROCKS hook (rocks specialist): rocks.js, rockplace.js
 import { Rocks } from './rocks.js';          // ROCKS hook
+import { OpList, WORKER_OPS, OP, SHAPE, MODE, fingerprint, loadOps, saveOp, heightUnderOps,
+  setActiveTerrain, opBound, opSize, MINERAL_NAMES, measureOp, applyOps } from './edits.js';
+import { Lattice } from './field.js';
 
 export const LEVELS = 20;                       // level 0: 1 m voxels
 const ROOT = CH * 2 ** (LEVELS - 1);            // 16,777 km: the whole moon
-const SPLIT = 1.5;                              // split when nearer than this many chunk sizes
+const SPLIT = 1.75;                             // >= sqrt(3): guarantees 2:1 restricted octree (VOXEL.md 3.1)
 // (coordinator) big chunks split from farther away, so the moon seen from orbit
 // is drawn from pieces of about 30 km instead of 130 km squares
 const splitAt = (l) => (l <= 12 ? SPLIT : Math.min(10, SPLIT * 1.8 ** (l - 12)));
@@ -31,6 +38,9 @@ export class Terrain {
     this.root = new THREE.Group(); scene.add(this.root);
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
+    this.edits = new OpList();         // VOXEL: digging ops saved per planet fingerprint
+    this.pendingMeasure = new Map();
+    this.measureId = 0;
     this.nodes = new Map();
     this.gen = 0;
     this.shown = [];
@@ -43,12 +53,13 @@ export class Terrain {
       for (let i = 0; i < n; i++) {
         const w = new Worker(url);
         w.onmessage = (e) => this.onDone(e.data, w);
-        w.onerror = (e) => { console.warn('Chunk worker failed; building on the page instead.', e.message); this.workers = []; this.idle = []; for (const n of this.nodes.values()) if (n.state === 2) n.state = 1; if (!this.ready) this.makeMapHere(); };
+        w.onerror = (e) => { console.warn('Chunk worker failed; building on the page instead.', e.message); this.workers = []; this.idle = []; for (const nd of this.nodes.values()) if (nd.state === 2) nd.state = 1; if (!this.ready) this.makeMapHere(); };
         this.workers.push(w); this.idle.push(w);
       }
     } catch (err) {
       console.warn('No background workers; building chunks on the page instead.', err);
     }
+    setActiveTerrain(this);
     this.setSeed(seed);
   }
 
@@ -58,21 +69,31 @@ export class Terrain {
     this.gen++;
     for (const n of this.nodes.values()) this.dispose(n);
     this.nodes.clear();
+    this.edits.clear();
+    WORKER_OPS.clear();
     this.ready = false;
     this.progress = 'Shaping the planet: plates, erosion, rivers...';
     const gen = this.gen;
     this.idle = []; this.want = [];
-    // a map saved from an earlier visit, or else one worker shapes the planet
-    // while the others wait for its map
-    loadMap(seed).then((saved) => {
+    const fp = fingerprint(seed, MAP_VERSION);
+    this.fp = fp;
+    // load saved world map and any saved digging edits in parallel
+    Promise.all([loadMap(seed), loadOps(fp)]).then(([saved, ops]) => {
       if (gen !== this.gen) return;
+      if (ops && ops.length) { this.edits.setAll(ops); WORKER_OPS.setAll(ops); }
       if (saved) {
-        for (const w of this.workers) w.postMessage({ type: 'seed', seed, gen });
+        for (const w of this.workers) {
+          w.postMessage({ type: 'seed', seed, gen });
+          if (ops && ops.length) w.postMessage({ type: 'edits', gen, ops });
+        }
         this.idle = this.workers.slice();
         this.mapReady(saved, null, false);
         return;
       }
-      this.workers.forEach((w, i) => w.postMessage({ type: 'seed', seed, gen, makeMap: i === 0 }));
+      this.workers.forEach((w, i) => {
+        w.postMessage({ type: 'seed', seed, gen, makeMap: i === 0 });
+        if (ops && ops.length) w.postMessage({ type: 'edits', gen, ops });
+      });
       this.idle = this.workers.slice(1);
       if (!this.workers.length) this.makeMapHere();
     });
@@ -100,7 +121,7 @@ export class Terrain {
     if (!n) {
       const size = sizeOf(l);
       n = { key: k, l, x, y, z, size, ox: -ROOT / 2 + x * size, oy: -ROOT / 2 + y * size, oz: -ROOT / 2 + z * size,
-        state: 0, empty: false, group: null, used: 0 };
+        state: 0, empty: false, group: null, used: 0, mask: NO_FINER, wantMask: NO_FINER, remesh: false, urgent: false };
       this.nodes.set(k, n);
     }
     return n;
@@ -128,6 +149,17 @@ export class Terrain {
     if (n.state === 1) want.push(n);
   }
 
+  // 26-character finer-neighbour mask (dz, dy, dx from -1..1, centre skipped).
+  maskFor(n, splitSet) {
+    if (n.l === 0) return NO_FINER;
+    let m = '';
+    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy && !dz) continue;
+      m += splitSet.has(keyOf(n.l, n.x + dx, n.y + dy, n.z + dz)) ? '1' : '0';
+    }
+    return m;
+  }
+
   // Call every frame with the camera's position (metres from the planet's centre).
   update(cam, frame) {
     const show = [], want = [];
@@ -135,10 +167,11 @@ export class Terrain {
     // anything farther than the horizon (plus the tallest mountains behind it) can't be seen
     const d = Math.hypot(cam.x, cam.y, cam.z), occ = R - 300;
     const horizon = Math.sqrt(Math.max(0, d * d - occ * occ)) + Math.sqrt((R + MAX_UP) ** 2 - occ * occ);
+    const splitSet = new Set();
     const visit = (n) => {
       n.used = frame;
       if (n.l < LEVELS - 3 && this.dist(n, cam) > horizon) return;
-      if (n.state === 3 && n.empty) return;
+      if (n.state === 3 && n.empty && !n.remesh) return;
       const split = n.l > 0 && this.dist(n, cam) < splitAt(n.l) * n.size;
       if (split) {
         const kids = [];
@@ -151,11 +184,22 @@ export class Terrain {
           kids.push(c);
           if (c.state !== 3) { ready = false; this.request(c, want); }
         }
-        if (ready) { for (const c of kids) visit(c); return; }
+        if (ready) { splitSet.add(n.key); for (const c of kids) visit(c); return; }
       }
       if (n.state === 3) show.push(n); else this.request(n, want);
     };
     visit(this.node(LEVELS - 1, 0, 0, 0));
+
+    // VOXEL: rebuild any shown chunk whose finer-neighbour mask changed (keeps old mesh until ready)
+    for (const n of show) {
+      if (n.empty && !n.remesh) continue;
+      const desired = this.maskFor(n, splitSet);
+      if (desired !== n.mask && desired !== n.wantMask) {
+        n.wantMask = desired;
+        n.remesh = true;
+      }
+      if (n.remesh && n.state === 3) want.push(n);
+    }
 
     // what's on screen
     for (const n of this.shown) if (n.group) n.group.visible = false;
@@ -170,8 +214,8 @@ export class Terrain {
     this.plants.update(show, cam);
     this.rocks.update(show, cam);      // ROCKS hook
 
-    // build the most needed chunks first: coarse ones, then the nearest
-    want.sort((a, b) => b.l - a.l || this.dist(a, cam) - this.dist(b, cam));
+    // build the most needed chunks first: urgent edits, coarse ones, then nearest (remeshes after initial fill)
+    want.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.remesh ? 1 : 0) - (b.remesh ? 1 : 0) || b.l - a.l || this.dist(a, cam) - this.dist(b, cam));
     if (this.workers.length) {
       this.want = want;
       while (this.idle.length && this.dispatch(this.idle.pop()));
@@ -179,27 +223,34 @@ export class Terrain {
       const t0 = performance.now();
       while (want.length && performance.now() - t0 < 12) {
         const n = want.shift();
-        const res = buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH);
-        if (res) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
-        if (res) res.rocks = placeRocks(this.shape, res, n.ox, n.oy, n.oz, n.size / CH); // ROCKS hook
-        this.finish(n, res);
+        const mask = n.wantMask || NO_FINER;
+        const doPlace = !n.remesh || n.urgent;
+        const res = buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH, { mask });
+        if (res && doPlace) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
+        if (res && doPlace) res.rocks = placeRocks(this.shape, res, n.ox, n.oy, n.oz, n.size / CH); // ROCKS hook
+        this.finish(n, res, mask, doPlace);
       }
     }
 
     // forget chunks not used for a while
     if (this.nodes.size > MAX_NODES) {
-      const old = [...this.nodes.values()].filter((n) => n.used < frame - 30 && n.state !== 2).sort((a, b) => a.used - b.used);
+      const old = [...this.nodes.values()].filter((n) => n.used < frame - 30 && n.state !== 2 && !n.remesh).sort((a, b) => a.used - b.used);
       for (let i = 0; i < old.length && this.nodes.size > MAX_NODES * 0.8; i++) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
     }
     let building = 0;
-    for (const n of this.nodes.values()) if (n.state === 2) building++;
+    for (const n of this.nodes.values()) if (n.state === 2 || n.remesh === 'building') building++;
     this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris };
   }
 
   onDone(m, w) {
     if (m.type === 'progress') { if (m.gen === this.gen) this.progress = 'Shaping the planet: ' + m.msg; return; }
     if (m.type === 'map') { if (m.gen === this.gen) this.mapReady(m.map, w); else this.idle.push(w); return; }
-    if (m.gen === this.gen) { const n = this.nodes.get(m.key); if (n) this.finish(n, m.res); }
+    if (m.type === 'measured') {
+      const cb = this.pendingMeasure.get(m.id);
+      if (cb) { this.pendingMeasure.delete(m.id); cb(m); }
+      return;
+    }
+    if (m.gen === this.gen) { const n = this.nodes.get(m.key); if (n) this.finish(n, m.res, m.mask, m.place); }
     // straight on to the next job, without waiting for the next frame
     if (!this.dispatch(w)) this.idle.push(w);
   }
@@ -209,21 +260,44 @@ export class Terrain {
     const want = this.want || [];
     while (want.length) {
       const n = want.shift();
-      if (n.state !== 1 || !this.nodes.has(n.key)) continue;
-      n.state = 2;
-      w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH });
+      if (!this.nodes.has(n.key)) continue;
+      const isInitial = n.state === 1;
+      const isRemesh = n.state === 3 && n.remesh;
+      if (!isInitial && !isRemesh) continue;
+      const doPlace = isInitial || n.urgent;
+      const mask = n.wantMask || NO_FINER;
+      if (isInitial) n.state = 2;
+      else n.remesh = 'building';
+      n.urgent = false;
+      w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH, mask, place: doPlace });
       return true;
     }
     return false;
   }
 
-  finish(n, res) {
+  finish(n, res, mask = NO_FINER, doPlace = true) {
     n.state = 3;
-    if (!res) { n.empty = true; return; }
-    if (res.plants) this.plants.add(n, res.plants);
-    if (res.rocks) this.rocks.add(n, res.rocks);   // ROCKS hook
-    n.group = new THREE.Group();
-    n.group.visible = false;
+    n.mask = mask;
+    if (n.remesh === 'building') n.remesh = false;
+    else if (n.remesh === true && n.wantMask === mask) n.remesh = false;
+    const oldGroup = n.group;
+    const wasVisible = oldGroup ? oldGroup.visible : false;
+    const oldPos = oldGroup ? oldGroup.position.clone() : null;
+    if (!res || res.none) {
+      if (oldGroup) { for (const c of oldGroup.children) c.geometry.dispose(); this.root.remove(oldGroup); n.group = null; }
+      if (doPlace) { this.plants.drop(n); this.rocks.drop(n); }
+      n.empty = true; n.tris = 0;
+      return;
+    }
+    n.empty = false;
+    if (doPlace) {
+      this.plants.drop(n); this.rocks.drop(n);
+      if (res.plants) this.plants.add(n, res.plants);
+      if (res.rocks) this.rocks.add(n, res.rocks);   // ROCKS hook
+    }
+    const group = new THREE.Group();
+    group.visible = wasVisible;
+    if (oldPos) group.position.copy(oldPos);
     n.tris = 0;
     if (res.ground) {
       const g = new THREE.BufferGeometry();
@@ -236,21 +310,28 @@ export class Terrain {
       if (res.ground.geo) g.setAttribute('aGeo', new THREE.BufferAttribute(res.ground.geo, 4)); // LOOK: rock kind, wetness, hollows (materials.js)
       g.setIndex(new THREE.BufferAttribute(res.ground.idx, 1));
       g.computeBoundingSphere();
-      n.group.add(new THREE.Mesh(g, this.groundMat));
+      group.add(new THREE.Mesh(g, this.groundMat));
       n.tris += res.ground.idx.length / 3;
     }
     if (res.water) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(res.water.pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(res.water.nrm, 3));
+      if (res.water.wat) g.setAttribute('aWater', new THREE.BufferAttribute(res.water.wat, 4)); // VOXEL: water kind, depth, level, slope
+      if (res.water.tex) g.setAttribute('aTex', new THREE.BufferAttribute(res.water.tex, 3));   // VOXEL: wave phase
       g.setIndex(new THREE.BufferAttribute(res.water.idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.waterMat);
       m.renderOrder = 2;
-      n.group.add(m);
+      group.add(m);
       n.tris += res.water.idx.length / 3;
     }
-    this.root.add(n.group);
+    if (oldGroup) {
+      for (const c of oldGroup.children) c.geometry.dispose();
+      this.root.remove(oldGroup);
+    }
+    n.group = group;
+    this.root.add(group);
   }
 
   dispose(n) {
@@ -263,8 +344,77 @@ export class Terrain {
     }
   }
 
-  // Ground height above sea level under a direction, at walking detail.
-  groundHeight(x, y, z) { return this.shape.height(x, y, z, 2); }
+  // VOXEL: dig (subtract) or build (add) a sphere or box, persisted per planet fingerprint (VOXEL.md 4.3).
+  async modifyTerrain(center, radius, op = 'subtract', fill = 0, shape) {
+    const isBox = shape === 'box' || (typeof radius === 'object' && radius !== null);
+    const id = this.edits.maxId + 1;
+    const rec = new Float64Array(OP);
+    rec[0] = id; rec[1] = Date.now();
+    rec[2] = isBox ? SHAPE.BOX : SHAPE.SPHERE;
+    rec[3] = op === 'add' ? MODE.ADD : MODE.SUBTRACT;
+    rec[4] = center.x; rec[5] = center.y; rec[6] = center.z;
+    if (isBox) { rec[7] = radius.x; rec[8] = radius.y; rec[9] = radius.z; }
+    else { rec[7] = radius; rec[8] = 0; rec[9] = 0; }
+    rec[10] = fill || 0; rec[11] = 0;
+
+    // measure volume before adding the op so occupancy reflects pre-edit ground
+    let meas;
+    if (this.workers.length) {
+      const mid = ++this.measureId;
+      meas = await new Promise((res) => {
+        this.pendingMeasure.set(mid, res);
+        this.workers[0].postMessage({ type: 'measure', id: mid, op: rec });
+      });
+    } else {
+      const b = opBound(rec) + 4, lat = new Lattice(this.shape), HW = [0, 0];
+      lat.begin(rec[4] - b, rec[5] - b, rec[6] - b, rec[4] + b, rec[5] + b, rec[6] + b);
+      const ops = this.edits.n ? this.edits.near(rec[4] - b, rec[5] - b, rec[6] - b, rec[4] + b, rec[5] + b, rec[6] + b, 4) : null;
+      const nOps = ops ? ops.length / OP : 0;
+      meas = measureOp(this.shape, (px, py, pz, d) => {
+        lat.heightWater(px, py, pz, d, HW);
+        let v = R + HW[0] - Math.hypot(px, py, pz);
+        if (nOps) v = applyOps(ops, nOps, v, px, py, pz, d);
+        return v;
+      }, rec);
+    }
+
+    this.edits.push(rec);
+    WORKER_OPS.push(rec);
+    for (const w of this.workers) w.postMessage({ type: 'edit', gen: this.gen, op: rec });
+    saveOp(this.fp, rec);
+
+    // mark affected cached chunks for immediate rebuild
+    const bound = opBound(rec), sz = opSize(rec);
+    for (const n of this.nodes.values()) {
+      const d = n.size / CH;
+      if (sz < d / 2) continue;
+      const m = bound + 8 * d + 2 * d;
+      if (rec[4] + m < n.ox || rec[4] - m > n.ox + n.size ||
+          rec[5] + m < n.oy || rec[5] - m > n.oy + n.size ||
+          rec[6] + m < n.oz || rec[6] - m > n.oz + n.size) continue;
+      n.urgent = true; n.remesh = true; n.empty = false;
+    }
+
+    const removed = {}, removedByName = {};
+    for (let i = 0; i < meas.removed.length; i++) {
+      if (meas.removed[i] > 1e-4) {
+        removed[i] = meas.removed[i];
+        removedByName[MINERAL_NAMES[i] || `mineral_${i}`] = meas.removed[i];
+      }
+    }
+    return { id, removed, removedByName, added: meas.added };
+  }
+
+  // Ground height above sea level under a direction, at walking detail (digging included).
+  groundHeight(x, y, z) {
+    let h = this.shape.height(x, y, z, 2);
+    if (this.edits.n) h = heightUnderOps(this.edits.a, this.edits.n, x, y, z, h);
+    return h;
+  }
   // Ground height and water surface (sea, river or lake) together: out[0], out[1].
-  groundWater(x, y, z, out) { return this.shape.heightWater(x, y, z, 2, out); }
+  groundWater(x, y, z, out) {
+    this.shape.heightWater(x, y, z, 2, out);
+    if (this.edits.n) out[0] = heightUnderOps(this.edits.a, this.edits.n, x, y, z, out[0]);
+    return out;
+  }
 }

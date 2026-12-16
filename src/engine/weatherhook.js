@@ -37,6 +37,7 @@ import { Giant } from './giant.js';
 import { Aurora, intensityAt as auroraAt, activity as auroraActivity } from './aurora.js';
 import { Tides } from './tides.js';
 import { EnvEvents } from './events.js';
+import { setWaterDisplacement } from './water.js'; // VOXEL: move sea surface with tide and waves
 
 const D2R = Math.PI / 180;
 const hp = new URLSearchParams(location.hash.slice(1));
@@ -56,6 +57,17 @@ const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun
   eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
 let TERRAIN = null, SEED = 'Talveno';
 const pendingListeners = [];
+// VOXEL water hook: live tide + storm surge + wind waves on sea meshes (aWater.x < 0.5)
+const waterU = { uTide: { value: 0 }, uWave: { value: 0 }, uWTime: { value: 0 } };
+setWaterDisplacement({
+  glsl: /* glsl */`float waterDisplace(vec3 up, vec3 wp, vec4 w) {
+    if (w.x > 0.5) return 0.0;
+    float d = clamp(w.y * 0.25, 0.0, 1.0);
+    float wv = (sin(wp.x * 0.14 + wp.z * 0.11 + uWTime * 1.4) * 0.6 + sin(wp.x * 0.27 - wp.z * 0.23 + uWTime * 2.1) * 0.4) * uWave * 0.25 * d;
+    return uTide * d + wv;
+  }`,
+  uniforms: waterU,
+});
 const saved = { sun: 0, hemi: 0, fogD: 0, fogC: new THREE.Color(), bg: new THREE.Color(), hasBg: false };
 const gray = new THREE.Color();
 const tmpV = new THREE.Vector3();
@@ -129,6 +141,8 @@ export function weatherFrame(ctx) {
   }
   const camR = pos.length();
   const realT = performance.now() / 1000;
+  waterU.uWTime.value = realT % 3600;
+  if (here) { waterU.uTide.value = (here.tide || 0) + (here.surge || 0); waterU.uWave.value = here.waves || 0; }
   tmpV.copy(pos).negate();
   clouds.update(tmpV, camR, sunDir, clock.t, realT, blend, storms, fx.flash, camera, renderer);
 
