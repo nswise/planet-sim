@@ -534,10 +534,12 @@ function readGlb(bytes) {
     let col = null;
     if (pr.attributes.COLOR_0 !== undefined) {
       const ca = json.accessors[pr.attributes.COLOR_0], n = ca.type === 'VEC4' ? 4 : 3;
-      if (ca.componentType === 5126) {
-        const c = read(pr.attributes.COLOR_0, Float32Array, n);
+      const Kind = ca.componentType === 5126 ? Float32Array : ca.componentType === 5123 ? Uint16Array : ca.componentType === 5121 ? Uint8Array : null;
+      if (Kind) {
+        const div = ca.componentType === 5126 ? 1 : ca.componentType === 5123 ? 65535 : 255;
+        const c = read(pr.attributes.COLOR_0, Kind, n);
         col = new Float32Array(pos.length);
-        for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col[i * 3 + k] = c[i * n + k];
+        for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col[i * 3 + k] = c[i * n + k] / div;
       }
     }
     const F = [];

@@ -15,12 +15,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { R } from './planet.js';
-import graniteC from '../../assets/textures/rocks/granite_c.jpg';
-import graniteN from '../../assets/textures/rocks/granite_n.jpg';
 import basaltC from '../../assets/textures/rocks/basalt_c.jpg';
 import basaltN from '../../assets/textures/rocks/basalt_n.jpg';
-import barkC from '../../assets/textures/bark.jpg';
-import barkN from '../../assets/textures/bark_n.jpg';
+import medStoneC from '../../assets/textures/structures/medieval_stone_c.jpg';
+import medStoneN from '../../assets/textures/structures/medieval_stone_n.jpg';
+import timberC from '../../assets/textures/structures/dark_timber_c.jpg';
+import timberN from '../../assets/textures/structures/dark_timber_n.jpg';
+import slateC from '../../assets/textures/structures/slate_roof_c.jpg';
+import slateN from '../../assets/textures/structures/slate_roof_n.jpg';
+import plasterC from '../../assets/textures/structures/aged_plaster_c.jpg';
+import plasterN from '../../assets/textures/structures/aged_plaster_n.jpg';
 
 const _Y = new THREE.Vector3(0, 1, 0);
 const _N = new THREE.Vector3();
@@ -56,18 +60,20 @@ function loadTex(url, srgb, rep = 2) {
 }
 function getMats() {
   if (MATS) return MATS;
-  const gC = loadTex(graniteC, true, 2), gN = loadTex(graniteN, false, 2);
+  const msC = loadTex(medStoneC, true, 2), msN = loadTex(medStoneN, false, 2);
   const bC = loadTex(basaltC, true, 2), bN = loadTex(basaltN, false, 2);
-  const wC = loadTex(barkC, true, 2), wN = loadTex(barkN, false, 2);
+  const wC = loadTex(timberC, true, 2), wN = loadTex(timberN, false, 2);
+  const slC = loadTex(slateC, true, 3), slN = loadTex(slateN, false, 3);
+  const plC = loadTex(plasterC, true, 2), plN = loadTex(plasterN, false, 2);
   MATS = {
-    stone: new THREE.MeshStandardMaterial({ map: gC, normalMap: gN, color: 0x7b7873, roughness: 0.92, metalness: 0.04 }),
-    darkStone: new THREE.MeshStandardMaterial({ map: bC, normalMap: bN, color: 0x52555c, roughness: 0.88, metalness: 0.08 }),
+    stone: new THREE.MeshStandardMaterial({ map: msC, normalMap: msN, color: 0xbcb8b0, roughness: 0.90, metalness: 0.04 }),
+    darkStone: new THREE.MeshStandardMaterial({ map: msC, normalMap: msN, color: 0x74767c, roughness: 0.88, metalness: 0.08 }),
     obsidian: new THREE.MeshStandardMaterial({ map: bC, normalMap: bN, color: 0x252830, roughness: 0.42, metalness: 0.22 }),
     runeGlow: new THREE.MeshStandardMaterial({ color: 0x62d6b4, emissive: 0x2ea888, emissiveIntensity: 1.6, roughness: 0.3 }),
-    timber: new THREE.MeshStandardMaterial({ map: wC, normalMap: wN, color: 0x7c5a3e, roughness: 0.88, metalness: 0.02 }),
-    plank: new THREE.MeshStandardMaterial({ map: wC, normalMap: wN, color: 0x997352, roughness: 0.84, metalness: 0.02 }),
-    plaster: new THREE.MeshStandardMaterial({ map: gC, normalMap: gN, color: 0xb7ab98, roughness: 0.94, metalness: 0.0 }),
-    slate: new THREE.MeshStandardMaterial({ map: bC, normalMap: bN, color: 0x3b434e, roughness: 0.78, metalness: 0.06 }),
+    timber: new THREE.MeshStandardMaterial({ map: wC, normalMap: wN, color: 0x9b8268, roughness: 0.86, metalness: 0.02 }),
+    plank: new THREE.MeshStandardMaterial({ map: wC, normalMap: wN, color: 0xbfa07e, roughness: 0.82, metalness: 0.02 }),
+    plaster: new THREE.MeshStandardMaterial({ map: plC, normalMap: plN, color: 0xd6cab8, roughness: 0.92, metalness: 0.0 }),
+    slate: new THREE.MeshStandardMaterial({ map: slC, normalMap: slN, color: 0x8d95a0, roughness: 0.76, metalness: 0.06 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.52, metalness: 0.78 }),
     lanternGlass: new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xff9b36, emissiveIntensity: 2.2, roughness: 0.25 }),
     windowGlass: new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xd98a2b, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.15 }),

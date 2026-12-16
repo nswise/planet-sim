@@ -50,6 +50,11 @@
      - Created a full-sphere modular building & RPG scene system with right-handed local gravity alignment (`tangentFrame`), socket-to-socket snapping (`findSnap`), footprint plant/rock clearing (`clearZones`), IndexedDB auto-persistence per planet fingerprint, portable JSON Export/Import, external Blender/Poly Haven GLB prefab registration (`registerPrefab`), and an in-world **World Builder (`B`)** drawer with 15 built-in gothic/cosmic-horror pieces & composite prefabs (`Gothic Cottage`, `Stone Watchtower`, `Monolith Ritual Ring`, modular foundations, cascading hillside stairs, timber/stone/doorway/window walls, slate roofs, pillars, eldritch monoliths, glowing iron lanterns, village wells, wooden crates).
    - Connected GitHub remote `https://github.com/nswise/planet-sim` (`origin/main`) and pushed.
 
+7. **Blender + Rocks + Poly Haven specialist milestone (18 sculpted `rocks-v1` GLBs + Poly Haven architectural PBR pack)**
+   - Built `tools/blender/build_rocks.py` and generated all **18 sculpted geological rock shapes** (`block`, `block_long`, `wedge`, `corestone`, `cobble`, `round`, `lumpy`, `slab`, `slab_thick`, `split`, `split_tall`, `shard`, `scoria`, `bomb`, `stack`, `table`, `column`, `column_stub`) in Blender 5.3 with 4 LODs (`1280 / 380 / 96 / 26` tris) and baked crevice vertex ambient occlusion (`COLOR_0`), writing `assets/rocks/registry.json` (`rocks-v1`).
+   - Upgraded `readGlb` in `src/engine/rocks.js` to decode uint16/uint8 normalized `COLOR_0` as well as float32 so Blender's baked vertex AO always renders; `pack-rocks.mjs` now packs all 18 models into `build/rocks/rocks.js` (4.4 MB) and `#rockhud` confirms `18 Blender shapes`.
+   - Built `tools/fetch-polyhaven-structures.mjs` and downloaded 4 CC0 **Poly Haven** 1K architectural PBR texture pairs (`medieval_blocks_03`, `dark_wood`, `roof_slates_02`, `plastered_wall_02`) into `assets/textures/structures/`, credited them in `CREDITS.md`, and wired them into `src/engine/worldobjects.js`.
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender species & small plants**

@@ -99,3 +99,18 @@ From **Poly Haven** (https://polyhaven.com), bark scans (colour and normal map, 
 | bark_brown_02 | woodland and dwarf shrubs |
 
 Needles, palm fronds, acacia leaves and the silver birch bark are modelled or generated in Blender (no outside source).
+
+## Modular structures & props (`assets/textures/structures/`, colour and normal map, 1024 px)
+
+From **Poly Haven** (https://polyhaven.com), CC0:
+
+| Poly Haven texture | Used for |
+|---|---|
+| medieval_blocks_03 | gothic stone walls, foundations, stairs, watchtowers, village wells |
+| dark_wood | aged medieval timber framing, roof beams, crates |
+| roof_slates_02 | pitched dark slate roofs and well canopies |
+| plastered_wall_02 | limewashed daub plaster on half-timbered cottage walls |
+
+## Sculpted rock models (`assets/rocks/`, `rocks-v1`, 18 shapes × 4 LODs)
+
+Modelled and decimated with baked crevice ambient occlusion in Blender 5.3 (`tools/blender/build_rocks.py`; no outside geometry source). Textured at runtime using the Poly Haven CC0 rock scans listed above.

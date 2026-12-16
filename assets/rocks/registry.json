@@ -1,0 +1,59 @@
+{
+  "format": "rocks-v1",
+  "shapes": {
+    "block": [
+      "block.glb"
+    ],
+    "block_long": [
+      "block_long.glb"
+    ],
+    "wedge": [
+      "wedge.glb"
+    ],
+    "corestone": [
+      "corestone.glb"
+    ],
+    "cobble": [
+      "cobble.glb"
+    ],
+    "round": [
+      "round.glb"
+    ],
+    "lumpy": [
+      "lumpy.glb"
+    ],
+    "slab": [
+      "slab.glb"
+    ],
+    "slab_thick": [
+      "slab_thick.glb"
+    ],
+    "split": [
+      "split.glb"
+    ],
+    "split_tall": [
+      "split_tall.glb"
+    ],
+    "shard": [
+      "shard.glb"
+    ],
+    "scoria": [
+      "scoria.glb"
+    ],
+    "bomb": [
+      "bomb.glb"
+    ],
+    "stack": [
+      "stack.glb"
+    ],
+    "table": [
+      "table.glb"
+    ],
+    "column": [
+      "column.glb"
+    ],
+    "column_stub": [
+      "column_stub.glb"
+    ]
+  }
+}
