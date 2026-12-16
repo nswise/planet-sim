@@ -14,7 +14,8 @@
 //   - ore in veins and pods through it:
 //     - iron in banded beds of old layered rock;
 //     - copper and sulfides around volcanic roots and hot vents;
-//     - "tidal crystals" where tidal heating is strongest.
+//     - "tidal crystals" where tidal heating is strongest (the map's tidal
+//       layer, W/m2: the equator and the sub- and anti-giant bulges).
 //
 // mineralAt(shape, x, y, z) is pure: it reads only the world map and the position
 // (metres from the planet's centre), so every worker gets the same answer.
@@ -22,6 +23,7 @@
 import { R, LAYER, hardBed } from './planet.js';
 import { sampleMap, sampleMapCubic, LAST, VS } from './tectonics.js';
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
+import { TIDAL_HEAT_W_M2 } from '../environment.js';
 
 export const MineralId = {
   AIR: 0, SOIL: 1, SAND: 2, GRAVEL: 3, CLAY: 4, LIMESTONE: 5, SANDSTONE: 6, SHALE: 7,
@@ -96,7 +98,9 @@ export function mineralAt(shape, x, y, z) {
   const node = LAST.node;
   const at = (f) => (f ? sampleMap(map, f, ux, uy, uz) : 0);
   const layer = at(map.layer), mount = at(map.mount), volc = at(map.volc);
-  const tidal = map.tidal ? at(map.tidal) : 2;
+  // tidal heat relative to the moon's mean (1 = 2 W/m2); 0 on an older map
+  // without the layer, which gives no tidal ores, as before
+  const hr = map.tidal ? at(map.tidal) / TIDAL_HEAT_W_M2 : 0;
   const ash = map.ash ? at(map.ash) : 0;
   const glac = map.glac ? at(map.glac) : 0;
   const v = nearVolcano(map, node, ux, uy, uz);
@@ -146,16 +150,17 @@ export function mineralAt(shape, x, y, z) {
     const band = Math.sin((Math.floor((a + at(map.shift)) / LAYER)) * 91.7) * 43758.5;
     if (band - Math.floor(band) < 0.12 && vein < 0.06) return M.IRON_ORE;
   }
-  if (volc > 0.25 || v || tidal > 3) {
+  if (volc > 0.25 || v || hr > 1.6) {
     // copper and sulfides around volcanic roots and vents, deeper is richer
-    const heat = Math.max(volc, v ? 0.8 : 0, smooth(3, 6, tidal));
+    const heat = Math.max(volc, v ? 0.8 : 0, smooth(1.6, 4, hr));
     const w = 0.025 * heat * (0.5 + smooth(10, 200, depth));
     if (vein < w) return vein < w * 0.4 ? M.COPPER_ORE : M.SULFIDES;
   }
-  if (tidal > 2.6) {
-    // tidal crystals: rare pods where the tides heat and flex the rock most
+  if (hr > 1.3) {
+    // tidal crystals: rare pods where the tides heat and flex the rock most,
+    // commoner the hotter it is (the bulges and the weak plate edges on them)
     const p = N.b(ux * R / 12, uy * R / 12 + a / 12, uz * R / 12);
-    if (p > 0.78 - 0.06 * smooth(2.6, 6, tidal) && depth > 3) return M.TIDAL_CRYSTAL;
+    if (p > 0.8 - 0.1 * smooth(1.3, 4.5, hr) && depth > 3) return M.TIDAL_CRYSTAL;
   }
   if (rock === M.SLATE || rock === M.SCHIST || rock === M.GRANITE) {
     if (vein < 0.012) return M.IRON_ORE;

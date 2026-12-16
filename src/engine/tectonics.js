@@ -10,12 +10,18 @@
 //    comes out of that balance.
 // 3. Rivers and lakes: how much water flows through every point (from
 //    rain, which depends on the climate), and where it pools in lakes.
+// 4. Tidal heating (tidal.js): the giant flexes the moon, most along the
+//    equator and round the sub- and anti-giant points; the heat feeds
+//    volcanoes, hot vents on the sea floor and earthquakes (layers tidal,
+//    vent, quakeRate, quakeMax).
 //
 // The map is a cube wrapped onto the sphere (6 faces of N x N cells, about
 // 30 km apart at N = 256). Finer detail is added on top by the height
 // formula in planet.js.
 
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
+import { TIDAL_HEAT_W_M2 } from '../environment.js';
+import { nodeAreaWeights, tidalField, weakBoundary, tidalActivity, tidalMaxMagnitude } from './tidal.js';
 
 export const FACES = [
   { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
@@ -208,6 +214,16 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
     }
   }
 
+  // ---- tidal heating (W/m2): equatorial corridor and giant-facing bulges,
+  // focused on the weak plate boundaries, area mean TIDAL_HEAT_W_M2 ----
+  const nodeArea = nodeAreaWeights(N, G.ids, n);
+  const tidal = tidalField(P, n, nodeArea, (i) => weakBoundary(bdist[i], bconv[i]));
+  const ACT = tidalActivity(TIDAL_HEAT_W_M2);   // activity A, about 2.58
+  const MT = tidalMaxMagnitude(ACT);              // largest tidal quake, about Mw 6.9
+  const VOLC_MULT = Math.min(ACT, 2.5);           // more volcanoes than an Earth-like world
+  const quakeRate = new Float32Array(n);          // M >= 5 per year per 10^4 km2
+  const quakeMax = new Float32Array(n);           // largest credible magnitude (Mw)
+
   // ---- starting heights and how fast the plates lift each place ----
   const h = new Float64Array(n);
   const uplift = new Float32Array(n);   // m per erosion step
@@ -273,8 +289,24 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
         qk = Math.max(qk, 0.55 * s * Math.exp(-((d / 90) ** 2)));
         vo = Math.max(vo, (land > 0.3 ? 0.7 : 0.35) * s * Math.exp(-((d / 60) ** 2))); // rift and ridge volcanoes
       }
+      // tidal heat: hot, flexed crust melts and cracks more readily
+      const hr = tidal[i] / TIDAL_HEAT_W_M2, weak = weakBoundary(bdist[i], cv);
+      vo = Math.min(1, vo * (1 + 0.3 * Math.max(0, hr - 1)));
+      vo = Math.max(vo, 0.6 * smooth(1.6, 3.2, hr) * (0.35 + 0.65 * weak));
       quake[i] = qk; volc[i] = vo;
       if (cv > 0.2 && d < 120) tsuSrc[i] = 1; // trenches start tsunamis
+      // expected quakes (M >= 5 a year per 10^4 km2) and the largest credible
+      // one: subduction up to Mw 9, collisions 8.5, transforms 7.5, rifts 7,
+      // ridges 6.5, dying away from the boundary; plus the tidal flexing
+      const cc = land > 0.3 && otherLand > 0.3;
+      let mb, wb;
+      if (cv > 0.15) { mb = cc ? 8.5 : 7.8 + 1.2 * s; wb = cc ? 550 : 320; }
+      else if (cv < -0.15) { mb = land > 0.3 ? 7.0 : 6.5; wb = 120; }
+      else { mb = 7.5; wb = 150; }
+      mb = 5.5 + (mb - 5.5) * Math.exp(-((d / wb) ** 2));
+      const mt = Math.min(MT, tidalMaxMagnitude(tidalActivity(tidal[i])));
+      quakeRate[i] = 0.6 * qk * qk + 0.012 * ACT * hr;
+      quakeMax[i] = Math.max(mb, mt);
     }
     for (const p of hot) {
       const ang = Math.acos(clamp(p[0] * P[i * 3] + p[1] * P[i * 3 + 1] + p[2] * P[i * 3 + 2], -1, 1)) * R / 1000;
@@ -453,7 +485,7 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
     for (const i of cand) {
       const nearHot = hot.some((q) => q[0] * P[i * 3] + q[1] * P[i * 3 + 1] + q[2] * P[i * 3 + 2] > Math.cos(450e3 / R));
       if (nearHot) continue;
-      if (vr() > 0.35 * volc[i]) continue;
+      if (vr() > 0.35 * volc[i] * VOLC_MULT) continue; // tidal heat: x min(A, 2.5) volcanoes
       // a random spot inside the cell, so they don't line up on the grid
       const jit = 26000 / R;
       const x = P[i * 3] + (vr() - 0.5) * jit, y = P[i * 3 + 1] + (vr() - 0.5) * jit, z = P[i * 3 + 2] + (vr() - 0.5) * jit;
@@ -756,11 +788,30 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
     for (const km of [700, 1300, 1900]) for (const db of [-35, 0, 35]) { look(i, km, toEq + db, q3); if (isSea(q3[0], q3[1], q3[2])) seaEq++; }
     monsoon[i] = smooth(3, 9, al) * (1 - smooth(TILT + 2, TILT + 12, al)) * smooth(4, 9, landN) * smooth(2, 6, seaEq);
   }
+  // hydrothermal vents (0..1): sea floor deeper than 200 m, on spreading
+  // ridges and volcanic ground, stronger where the tides heat the rock
+  const vent = new Float32Array(n);
+  {
+    const sA = Math.min(ACT, 2.5) / 2.5;
+    for (let i = 0; i < n; i++) {
+      if (!ocean[i] || height[i] > -200) continue;
+      const ridge = bconv[i] < 0 ? (clamp(-bconv[i], 0, 1.2) / 1.2) * Math.exp(-((bdist[i] / 120e3) ** 2)) : 0;
+      const heat = smooth(0.8, 3, tidal[i] / TIDAL_HEAT_W_M2);
+      vent[i] = clamp(1.6 * (0.65 * Math.max(ridge, volc[i]) + 0.35 * heat) * (0.5 + 0.5 * heat) * (0.4 + 0.6 * sA), 0, 1);
+    }
+  }
+  {
+    let rq = 0, ra = 0, mx = 0;
+    for (let i = 0; i < n; i++) { rq += quakeRate[i] * nodeArea[i]; ra += nodeArea[i]; mx = Math.max(mx, quakeMax[i]); }
+    log(`tides: A ${ACT.toFixed(2)}, M>=5 quakes ${Math.round(rq / ra * 4 * Math.PI * R * R / 1e10)} a year, largest Mw ${mx.toFixed(1)}`);
+  }
   let land = 0, maxH = -1e9, minH = 1e9;
   for (let i = 0; i < n; i++) { if (height[i] > 0) land++; maxH = Math.max(maxH, height[i]); minH = Math.min(minH, height[i]); }
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s: land ${(land / n * 100).toFixed(0)}%, highest ${maxH.toFixed(0)} m, deepest ${minH.toFixed(0)} m`);
   return { N, S: G.S, n, ids: G.ids, P: Float32Array.from(P), height, mount, lake, level, flow, rec, plate, ocean,
-    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord, wlev, bshift };
+    quake, volc, tsunami, cyclone, monsoon, vol: Float64Array.from(vol), vnear, fallCap, rapidCap, rprof, rfloor, spring, deltas: Float64Array.from(deltas), dnear, layer, shift, glacier, glac, fjord, wlev, bshift,
+    // tidal heating (tidal.js): tidalHeat is the same array under the name weather.js reads
+    tidal, tidalHeat: tidal, tidalActivity: ACT, vent, quakeRate, quakeMax };
 }
 
 // Which face a direction falls on, and its fractional grid position there.
