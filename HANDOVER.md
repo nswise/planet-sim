@@ -131,6 +131,9 @@ Problems usually show at only one of these.
 | `de7e1d6` | Rivers can never run uphill |
 | `6ce1a20` | Plants: Blender trees loaded through `assets/flora/registry.json` |
 | `d12f7ca` | Blender trees: oak and Norway spruce, two growth forms each, LODs and impostors |
+| `4233d92` | Blender trees: 14 more species (first version) |
+| `73521c0` | Look: clean soft shadows, rich ground by soil and rock, the pack's light (check these against items 2–3 below) |
+| `ad6b8ac` | This handover, `PACK.md`, the pack's physics constants, `Play World.bat`, `tools/cdpshot.mjs` |
 
 ### Uncommitted work in the folder at handover
 
@@ -138,14 +141,14 @@ This work was not committed when this file was written; the specialists were tol
 - **New engine files:** `aurora.js`, `caves.js`, `cubesphere.js`, `edits.js`, `events.js`, `field.js`, `giant.js`, `mesher.js`, `minerals.js`, `rockplace.js`, `rocks.js`, `sky.js`, `tides.js`, `water.js`.
 - **New docs:** `PACK.md`, `ROCKS.md`, `VOXEL.md`.
 - **New assets and tools:** `assets/flora/fir/`, `assets/textures/rocks/`, `tools/qa/`, `tools/pack-rocks.mjs`.
-- **Tree species:** previews exist for 16 species (`tools/blender/previews/`): acacia, baobab, beech, birch, coconut, date, dwarfshrub, emergent, larch, mangrove, maple, oak, pine, poplar, spruce, willow. Only oak and spruce are committed.
-- **Coordinator edits (mine):**
-  - `src/environment.js` and `src/climate.js`: the pack's numbers.
-  - `world.html` footer.
+- **Tree species:** all 16 previewed species are committed (`tools/blender/previews/`), but the 14 newest are a first version, and the plants code may not load all of them yet.
+- **Coordinator edits still uncommitted** (they sit in files that also hold specialists' work):
   - `src/engine/chunkgen.js`: water skirts once voxels are 16 m or more.
   - `src/engine/materials.js`: far water fades to opaque; the block is marked "(coordinator)".
   - `src/engine/lod.js`: big chunks split from farther away (`splitAt`).
-  - `PACK.md`, `Play World.bat`, `tools/cdpshot.mjs`.
+  - `src/engine/mapcache.js`: `MAP_VERSION` 7.
+
+  Keep them.
 
 **First step for you:**
 1. Run `npm run build:world`.
