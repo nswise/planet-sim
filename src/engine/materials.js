@@ -1,17 +1,10 @@
 // Ground and sea materials for the full-size moon, and the air between the
 // eye and the ground (aerial perspective).
 //
-// The ground blends photo textures (soil, sand, gravel, rock, grass, snow),
-// each projected from three sides so steep slopes don't stretch them. Each
-// photo is read at two sizes, one of them turned at an angle, and the mix
-// between them wanders with a noise, so the repeat doesn't show.
-//
-// Texture coordinates (aTex) wrap every 4096 m, so every repeat length and
-// every noise cell used with them divides 4096 m: otherwise seams appear.
-// Larger patterns (hundreds of metres to kilometres) use the true position.
+// The ground's own shader is in ground.js.
 
 import * as THREE from 'three';
-import { photo } from '../textures.js';
+import { groundMaterial as makeGround } from './ground.js';
 import { R } from './planet.js';
 
 // Values shared by every material that has fog (ground, sea, and anything
@@ -21,13 +14,28 @@ export const atmosphere = {
   a: new Float32Array(4),  // camera: local up (xyz), height above sea level (m)
   b: new Float32Array(4),  // sun direction (xyz), haze per metre at sea level
   c: new Float32Array(4),  // haze colour (rgb, linear), glow towards the sun
-  cam: new Float32Array(4), // camera position from the moon's centre (xyz, m)
+  cam: new Float32Array(4), // camera position from the moon's centre (xyz, m), clock (s)
+  // the eye and the light (main.js): exposure (the eye's adaptation, 1 by day),
+  // giant-lit air at night (0..1), blood-eclipse redness (0..1), valley mist (0..1)
+  d: new Float32Array([1, 0, 0, 0]),
 };
 
 const AP_PARS = /* glsl */`
 uniform vec4 apA;
 uniform vec4 apB;
 uniform vec4 apC;
+uniform vec4 apD;
+// The camera: the eye adapts to the light (exposure), and the picture is graded
+// to the world's sombre, cold key: a little less colour, cool shadows, and a soft
+// shoulder so bright snow and sky don't burn out. Works in linear light.
+vec3 apGrade(vec3 c) {
+  c *= apD.x;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, 0.8);
+  c *= mix(vec3(0.93, 0.97, 1.06), vec3(1.02, 1.0, 0.97), smoothstep(0.02, 0.5, l));
+  vec3 k = max(c - 0.75, 0.0);
+  return min(c, 0.75) + k / (1.0 + k * 1.6);
+}
 // Light scattered by the air between the eye and this point: clear air,
 // which thins with height over 8 km and scatters blue most, and low dust
 // and moisture haze, which thins over 1.2 km. Each one's thickness along the
@@ -52,8 +60,17 @@ vec3 apHaze(vec3 col, vec3 rel) {
   float glow = pow(max(dot(dir, apB.xyz), 0.0), 6.0) * apC.w;
   vec3 hz = apC.rgb * dayL;
   hz = mix(hz, hz * vec3(1.5, 0.8, 0.5), duskL) + vec3(0.003, 0.004, 0.008);   // same as main.js
+  hz += apD.y * vec3(0.016, 0.018, 0.024);              // air lit by the giant at night (main.js: giantSky)
+  hz = mix(hz, vec3(0.06, 0.008, 0.004) * (0.3 + dayL), apD.z);   // blood eclipse: red air
   hz *= 1.0 + glow * dayL * vec3(1.0, 0.85, 0.6);
   return col * T + hz * (1.0 - T);
+}
+// the colour of mist here: haze lit by sun, giant or eclipse, as above, seen close
+vec3 apMistColour() {
+  float sl = apB.w > 0.0 ? dot(apA.xyz, apB.xyz) : 0.0;
+  float dayL = smoothstep(-0.12, 0.15, sl);
+  vec3 m = apC.rgb * 1.15 * dayL + vec3(0.004, 0.005, 0.008) + apD.y * vec3(0.03, 0.033, 0.042);
+  return mix(m, vec3(0.08, 0.012, 0.006) * (0.3 + dayL), apD.z);
 }
 `;
 
@@ -71,7 +88,13 @@ export function installAtmosphere() {
     ' #ifdef FOG_EXP2\n  uniform float fogDensity;\n #else\n  uniform float fogNear;\n  uniform float fogFar;\n #endif\n' + AP_PARS + '#endif';
   // the haze is worked out in linear light; the screen colour is sRGB by now
   C.fog_fragment = `#ifdef USE_FOG
-  gl_FragColor.rgb = sRGBTransferOETF( vec4( apHaze( sRGBTransferEOTF( vec4( gl_FragColor.rgb, 1.0 ) ).rgb, vFogRel ), 1.0 ) ).rgb;
+  {
+    vec3 lin = apHaze( sRGBTransferEOTF( vec4( gl_FragColor.rgb, 1.0 ) ).rgb, vFogRel );
+    #ifdef GROUND_MIST
+      lin = mix( lin, apMistColour(), gMist );   // mist lying in hollows and over wet ground (ground.js)
+    #endif
+    gl_FragColor.rgb = sRGBTransferOETF( vec4( apGrade( lin ), 1.0 ) ).rgb;
+  }
   #ifdef FOG_EXP2
     float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
   #else
@@ -79,178 +102,42 @@ export function installAtmosphere() {
   #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif`;
-  const add = (u) => { if (u && 'fogColor' in u) { u.apA = { value: atmosphere.a }; u.apB = { value: atmosphere.b }; u.apC = { value: atmosphere.c }; } };
+  // Soft shadow edges without the hatching: three.js samples 5 points turned by a
+  // per-pixel noise, which shows as diagonal stripes; this takes a steady 4 x 4
+  // grid of filtered samples instead (shadow.radius sets the spacing in texels).
+  const vogel = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0[\s\S]*?\) \* 0\.2;/;
+  if (vogel.test(C.shadowmap_pars_fragment)) {
+    C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(vogel, `shadow = 0.0;
+        for ( int sy = 0; sy < 4; sy ++ ) for ( int sx = 0; sx < 4; sx ++ ) {
+          vec2 o = ( vec2( float( sx ), float( sy ) ) - 1.5 ) * max( shadowRadius, 0.5 ) * texelSize;
+          shadow += texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) );
+        }
+        shadow *= 0.0625;`);
+  } else console.warn('materials.js: three.js shadow filter not found; shadows keep their default look');
+  const add = (u) => { if (u && 'fogColor' in u) { u.apA = { value: atmosphere.a }; u.apB = { value: atmosphere.b }; u.apC = { value: atmosphere.c }; u.apD = { value: atmosphere.d }; } };
   add(THREE.UniformsLib.fog);
   for (const k in THREE.ShaderLib) add(THREE.ShaderLib[k].uniforms);
 }
 
-const HEAD = /* glsl */`
-uniform sampler2D tSoil, tSand, tGravel, tRock, tGrass, tSnow;
-varying vec4 vMat;
-varying vec4 vBio;
-varying vec3 vTex;
-varying vec3 vNrmW;
-varying vec3 vAbs;
-varying float vDist;
-
-float gHash(vec3 p) {
-  p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
-  p *= 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-// value noise on a lattice that repeats every 'per' cells
-float gNoise(vec3 x, float per) {
-  vec3 i = floor(x), f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  vec3 a = mod(i, per), b = mod(i + 1.0, per);
-  return mix(mix(mix(gHash(a), gHash(vec3(b.x, a.y, a.z)), f.x),
-                 mix(gHash(vec3(a.x, b.y, a.z)), gHash(vec3(b.x, b.y, a.z)), f.x), f.y),
-             mix(mix(gHash(vec3(a.x, a.y, b.z)), gHash(vec3(b.x, a.y, b.z)), f.x),
-                 mix(gHash(vec3(a.x, b.y, b.z)), gHash(b), f.x), f.y), f.z);
-}
-// same, without a repeat (for the true position, large patterns only)
-float gNoiseAbs(vec3 x) {
-  vec3 i = floor(x), f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  i = mod(i, 4093.0);
-  return mix(mix(mix(gHash(i), gHash(i + vec3(1, 0, 0)), f.x), mix(gHash(i + vec3(0, 1, 0)), gHash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(gHash(i + vec3(0, 0, 1)), gHash(i + vec3(1, 0, 1)), f.x), mix(gHash(i + vec3(0, 1, 1)), gHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float gLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-
-vec3 tri(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z;
-}
-// turned by 53 degrees (3-4-5 triangle) and shrunk by 5: whole numbers keep
-// the 4096 m wrap seamless
-vec2 gTurn(vec2 v) { return vec2(3.0 * v.x - 4.0 * v.y, 4.0 * v.x + 3.0 * v.y); }
-vec3 triT(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, gTurn(p.zy)).rgb * w.x + texture2D(t, gTurn(p.xz)).rgb * w.y + texture2D(t, gTurn(p.xy)).rgb * w.z;
-}
-// near: 4 m and 12.8 m (turned) mixed by a wandering amount;
-// further: 12.8 m (turned) and 32 m; far: 102 m (turned) and 32 m
-vec3 tex2(sampler2D t, vec3 P, vec3 w, float k, vec3 avg) {
-  // beyond a few km the photo is far smaller than a pixel: use its average colour
-  if (vDist > 12000.0) return avg;
-  float far = smoothstep(50.0, 400.0, vDist);
-  vec3 mid = triT(t, P * (1.0 / 64.0), w);
-  vec3 big = tri(t, P * (1.0 / 32.0), w);
-  vec3 farC = mix(big, triT(t, P * (1.0 / 512.0), w), 0.45);
-  if (far >= 1.0) return mix(mix(mix(mid, big, 0.5), farC, smoothstep(400.0, 3000.0, vDist)), avg, smoothstep(5000.0, 12000.0, vDist));
-  vec3 nearC = mix(tri(t, P * 0.25, w), mid, 0.25 + 0.4 * k);
-  return mix(nearC, mix(mid, big, 0.5), far);
-}
-`;
-
-const BODY = /* glsl */`
-  vec3 nW = normalize(vNrmW);
-  vec3 bw = pow(abs(nW), vec3(4.0)); bw /= dot(bw, vec3(1.0));
-  vec3 P = vTex;
-  vec3 upW = normalize(vAbs);
-  float slope = dot(nW, upW);               // 1 flat, 0 a cliff
-  // noises: small ones from the wrapping texture position, large ones from the true position
-  // each pattern fades to its middle value where it would be smaller than a pixel (it would only sparkle)
-  float n16 = mix(gNoise(P * (1.0 / 16.0), 256.0), 0.5, smoothstep(400.0, 1500.0, vDist));
-  float n64 = mix(gNoise(P * (1.0 / 64.0), 64.0), 0.5, smoothstep(1500.0, 6000.0, vDist));
-  float n256 = mix(gNoise(P * (1.0 / 256.0), 16.0), 0.5, smoothstep(6000.0, 25000.0, vDist));
-  float nKm = mix(gNoiseAbs(vAbs * (1.0 / 900.0)), 0.5, smoothstep(20000.0, 80000.0, vDist)) * 0.6
-            + mix(gNoiseAbs(vAbs * (1.0 / 3700.0)), 0.5, smoothstep(80000.0, 300000.0, vDist)) * 0.4;
-  float nMix = n64 * 0.6 + n16 * 0.4;
-
-  // Each photo keeps its detail (light and dark) but takes its colour from
-  // here; the numbers dividing are the photos' average brightness (linear).
-  // bare rock: grey-brown (the photo itself is mossy green and pink)
-  vec3 rockT = tex2(tRock, P, bw, n16, vec3(0.172, 0.121, 0.051));
-  float rl = gLum(rockT) / 0.127;
-  vec3 rockTint = mix(vec3(0.19, 0.17, 0.145), vec3(0.15, 0.148, 0.142), nKm);   // warm brown-grey to cool grey
-  rockTint *= 0.8 + 0.4 * n256;
-  vec3 rock = rockTint * mix(rl, 1.0, 0.15);
-
-  // how much rock shows: the climate's weight, broken up by noise and by the rock's own light parts
-  float wr = vMat.w;
-  float rk = smoothstep(0.15, 0.85, wr + (nMix - 0.5) * 0.55 + (rl - 1.0) * 0.18 * wr * (1.0 - wr) * 4.0);
-  rk = max(rk, smoothstep(0.42, 0.25, slope) * step(0.02, wr));          // true cliffs stay rock
-  vec3 others = vMat.xyz;
-  float os = others.x + others.y + others.z;
-  vec3 base = vec3(0.0);
-  if (os > 0.001) {
-    others /= os;
-    if (others.x > 0.01) base += tex2(tSoil, P, bw, n16, vec3(0.15, 0.106, 0.062)) * others.x * mix(0.85, 1.1, n256);
-    if (others.y > 0.01) base += tex2(tSand, P, bw, n16, vec3(0.227, 0.172, 0.109)) * others.y;
-    if (others.z > 0.01) {
-      // scree and gravel: grey-brown like the rock it comes from (the photo is orange)
-      vec3 gv = tex2(tGravel, P, bw, n16, vec3(0.378, 0.252, 0.144));
-      base += mix(rockTint * 1.1, vec3(0.17, 0.15, 0.12), 0.4) * (gLum(gv) / 0.271) * others.z;
-    }
-  } else rk = 1.0;
-  base = mix(base, rock, rk);
-
-  // grass: colour from moisture (vBio.z) and temperature (vBio.w), varied in patches
-  float gw = vBio.x * (1.0 - rk * 0.9);
-  if (gw > 0.01) {
-    float M = vBio.z, Tc = vBio.w;
-    float wet = clamp(smoothstep(0.15, 0.8, M) + (nKm - 0.5) * 0.8 + (n256 - 0.5) * 0.4, 0.0, 1.0);
-    float warm = smoothstep(4.0, 22.0, Tc);
-    float cold = 1.0 - smoothstep(-4.0, 6.0, Tc);
-    vec3 dryG = vec3(0.32, 0.27, 0.10);     // straw, yellow-green
-    vec3 midG = vec3(0.14, 0.19, 0.05);
-    vec3 lushG = vec3(0.05, 0.12, 0.03);    // dark, rich green
-    vec3 tint = wet < 0.5 ? mix(dryG, midG, wet * 2.0) : mix(midG, lushG, wet * 2.0 - 1.0);
-    tint = mix(tint, tint * vec3(1.15, 1.0, 0.8), warm * (1.0 - wet));   // sun-burnt in warm dry land
-    tint = mix(tint, vec3(0.14, 0.13, 0.08), cold * 0.6);                // tundra, brownish
-    // meadow-sized patches: some yellower and paler, some darker
-    tint = mix(tint, tint * vec3(1.35, 1.15, 0.7), smoothstep(0.5, 0.8, nKm) * 0.8);
-    tint *= 0.75 + 0.5 * n256;
-    tint *= 0.8 + 0.4 * n64;
-    tint *= vec3(1.0 + 0.3 * (n16 - 0.5), 1.0, 1.0 - 0.3 * (n16 - 0.5));   // tufts a little yellower or bluer
-    vec3 gt = tex2(tGrass, P, bw, n16, vec3(0.319, 0.234, 0.105));
-    vec3 grass = tint * (gLum(gt) / 0.243);
-    // bare patches where the grass thins out (drier places have more), with soft ragged edges
-    float cover = smoothstep(0.0, 0.75, gw + (n64 - 0.5) * 0.45 + (n16 - 0.5) * 0.25 - (1.0 - wet) * 0.12);
-    base = mix(base, grass, cover);
-  }
-  if (vBio.y > 0.01) {
-    float sn = smoothstep(0.1, 0.6, vBio.y + (nMix - 0.5) * 0.4) * smoothstep(0.3, 0.55, slope);
-    base = mix(base, tex2(tSnow, P, bw, n16, vec3(0.379, 0.379, 0.391)) * 1.08, sn);
-  }
-  diffuseColor.rgb = base;
-`;
-
-// Steep ground sees less of the sky, and folds in the ground see less still.
-const SKYVIS = /* glsl */`
-  {
-    float sv = mix(0.38, 1.0, smoothstep(0.15, 0.97, dot(normalize(vNrmW), normalize(vAbs))));
-    reflectedLight.indirectDiffuse *= sv;
-  }
-`;
-
+// The ground itself lives in ground.js (photo layers, relief, roughness).
 export function groundMaterial() {
   installAtmosphere();
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const uniforms = {
-    tSoil: { value: photo('soil') }, tSand: { value: photo('sand') }, tGravel: { value: photo('gravel') },
-    tRock: { value: photo('rock') }, tGrass: { value: photo('grass') }, tSnow: { value: photo('snow') },
-    uCam: { value: atmosphere.cam },
-  };
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nattribute vec4 aBio;\nattribute vec3 aTex;\nuniform vec4 uCam;\nvarying vec4 vMat;\nvarying vec4 vBio;\nvarying vec3 vTex;\nvarying vec3 vNrmW;\nvarying vec3 vAbs;\nvarying float vDist;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vBio = aBio; vTex = aTex;\nvNrmW = normal;\n{ vec3 wRel = (modelMatrix * vec4(transformed, 1.0)).xyz; vDist = length(wRel); vAbs = uCam.xyz + wRel; }');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKYVIS);
-  };
-  m.customProgramCacheKey = () => 'moon-ground-2';
-  return m;
+  return makeGround(atmosphere.cam);
 }
 
 export function waterMaterial() {
   installAtmosphere();
-  return new THREE.MeshPhongMaterial({
+  const m = new THREE.MeshPhongMaterial({
     color: 0x1d4f73, specular: 0x556677, shininess: 120, transparent: true, opacity: 0.82, depthWrite: true,
   });
+  // (coordinator) see-through only nearby: from 2.5 km on the sea is opaque, as
+  // real water looks from afar, which also hides the skirts under far water
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+      '#include <opaque_fragment>\n  gl_FragColor.a = mix(gl_FragColor.a, 1.0, smoothstep(600.0, 2500.0, length(vViewPosition)));');
+  };
+  m.customProgramCacheKey = () => 'moon-water-1';
+  return m;
 }
 
 // The sky: deep blue overhead, pale at the horizon, a glow round the sun,
@@ -260,13 +147,14 @@ export function skyDome() {
     uniforms: {
       uUp: { value: new THREE.Vector3(0, 1, 0) }, uSun: { value: new THREE.Vector3(1, 0, 0) },
       uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
-      uGlow: { value: 1 },
+      uGlow: { value: 1 }, apD: { value: atmosphere.d },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }`,
     fragmentShader: /* glsl */`
       uniform vec3 uUp, uSun, uZenith, uHorizon, uSunCol; uniform float uGlow;
+      uniform vec4 apD;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -276,6 +164,12 @@ export function skyDome() {
         float s = max(dot(d, uSun), 0.0);
         c += uSunCol * (pow(s, 8.0) * 0.35 + pow(s, 64.0) * 0.6) * uGlow;
         c += uSunCol * smoothstep(0.99985, 0.99993, s) * 20.0;   // the sun's disc
+        // the same camera as everything else (exposure and grade, see apGrade)
+        c *= apD.x;
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(l), c, 0.8) * mix(vec3(0.93, 0.97, 1.06), vec3(1.02, 1.0, 0.97), smoothstep(0.02, 0.5, l));
+        vec3 k = max(c - 0.75, 0.0);
+        c = min(c, 0.75) + k / (1.0 + k * 1.6);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

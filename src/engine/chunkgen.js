@@ -2,7 +2,8 @@
 // into a surface (surface nets). Runs in a background worker. Everything
 // here uses plain arrays so the result can be handed back to the page.
 
-import { R } from './planet.js';
+import { R, LAYER, hardBed } from './planet.js';
+import { sampleMap, VS } from './tectonics.js'; // LOOK: rock kind for the ground colours (aGeo below)
 
 export const CH = 32;            // voxels per chunk side
 const S = CH + 2;                // samples per side (one before, one after)
@@ -18,6 +19,9 @@ const D = new Float32Array(S * S * S);
 const G = 56;
 const HG = new Float64Array(G * G);
 const WG = new Float64Array(G * G); // water surface (sea, river or lake level)
+// LOOK: per grid point, for the ground colours (aGeo): hollow (+) or ridge (-),
+// volcanic rock, layered rock, the rock beds' offset
+const LG = new Float32Array(G * G), VG = new Float32Array(G * G), YG = new Float32Array(G * G), SG = new Float32Array(G * G);
 const HWO = [0, 0];
 const VI = new Int32Array(Q * Q * Q);
 const WI = new Int32Array(Q * Q * Q);
@@ -30,6 +34,7 @@ function makeBuf(water) {
     pos: new Float32Array(MAXV * 3 + 30000), nrm: new Float32Array(MAXV * 3 + 30000),
     col: water ? null : new Float32Array(MAXV * 3 + 30000),
     mat: water ? null : new Float32Array(MAXV * 4 + 40000),
+    geo: water ? null : new Float32Array(MAXV * 4 + 40000), // LOOK: aGeo, see vertex()
     bio: water ? null : new Float32Array(MAXV * 4 + 40000),
     tex: water ? null : new Float32Array(MAXV * 3 + 30000),
     idx: new Uint32Array(CH * CH * CH * 18 + 60000),
@@ -60,6 +65,9 @@ export function buildChunk(shape, ox, oy, oz, s) {
   // 1. ground height for every sample direction
   let hMin = Infinity, hMax = -Infinity;
   let sampleH, sampleW;
+  // LOOK: rock kind, wetness and hollows for the ground colours (aGeo), worked out
+  // on the height grid the first time a chunk with ground in it needs them
+  let makeGeo = null, geo = null;
   let wet = false, wlMin = Infinity, wlMax = -Infinity;
   if (size < 0.4 * R) {
     // a small grid of heights over the chunk, seen from the nearest cube face
@@ -92,6 +100,33 @@ export function buildChunk(shape, ox, oy, oz, s) {
       return (GR[k] * (1 - tu) + GR[k + 1] * tu) * (1 - tv) + (GR[k + G] * (1 - tu) + GR[k + G + 1] * tu) * tv;
     };
     sampleH = grid(HG); sampleW = grid(WG);
+    // LOOK (see makeGeo above)
+    makeGeo = () => {
+      const map = shape.map, V = map && map.vol, vols = [];
+      if (V) {   // the volcanoes whose cones reach this chunk
+        const cl = Math.hypot(cx, cy, cz) || 1, reach = size * 0.9;
+        for (let o = 0; o < V.length; o += VS) {
+          const dd = Math.hypot(cx / cl - V[o], cy / cl - V[o + 1], cz / cl - V[o + 2]) * R;
+          if (dd < V[o + 15] * 1.3 + reach) vols.push(o);
+        }
+      }
+      const cellM = (size + 2 * s) / (G - 1), kk = Math.max(1, Math.min(8, Math.round(30 / cellM)));
+      const at = (ii, jj) => HG[clamp(ii, 0, G - 1) + G * clamp(jj, 0, G - 1)];
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+        const k = i + G * j;
+        // hollows and ridges about 30 m across
+        LG[k] = clamp(((at(i - kk, j) + at(i + kk, j) + at(i, j - kk) + at(i, j + kk)) / 4 - HG[k]) / (kk * cellM) * 4, -1, 1);
+        d[a] = sa; d[b] = uMin + i * du; d[c] = vMin + j * dv;
+        const l = Math.hypot(d[0], d[1], d[2]), x = d[0] / l, y = d[1] / l, z = d[2] / l;
+        // volcanic: the cones, and a little across volcanic belts
+        let vo = map && map.volc ? 0.25 * clamp(sampleMap(map, map.volc, x, y, z), 0, 1) : 0;
+        for (const o of vols) vo = Math.max(vo, 1 - smooth(0.7 * V[o + 15], 1.15 * V[o + 15], Math.hypot(x - V[o], y - V[o + 1], z - V[o + 2]) * R));
+        VG[k] = vo;
+        YG[k] = map && map.layer ? clamp(sampleMap(map, map.layer, x, y, z), 0, 1) : 0;
+        SG[k] = shape.layerShift ? shape.layerShift(x, y, z) : 0;
+      }
+      return { L: grid(LG), V: grid(VG), Y: grid(YG), S: grid(SG) };
+    };
   } else {
     sampleH = (px, py, pz) => { const l = Math.hypot(px, py, pz); return l < 1 ? 0 : shape.height(px / l, py / l, pz / l, minWave); }; // the centre has no direction
     sampleW = () => 0;
@@ -177,6 +212,16 @@ export function buildChunk(shape, ox, oy, oz, s) {
       const snow = (1 - smooth(-6, -1, T)) * smooth(0.35, 0.6, up);
       buf.bio[vi * 4] = grass; buf.bio[vi * 4 + 1] = snow; buf.bio[vi * 4 + 2] = M; buf.bio[vi * 4 + 3] = T;
       buf.tex[vi * 3] = toff[0] + lx; buf.tex[vi * 3 + 1] = toff[1] + ly; buf.tex[vi * 3 + 2] = toff[2] + lz;
+      // LOOK (ground colours, ground.js): aGeo = volcanic rock 0..1; layered rock
+      // (1 a hard bed, 0.45 a soft one, 0 none; beds 25 m thick as in planet.js);
+      // wet ground by a river, lake or shore 0..1; 1 - hollow (hollow +1, ridge -1)
+      if (!geo && makeGeo) geo = makeGeo();
+      if (geo) {
+        const lay = geo.Y(wx, wy, wz) * smooth(80, 400, alt);
+        const sed = lay > 0.01 ? lay * (hardBed(Math.floor((alt + geo.S(wx, wy, wz)) / LAYER) + 1) ? 1 : 0.45) : 0;
+        buf.geo[vi * 4] = geo.V(wx, wy, wz); buf.geo[vi * 4 + 1] = sed; buf.geo[vi * 4 + 3] = 1 - geo.L(wx, wy, wz);
+      } else { buf.geo[vi * 4] = 0; buf.geo[vi * 4 + 1] = 0; buf.geo[vi * 4 + 3] = 1; }
+      buf.geo[vi * 4 + 2] = alt > -1 ? 1 - smooth(0.3, 7, alt - Math.max(0, sampleW(wx, wy, wz))) : 1;
     }
     V[qi] = vi;
     return vi;
@@ -203,7 +248,7 @@ export function buildChunk(shape, ox, oy, oz, s) {
       N[o * 3] = N[v * 3]; N[o * 3 + 1] = N[v * 3 + 1]; N[o * 3 + 2] = N[v * 3 + 2];
       if (!buf.water) {
         for (let q = 0; q < 3; q++) { buf.col[o * 3 + q] = buf.col[v * 3 + q]; buf.tex[o * 3 + q] = buf.tex[v * 3 + q] - [wx, wy, wz][q] / r * sk; }
-        for (let q = 0; q < 4; q++) { buf.mat[o * 4 + q] = buf.mat[v * 4 + q]; buf.bio[o * 4 + q] = buf.bio[v * 4 + q]; }
+        for (let q = 0; q < 4; q++) { buf.mat[o * 4 + q] = buf.mat[v * 4 + q]; buf.bio[o * 4 + q] = buf.bio[v * 4 + q]; buf.geo[o * 4 + q] = buf.geo[v * 4 + q]; }
       }
     }
     const I = buf.idx; let k = buf.i;
@@ -242,7 +287,7 @@ export function buildChunk(shape, ox, oy, oz, s) {
     if (!buf.i) return null;
     const v = buf.v;
     const res = { pos: buf.pos.slice(0, v * 3), nrm: buf.nrm.slice(0, v * 3), idx: buf.idx.slice(0, buf.i) };
-    if (!buf.water) { res.col = buf.col.slice(0, v * 3); res.mat = buf.mat.slice(0, v * 4); res.bio = buf.bio.slice(0, v * 4); res.tex = buf.tex.slice(0, v * 3); }
+    if (!buf.water) { res.col = buf.col.slice(0, v * 3); res.mat = buf.mat.slice(0, v * 4); res.bio = buf.bio.slice(0, v * 4); res.tex = buf.tex.slice(0, v * 3); res.geo = buf.geo.slice(0, v * 4); }
     return res;
   }
 

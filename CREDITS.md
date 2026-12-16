@@ -16,6 +16,28 @@ From **Poly Haven** (https://polyhaven.com), CC0:
 | Snow | snow_02 |
 | Tree bark | bark_brown_02 |
 
+The full-size moon's ground (colour, relief and roughness maps of each):
+
+| Use in the game | Poly Haven texture |
+|---|---|
+| Grass | leafy_grass |
+| Dry grass | withered_grass |
+| Dark forest soil | forest_ground_04 |
+| Red tropical soil | red_laterite_soil_stones |
+| Bare earth, paths | dirt |
+| Cracked dry earth | dry_ground_01 |
+| Leaf litter | forest_leaves_04 |
+| Moss | forest_leaves_02 |
+| Mud | mud_forest |
+| Scree, pebbles | rocks_ground_06 |
+| Sand | coast_sand_01 |
+| Snow | snow_02 |
+| Granite | rock_01 |
+| Volcanic rock | dark_rock |
+| Sandstone | rock_boulder_cracked |
+| Limestone | marble_cliff_05 |
+| Lichen on rock | lichen_rock |
+
 From **ambientCG** (https://ambientcg.com), CC0:
 - Leaves: LeafSet009, photographed leaves, arranged into the game's leaf sheet
 

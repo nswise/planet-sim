@@ -224,6 +224,7 @@ export class Terrain {
       g.setAttribute('aMat', new THREE.BufferAttribute(res.ground.mat, 4));
       g.setAttribute('aBio', new THREE.BufferAttribute(res.ground.bio, 4));
       g.setAttribute('aTex', new THREE.BufferAttribute(res.ground.tex, 3));
+      if (res.ground.geo) g.setAttribute('aGeo', new THREE.BufferAttribute(res.ground.geo, 4)); // LOOK: rock kind, wetness, hollows (materials.js)
       g.setIndex(new THREE.BufferAttribute(res.ground.idx, 1));
       g.computeBoundingSphere();
       n.group.add(new THREE.Mesh(g, this.groundMat));

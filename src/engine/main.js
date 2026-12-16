@@ -32,10 +32,22 @@ addEventListener('resize', () => {
 });
 const sun = new THREE.DirectionalLight(0xfff2e0, 3);
 // sun shadows for the nearby ground: a box a few km wide that follows the eye
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 10; sun.shadow.camera.far = 80000;
-sun.shadow.bias = -0.0002;
+// 4096 texels across: 0.2 m each when walking, fine enough that needles and
+// twigs blur into dappled shade instead of breaking into black stripes
+sun.shadow.mapSize.set(4096, 4096);
+// depth range kept tight around the box (set each frame below): a range of tens
+// of km left too little depth precision and turned the bias into metres
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 10000;
+// soft edges (materials.js filters a 4 x 4 grid this many texels apart), and shade
+// that keeps a little sunlight, as under leaves and in the light bounced off them,
+// so forest floors stay readable
+sun.shadow.radius = 1.5;
+sun.shadow.intensity = 0.86;
 const hemi = new THREE.HemisphereLight(0x8fb8f0, 0x3a3226, 0.5);
+// light from the ringed giant, which hangs still over the Watched Hemisphere (+X):
+// sunlight it reflects at night, and the red ring of a blood eclipse
+const giantLight = new THREE.DirectionalLight(0xc8cceb, 0);
+giantLight.position.set(1, 0, 0); scene.add(giantLight, giantLight.target);
 const skyMesh = skyDome();
 scene.add(sun, sun.target, hemi, skyMesh);
 // fog is used only under water; above it the air is drawn by the aerial perspective
@@ -151,6 +163,15 @@ const sky = new THREE.Color(), space = new THREE.Color(0, 0, 0), sea = new THREE
 const hazeDay = new THREE.Color(0.50, 0.62, 0.80), zenithDay = new THREE.Color(0.11, 0.26, 0.62);
 const duskTint = new THREE.Color(1.5, 0.8, 0.5), nightFloor = new THREE.Color(0.003, 0.004, 0.008), sunLow = new THREE.Color(1, 0.62, 0.35);
 const horizon = new THREE.Color(), zenith = new THREE.Color(), tmpC = new THREE.Color();
+// the giant: 58,232 km across at 355,000 km, so its disc is 9.4 degrees in radius
+const GIANT_R = Math.asin(58232 / 355000);
+const giantCol = new THREE.Color(0.78, 0.80, 0.92), bloodRed = new THREE.Color(1.0, 0.2, 0.08);
+const hemiSky = new THREE.Color(0x8fb8f0), giantSkyCol = new THREE.Color(0.016, 0.018, 0.024), eclSky = new THREE.Color(0.06, 0.008, 0.004);
+// Light levels for the eye (sun 3.0 = about 100,000 lux): a full giant gives about
+// 1,350 lux, so 0.04. The eye adapts up to 14 times where the giant is in the sky,
+// only 3 times on the Far Side, whose nights stay pitch black.
+const GIANT_FULL = 3.0 * 1350 / 100000, DAY_LIGHT = 2.5;
+let exposure = 0;
 const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-grey from about 20 km
 const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -227,26 +248,54 @@ function step() {
   // a low sun shines through more air: warmer
   sun.color.setRGB(1, 0.95, 0.88).lerp(sunLow, duskF * air);
   hemi.position.copy(U);                                     // sky light comes from local up, not world +Y
-  hemi.intensity = 0.06 + 0.34 * dayF;
+  // the giant: its height in the sky, how much of its face is lit (full at the
+  // Watched midnight), and the eclipse when the sun passes behind it
+  const gUp = U.x;
+  const giantVis = THREE.MathUtils.smoothstep(gUp, -Math.sin(GIANT_R), Math.sin(GIANT_R));
+  const phase = (1 - sunDir.x) / 2;
+  const sep = Math.acos(THREE.MathUtils.clamp(sunDir.x, -1, 1));
+  const ecl = 1 - THREE.MathUtils.smoothstep(sep, GIANT_R - 0.01, GIANT_R + 0.015);
+  const eclRed = ecl * giantVis * air;
+  sun.intensity *= 1 - ecl;
+  const gl = GIANT_FULL * phase * phase * giantVis * air + (alt > 1e5 ? GIANT_FULL * phase : 0);
+  giantLight.intensity = gl + 0.12 * eclRed;
+  giantLight.color.copy(giantCol).lerp(bloodRed, Math.min(1, eclRed * 3));
+  giantLight.target.position.set(0, 0, 0); giantLight.position.set(1, 0, 0);
+  hemi.intensity = (0.012 + 0.46 * dayF) * (1 - 0.85 * ecl) + 0.5 * gl + 0.04 * eclRed;
+  hemi.color.copy(hemiSky).lerp(bloodRed, eclRed * 0.8);
+  // the eye adapts to the light: night under the giant reads as bright moonlight
+  const illum = sun.intensity * Math.max(sd, 0) + hemi.intensity * 0.8 + giantLight.intensity * Math.max(gUp, 0);
+  const expTarget = THREE.MathUtils.clamp((DAY_LIGHT / (illum + 1e-4)) ** 0.75, 1, 3 + 11 * giantVis);
+  exposure = exposure === 0 ? expTarget : exposure + (expTarget - exposure) * Math.min(1, dt * 0.6);
   // horizon and haze colour: the same formula as apHaze() in materials.js
   horizon.copy(hazeDay).multiplyScalar(dayF);
   horizon.lerp(tmpC.copy(horizon).multiply(duskTint), duskF).add(nightFloor);
   zenith.copy(zenithDay).multiplyScalar(dayF).lerp(tmpC.copy(zenithDay).multiply(duskTint).multiplyScalar(0.5 * dayF), duskF * 0.6).add(nightFloor);
+  // giant-lit night air, and the blood eclipse's red sky
+  const giantSky = phase * phase * giantVis;
+  horizon.add(tmpC.copy(giantSkyCol).multiplyScalar(giantSky)).lerp(tmpC.copy(eclSky).multiplyScalar(0.3 + dayF), eclRed);
+  zenith.add(tmpC.copy(giantSkyCol).multiplyScalar(giantSky * 0.6)).lerp(tmpC.copy(eclSky).multiplyScalar(0.12 + 0.4 * dayF), eclRed);
   const su = skyMesh.material.uniforms;
   su.uUp.value.copy(U); su.uSun.value.copy(sunDir);
   su.uHorizon.value.copy(horizon).multiplyScalar(Math.max(air, 0.0));
   su.uZenith.value.copy(zenith).multiplyScalar(air);
-  su.uSunCol.value.copy(sun.color).multiplyScalar(THREE.MathUtils.smoothstep(sd, -0.05, 0.02) * (0.3 + 0.7 * air) + (1 - air));
+  su.uSunCol.value.copy(sun.color).multiplyScalar((THREE.MathUtils.smoothstep(sd, -0.05, 0.02) * (0.3 + 0.7 * air) + (1 - air)) * (1 - ecl));
   su.uGlow.value = 0.4 + 0.6 * air;
   skyMesh.visible = !under;
   // aerial perspective (materials.js): eye's up and height, sun, haze
   atmosphere.a[0] = U.x; atmosphere.a[1] = U.y; atmosphere.a[2] = U.z; atmosphere.a[3] = r - R;
   atmosphere.b[0] = sunDir.x; atmosphere.b[1] = sunDir.y; atmosphere.b[2] = sunDir.z; atmosphere.b[3] = under ? 0 : HAZE;
   atmosphere.c[0] = hazeDay.r; atmosphere.c[1] = hazeDay.g; atmosphere.c[2] = hazeDay.b; atmosphere.c[3] = 0.8;
-  atmosphere.cam[0] = pos.x; atmosphere.cam[1] = pos.y; atmosphere.cam[2] = pos.z;
+  atmosphere.cam[0] = pos.x; atmosphere.cam[1] = pos.y; atmosphere.cam[2] = pos.z; atmosphere.cam[3] = (performance.now() / 1000) % 3600;
+  // the camera (materials.js apGrade): exposure, giant-lit air, eclipse red, valley mist
+  atmosphere.d[0] = exposure; atmosphere.d[1] = giantSky; atmosphere.d[2] = eclRed;
+  atmosphere.d[3] = (0.22 + 0.6 * (1 - dayF)) * (1 - eclRed * 0.5);   // mist: thin at midday, thick at dawn, dusk and night
   if (under) {
-    sky.copy(sea).multiplyScalar(0.3 + 0.7 * dayF);
-    scene.fog.density = 1 / 25;
+    // under water: the deeper, the darker and the murkier (25 m of sight near the
+    // surface, 10 m at 120 m down)
+    const depth = Math.max(0, R + wl - r);
+    sky.copy(sea).multiplyScalar((0.3 + 0.7 * dayF) * Math.exp(-depth / 45));
+    scene.fog.density = 1 / (25 - 15 * THREE.MathUtils.smoothstep(depth, 0, 120));
     scene.background = sky;
   } else {
     scene.fog.density = 0;
@@ -269,7 +318,13 @@ function step() {
     // box half-width: 400 m when walking, growing with height, in steps so texels stay put
     const hs = Math.min(6400, 400 * 2 ** Math.ceil(Math.log2(Math.max(1, (alt * 2.5 + 300) / 400))));
     const sc = sun.shadow.camera;
-    if (sc.right !== hs) { sc.left = sc.bottom = -hs; sc.right = sc.top = hs; sc.updateProjectionMatrix(); }
+    // the light sits just far enough back to see hills and trees that shade the box,
+    // and the depth range ends just past it (casters further off throw no shadow here)
+    const shD = 2 * hs + 3000, shFar = shD + 2 * hs + 3000;
+    if (sc.right !== hs) {
+      sc.left = sc.bottom = -hs; sc.right = sc.top = hs; sc.far = shFar; sc.updateProjectionMatrix();
+      sun.shadow.bias = -0.05 / shFar;   // 5 cm, as a share of the depth range
+    }
     // centred on the ground a little ahead of the eye
     fwdH.copy(F).addScaledVector(U, -F.dot(U));
     if (fwdH.lengthSq() > 1e-6) fwdH.normalize();
@@ -280,8 +335,8 @@ function step() {
     const ax = pos.dot(shX) + shCtr.dot(shX), ay = pos.dot(shY) + shCtr.dot(shY);
     shCtr.addScaledVector(shX, Math.round(ax / tx) * tx - ax).addScaledVector(shY, Math.round(ay / tx) * tx - ay);
     sun.target.position.copy(shCtr);
-    sun.position.copy(shCtr).addScaledVector(sunDir, 40000);
-    sun.shadow.normalBias = tx * 1.5;
+    sun.position.copy(shCtr).addScaledVector(sunDir, shD);
+    sun.shadow.normalBias = tx * 1.2;
   } else {
     sun.target.position.set(0, 0, 0);
     sun.position.copy(sunDir).multiplyScalar(1000);
