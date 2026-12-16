@@ -17,18 +17,42 @@
     .dim, .help { color: #97a0ad; }
     .help { margin-top: 8px; font-size: 12px; }
     a { color: #e0a65a; }
+    #builder { display: none; position: fixed; top: 12px; right: 12px; width: 256px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px 14px; background: rgba(18, 22, 30, 0.9); border: 1px solid #303849; border-radius: 10px; }
+    #builder.open { display: block; }
+    #builder h2 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .cats { display: flex; gap: 4px; margin-bottom: 8px; }
+    .cats button { font-size: 12px; padding: 4px 6px; }
+    .cats button.active, .palette button.active, button.active { background: #3b5878; border-color: #6899cf; color: #fff; }
+    .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px; }
+    .palette button { font-size: 12px; padding: 6px; text-align: left; }
+    #crosshair { display: none; position: fixed; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 3px #000; }
+    #crosshair::before { left: 6px; top: 0; width: 2px; height: 14px; }
+    #crosshair::after { left: 0; top: 6px; width: 14px; height: 2px; }
+    #crosshair.open { display: block; }
   </style>
 </head>
 <body>
   <div id="view"></div>
+  <div id="crosshair"></div>
   <div id="panel">
     <h1>The moon, full size</h1>
     <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
-    <div class="row"><button id="tPause">Pause</button><button id="tNormal">1 min/s</button><button id="tFast">1 h/s</button></div>
+    <div class="row"><button id="buildBtn">Build (B)</button><button id="tPause">Pause</button><button id="tNormal">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD move · Space up / jump · C down · Shift faster · mouse wheel changes flying speed · Esc frees the mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space up / jump · C down · Shift faster · B world builder · G fly/walk · Esc frees the mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
+  </div>
+  <div id="builder">
+    <h2><span>World Builder</span><span id="buildCount" class="dim">0 placed</span></h2>
+    <div class="cats" id="buildCats"></div>
+    <div class="palette" id="buildPalette"></div>
+    <div class="row"><button id="snapBtn" class="active">Snap: ON (R)</button><button id="undoBtn">Undo</button></div>
+    <div class="row"><button id="exportBtn">Export JSON</button><button id="importBtn">Import JSON</button></div>
+    <div class="row"><button id="clearBuildBtn">Clear All</button><button id="closeBuildBtn">Close (B)</button></div>
+    <input id="importFile" type="file" accept=".json,application/json" style="display:none">
+    <div class="help" id="buildStatus">Aim &amp; Left-click (or F) to place · Q / E rotate · Right-click or X delete aimed · R toggle socket snap · Esc free mouse to pick another piece.</div>
   </div>
   <script src="build/world.js"></script>
 </body>

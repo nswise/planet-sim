@@ -121,7 +121,7 @@ export class Terrain {
     if (!n) {
       const size = sizeOf(l);
       n = { key: k, l, x, y, z, size, ox: -ROOT / 2 + x * size, oy: -ROOT / 2 + y * size, oz: -ROOT / 2 + z * size,
-        state: 0, empty: false, group: null, used: 0, mask: NO_FINER, wantMask: NO_FINER, remesh: false, urgent: false };
+        state: 0, empty: false, group: null, used: 0, mask: NO_FINER, wantMask: NO_FINER, remesh: false, urgent: false, forceSplit: -10 };
       this.nodes.set(k, n);
     }
     return n;
@@ -144,9 +144,9 @@ export class Terrain {
     return Math.hypot(dx, dy, dz);
   }
 
-  request(n, want) {
+  request(n, want, frame) {
     if (n.state === 0) { n.state = 1; }
-    if (n.state === 1) want.push(n);
+    if (n.state === 1 && n.wantFrame !== frame) { n.wantFrame = frame; want.push(n); }
   }
 
   // 26-character finer-neighbour mask (dz, dy, dx from -1..1, centre skipped).
@@ -167,30 +167,67 @@ export class Terrain {
     // anything farther than the horizon (plus the tallest mountains behind it) can't be seen
     const d = Math.hypot(cam.x, cam.y, cam.z), occ = R - 300;
     const horizon = Math.sqrt(Math.max(0, d * d - occ * occ)) + Math.sqrt((R + MAX_UP) ** 2 - occ * occ);
+    // Breadth-first traversal from coarsest level down to finest: enforces strict
+    // 2:1 balance on EVERY frame (even while streaming and in orbit) so no 4:1
+    // seam cracks can ever appear between visible chunks.
     const splitSet = new Set();
-    const visit = (n) => {
-      n.used = frame;
-      if (n.l < LEVELS - 3 && this.dist(n, cam) > horizon) return;
-      if (n.state === 3 && n.empty && !n.remesh) return;
-      const split = n.l > 0 && this.dist(n, cam) < splitAt(n.l) * n.size;
-      if (split) {
-        const kids = [];
-        let ready = true;
-        const l = n.l - 1;
+    const shownSet = new Set();
+    const byLevel = Array.from({ length: LEVELS }, () => []);
+    const root = this.node(LEVELS - 1, 0, 0, 0);
+    byLevel[LEVELS - 1].push(root);
+    const parentBlocked = (n) => {
+      if (n.l >= LEVELS - 1) return false;
+      const pl = n.l + 1, px0 = n.x >> 1, py0 = n.y >> 1, pz0 = n.z >> 1;
+      let blocked = false;
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy && !dz) continue;
+        const px = (n.x + dx) >> 1, py = (n.y + dy) >> 1, pz = (n.z + dz) >> 1;
+        if (px === px0 && py === py0 && pz === pz0) continue;
+        const pk = keyOf(pl, px, py, pz);
+        if (!shownSet.has(pk)) continue; // only block against visible unsplit L+1 leaves!
+        const p = this.nodes.get(pk);
+        if (!p) continue;
+        p.forceSplit = frame;
         for (let k = 0; k < 8; k++) {
-          const c = this.node(l, n.x * 2 + (k & 1), n.y * 2 + ((k >> 1) & 1), n.z * 2 + ((k >> 2) & 1));
-          if (!this.inShell(c)) continue;
-          c.used = frame;
-          kids.push(c);
-          if (c.state !== 3) { ready = false; this.request(c, want); }
+          const c = this.node(n.l, p.x * 2 + (k & 1), p.y * 2 + ((k >> 1) & 1), p.z * 2 + ((k >> 2) & 1));
+          if (this.inShell(c)) { c.used = frame; if (c.state !== 3) this.request(c, want, frame); }
         }
-        if (ready) { splitSet.add(n.key); for (const c of kids) visit(c); return; }
+        blocked = true;
       }
-      if (n.state === 3) show.push(n); else this.request(n, want);
+      return blocked;
     };
-    visit(this.node(LEVELS - 1, 0, 0, 0));
+    for (let L = LEVELS - 1; L >= 0; L--) {
+      for (const n of byLevel[L]) {
+        n.used = frame;
+        if (n.l < LEVELS - 3 && this.dist(n, cam) > horizon) continue;
+        if (n.state === 3 && n.empty && !n.remesh) continue;
+        const wantsSplit = n.l > 0 && (this.dist(n, cam) < splitAt(n.l) * n.size || n.forceSplit >= frame - 1);
+        if (wantsSplit) {
+          const kids = [];
+          let ready = true;
+          const l = n.l - 1;
+          for (let k = 0; k < 8; k++) {
+            const c = this.node(l, n.x * 2 + (k & 1), n.y * 2 + ((k >> 1) & 1), n.z * 2 + ((k >> 2) & 1));
+            if (!this.inShell(c)) continue;
+            c.used = frame;
+            kids.push(c);
+            if (c.state !== 3) { ready = false; this.request(c, want, frame); }
+          }
+          if (ready && !parentBlocked(n)) {
+            splitSet.add(n.key);
+            for (const c of kids) byLevel[l].push(c);
+            continue;
+          }
+        }
+        if (n.state === 3) { show.push(n); shownSet.add(n.key); } else this.request(n, want, frame);
+      }
+    }
 
-    // VOXEL: rebuild any shown chunk whose finer-neighbour mask changed (keeps old mesh until ready)
+    // VOXEL: pre-set wantMask on waiting initial chunks AND rebuild any shown
+    // chunk whose finer-neighbour mask changed (keeps old mesh until ready)
+    for (const n of want) {
+      if (n.state === 1) n.wantMask = this.maskFor(n, splitSet);
+    }
     for (const n of show) {
       if (n.empty && !n.remesh) continue;
       const desired = this.maskFor(n, splitSet);
@@ -214,11 +251,12 @@ export class Terrain {
     this.plants.update(show, cam);
     this.rocks.update(show, cam);      // ROCKS hook
 
-    // build the most needed chunks first: urgent edits, initial chunks before mask remeshes,
-    // then smallest dist/size (refines the ground right under the player to 1 m detail first!)
+    // build the most needed chunks first: urgent edits, then smallest angular
+    // distance (so nearby ground refines to 1 m AND nearby visible seam remeshes
+    // stitch immediately instead of waiting behind 500 horizon chunks!)
     want.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)
-      || (a.remesh ? 1 : 0) - (b.remesh ? 1 : 0)
       || (this.dist(a, cam) / a.size) - (this.dist(b, cam) / b.size)
+      || (a.remesh ? 0 : 1) - (b.remesh ? 0 : 1)
       || b.l - a.l);
     if (this.workers.length) {
       this.want = want;

@@ -38,6 +38,18 @@
    - Updated default launch (`world.html` with no URL hash) to start on sunlit, hilly ground in Walking mode (`alt = 2 m`) with local afternoon sun, improved `Walk (G)` to settle smoothly onto ground from any flying height, improved `Somewhere on land` to choose sunlit land, and tightened `meshFloorAndCeil` (`+0.8 m`, `near = 0.01`) for smooth walking over slopes and chunk refinements.
    - Verified end-to-end in headless Edge (RTX GPU): bare `world.html` loads 1 m ground detail in 5 s and finishes all 1,068 chunks (`0 building · 0 waiting`, 6/6 idle workers, 198k plants, 5.1k rocks), W/A/S/D and mouse look directions match screen axes, and cold-boot orbit (`#alt=3500000`) settles cleanly at 279 chunks (`0 building · 0 waiting`).
 
+6. **Seamless ocean & terrain LOD, smooth tree crossfade, asset hitboxes, and modular world builder (RPG foundation)**
+   - **Eliminated white ocean & terrain seams (`water.js`, `weatherhook.js`, `lod.js`):**
+     - Replaced non-periodic ocean wave frequencies with exact integer multiples of `2*PI/4096` (`TEX_P`) across all 3 axes and smoothly faded wave vertex displacement over `160..680 m` (`wCamDist`) so 4,096 m chunk wraps and coarse ocean chunks stay 100% watertight even in 7.6 m storm seas.
+     - Replaced recursive LOD traversal in `lod.js` with strict breadth-first 2:1 balance enforcement (`shownSet` guard + `forceSplit`) so no 4:1 cracks ever form while streaming or in orbit, pre-populated `wantMask` on queued initial chunks, and prioritized visible seam remeshes alongside nearby refinement.
+   - **Eliminated tree pop-in (`foliage.js`, `floraAssets.js`, `plants.js`):**
+     - Added GPU screen-door Bayer 4x4 distance crossfade (`addDistanceFade`) across a 30 m overlap band (`75..105 m`) between 3D tree models and complementary 2D billboard cards, expanded 3D tree range (`NEAR0=38 m`, `NEAR=105 m`), and tightened rebuild step (`MOVE=2.5 m`, 60 ms).
+   - **Added full-sphere asset hitboxes (`collision.js`, `main.js`):**
+     - Implemented 2-pass planet-tangent player capsule collision (`PLAYER_R=0.42 m`, `STEP_UP=0.58 m`) against nearby tree trunks, stones/boulders/great rocks (walkable tops + smooth side sliding), and placed modular structures (walls, walkable stairs/floors/foundations, open doorways, and ceilings).
+   - **Added Modular World Assembly & Placement System (`worldobjects.js`, `world.html`, `main.js`):**
+     - Created a full-sphere modular building & RPG scene system with right-handed local gravity alignment (`tangentFrame`), socket-to-socket snapping (`findSnap`), footprint plant/rock clearing (`clearZones`), IndexedDB auto-persistence per planet fingerprint, portable JSON Export/Import, external Blender/Poly Haven GLB prefab registration (`registerPrefab`), and an in-world **World Builder (`B`)** drawer with 15 built-in gothic/cosmic-horror pieces & composite prefabs (`Gothic Cottage`, `Stone Watchtower`, `Monolith Ritual Ring`, modular foundations, cascading hillside stairs, timber/stone/doorway/window walls, slate roofs, pillars, eldritch monoliths, glowing iron lanterns, village wells, wooden crates).
+   - Connected GitHub remote `https://github.com/nswise/planet-sim` (`origin/main`) and pushed.
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender species & small plants**

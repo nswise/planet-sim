@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { addWind } from '../vegetation.js';
-import { foliageLight } from './foliage.js';
+import { foliageLight, addDistanceFade } from './foliage.js';
 
 export const FORM_NAMES = ['forest', 'mid', 'open'];   // form -1, 0, +1
 
@@ -121,6 +121,7 @@ function barkMat(wind, map, normal) {
   addWind(m, wind, 'glb-bark');
   foliageLight(m, 0.18);
   m.customProgramCacheKey = () => 'glb-bark-lit';
+  addDistanceFade(m, 75, 105, false);
   return m;
 }
 function leafMat(wind, map, normal) {
@@ -128,6 +129,7 @@ function leafMat(wind, map, normal) {
   addWind(m, wind, 'glb-leaf');
   foliageLight(m);
   m.customProgramCacheKey = () => 'glb-leaf-lit';
+  addDistanceFade(m, 75, 105, false);
   return m;
 }
 // shadows from each twig's filled outline where there is one, never from single needles

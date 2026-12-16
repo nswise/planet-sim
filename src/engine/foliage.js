@@ -159,6 +159,37 @@ export function foliageLight(mat, trans = 0.35) {
   return mat;
 }
 
+// Smooth GPU screen-door (Bayer 4x4) distance crossfade so 3D trees and far
+// 2D billboard cards dissolve into each other continuously as you walk — no pop-in.
+const BAYER_GLSL = /* glsl */`
+varying float vFadeDist;
+float bayer4(vec2 p) {
+  vec2 f0 = floor(mod(p, 2.0));
+  vec2 f1 = floor(mod(floor(p * 0.5), 2.0));
+  float m0 = f0.x * 2.0 + mod(f0.x + f0.y, 2.0);
+  float m1 = f1.x * 2.0 + mod(f1.x + f1.y, 2.0);
+  return (m0 * 4.0 + m1 + 0.5) / 16.0;
+}
+`;
+export function addDistanceFade(mat, d0, d1, fadeIn = false) {
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+  const body = fadeIn
+    ? `{ float _k = smoothstep(${d0.toFixed(1)}, ${d1.toFixed(1)}, vFadeDist); if (_k < 0.999 && _k <= (1.0 - bayer4(gl_FragCoord.xy))) discard; }`
+    : `{ float _k = 1.0 - smoothstep(${d0.toFixed(1)}, ${d1.toFixed(1)}, vFadeDist); if (_k < 0.999 && _k <= bayer4(gl_FragCoord.xy)) discard; }`;
+  mat.onBeforeCompile = (shader, r) => {
+    if (prev) prev(shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vFadeDist;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vFadeDist = length(mvPosition.xyz);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + BAYER_GLSL)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  ' + body);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|df_${d0}_${d1}_${fadeIn ? 1 : 0}`;
+  return mat;
+}
+
 // The bark's relief, or null where images can't load.
 let BARK_N = null;
 export function barkNormal() {

@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { R } from './planet.js';
 import { Terrain, LEVELS } from './lod.js';
 import { ModifyTerrain } from './edits.js';
+import { resolveAssetCollisions } from './collision.js';
+import { WorldObjects, PREFABS } from './worldobjects.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
@@ -57,6 +59,7 @@ scene.fog = new THREE.FogExp2(0xa8c4e0, 0);
 const seed = params.get('seed') || 'Talveno';
 $('seed').value = seed;
 const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), workerSrc, params.get('workers') !== '0');
+const worldObjects = new WorldObjects(scene, terrain);
 
 // ---------- where we are ----------
 const pos = new THREE.Vector3();           // metres from the moon's centre
@@ -95,7 +98,10 @@ function startPlace() {
 }
 // the planet's shape (plates, erosion, rivers) takes a few seconds to work out
 let placed = false;
-terrain.onReady = () => { if (!placed) { placed = true; startPlace(); } };
+terrain.onReady = () => {
+  if (!placed) { placed = true; startPlace(); }
+  if (terrain.fp) worldObjects.loadForPlanet(terrain.fp);
+};
 if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walking ? 2 : 9e6));
 let vUp = 0, onGround = false, speedMul = 1;
 
@@ -121,21 +127,156 @@ function sunAt(h) {
   sunDir.set(Math.cos(a), 0, -Math.sin(a)); // tilt and seasons come in milestone 4
 }
 
+// ---------- modular world builder ----------
+let buildMode = false;
+let buildCat = 'Buildings';
+let buildPrefab = 'cottage_small';
+let buildYaw = 0;
+let buildSnap = true;
+const buildRay = new THREE.Raycaster();
+const buildAim = new THREE.Vector3();
+
+function renderBuilderPalette() {
+  const catsEl = $('buildCats'), palEl = $('buildPalette');
+  if (!catsEl || !palEl) return;
+  const cats = ['Buildings', 'Modular', 'Props'];
+  catsEl.innerHTML = '';
+  for (const c of cats) {
+    const b = document.createElement('button');
+    b.textContent = c;
+    if (c === buildCat) b.className = 'active';
+    b.onclick = () => { buildCat = c; renderBuilderPalette(); };
+    catsEl.appendChild(b);
+  }
+  palEl.innerHTML = '';
+  for (const def of Object.values(PREFABS)) {
+    if ((def.category || 'Props') !== buildCat) continue;
+    const b = document.createElement('button');
+    b.textContent = def.name;
+    if (def.id === buildPrefab) b.className = 'active';
+    b.onclick = () => { buildPrefab = def.id; renderBuilderPalette(); };
+    palEl.appendChild(b);
+  }
+}
+function updateBuildCount() {
+  const el = $('buildCount');
+  if (el) el.textContent = `${worldObjects.items.length} placed`;
+}
+worldObjects.onChange = updateBuildCount;
+function toggleBuild(force) {
+  buildMode = force !== undefined ? !!force : !buildMode;
+  if ($('builder')) $('builder').classList.toggle('open', buildMode);
+  if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode);
+  if ($('buildBtn')) $('buildBtn').classList.toggle('active', buildMode);
+  if (!buildMode) worldObjects.setGhost(null, null, 0);
+  else renderBuilderPalette();
+}
+function aimBuildTarget() {
+  buildRay.set(new THREE.Vector3(0, 0, 0), F);
+  buildRay.near = 1.2; buildRay.far = 42;
+  const objs = worldObjects.items.map((it) => it.mesh);
+  const objHits = objs.length ? buildRay.intersectObjects(objs, true) : [];
+  const nearGround = [];
+  for (const n of terrain.shown) {
+    if (n.l > 2 || !n.group || !n.group.visible) continue;
+    const g = n.group.position, s = n.size;
+    if (g.x > 46 || g.x + s < -46 || g.y > 46 || g.y + s < -46 || g.z > 46 || g.z + s < -46) continue;
+    for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) nearGround.push(c);
+  }
+  const gHits = nearGround.length ? buildRay.intersectObjects(nearGround, false) : [];
+  let hit = null, hitObjId = null;
+  if (objHits.length && (!gHits.length || objHits[0].distance <= gHits[0].distance)) {
+    hit = objHits[0];
+    hitObjId = hit.object.userData.worldObjectId || null;
+  } else if (gHits.length) {
+    hit = gHits[0];
+  }
+  if (hit) {
+    buildAim.copy(pos).add(hit.point);
+    return { pos: buildAim, hitObjId };
+  }
+  const probe = pos.clone().addScaledVector(F, 12);
+  const pu = probe.clone().normalize();
+  const gh = Math.max(0, terrain.groundHeight(pu.x, pu.y, pu.z));
+  buildAim.copy(pu).multiplyScalar(R + gh);
+  return { pos: buildAim, hitObjId: null };
+}
+function placeAimedBuild() {
+  if (!buildMode || !worldObjects.ghostPose) return;
+  const gp = worldObjects.ghostPose;
+  worldObjects.place(gp.prefab, gp.pos, gp.yaw);
+}
+function deleteAimedBuild() {
+  if (!buildMode) return;
+  const t = aimBuildTarget();
+  if (t.hitObjId) worldObjects.remove(t.hitObjId);
+}
+if ($('buildBtn')) $('buildBtn').onclick = () => toggleBuild();
+if ($('closeBuildBtn')) $('closeBuildBtn').onclick = () => toggleBuild(false);
+if ($('snapBtn')) $('snapBtn').onclick = () => {
+  buildSnap = !buildSnap;
+  $('snapBtn').classList.toggle('active', buildSnap);
+  $('snapBtn').textContent = `Snap: ${buildSnap ? 'ON' : 'OFF'} (R)`;
+};
+if ($('undoBtn')) $('undoBtn').onclick = () => worldObjects.undo();
+if ($('clearBuildBtn')) $('clearBuildBtn').onclick = () => worldObjects.clearAll();
+if ($('exportBtn')) $('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(worldObjects.exportScene(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `world-scene-${terrain.seed || 'moon'}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+if ($('importBtn') && $('importFile')) {
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try { worldObjects.importScene(await f.text(), true); } catch (err) { console.warn('Import scene failed:', err); }
+    e.target.value = '';
+  };
+}
+
 // ---------- input ----------
 const keys = {};
 addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   keys[e.code] = true;
   if (e.code === 'KeyG') toggleWalk();
+  if (e.code === 'KeyB') toggleBuild();
+  if (buildMode) {
+    if (e.code === 'KeyQ') buildYaw -= (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
+    if (e.code === 'KeyE') buildYaw += (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
+    if (e.code === 'KeyR' && $('snapBtn')) $('snapBtn').click();
+    if (e.code === 'KeyF') placeAimedBuild();
+    if (e.code === 'KeyX') deleteAimedBuild();
+    if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); worldObjects.undo(); }
+  }
   if (e.code === 'Space' && walking && onGround) { vUp = JUMP_MS; onGround = false; }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (document.pointerLockElement === renderer.domElement && buildMode) {
+    if (e.button === 0) placeAimedBuild();
+    else if (e.button === 2) deleteAimedBuild();
+    return;
+  }
+  if (e.button === 0) renderer.domElement.requestPointerLock();
+});
+renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   yaw += e.movementX * 0.0022;
   pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
 });
-addEventListener('wheel', (e) => { speedMul = Math.max(0.05, Math.min(20, speedMul * (e.deltaY > 0 ? 0.8 : 1.25))); });
+addEventListener('wheel', (e) => {
+  if (buildMode && document.pointerLockElement === renderer.domElement) {
+    buildYaw += (e.deltaY > 0 ? 1 : -1) * (Math.PI / 12);
+    return;
+  }
+  speedMul = Math.max(0.05, Math.min(20, speedMul * (e.deltaY > 0 ? 0.8 : 1.25)));
+});
 
 function toggleWalk() {
   walking = !walking;
@@ -260,11 +401,14 @@ function step() {
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
     pos.setLength(r);
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
-    const floor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
+    const baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
+    const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor);
+    const floor = Math.max(baseFloor, assetCol.floorR);
+    const ceil = Math.min(hit ? hit.ceilR : Infinity, assetCol.ceilR);
     vUp -= GRAVITY * dt;
     if (swim && keys.Space) vUp = 1;
     let nr = pos.length() + vUp * dt;
-    if (hit && nr > hit.ceilR && vUp > 0) { nr = hit.ceilR; vUp = 0; }
+    if (nr > ceil && vUp > 0) { nr = ceil; vUp = 0; }
     if (nr <= floor) { nr = floor; vUp = 0; onGround = true; } else onGround = false;
     pos.setLength(nr);
   } else if (!walking) {
@@ -285,6 +429,12 @@ function step() {
   camera.lookAt(F);
 
   terrain.update(pos, frameNo);
+  if (buildMode && terrain.ready) {
+    const t = aimBuildTarget();
+    const sn = worldObjects.findSnap(buildPrefab, t.pos, yaw + buildYaw, buildSnap);
+    worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
+  }
+  worldObjects.update(pos);
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
 
@@ -415,5 +565,6 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, R, LEVELS, modifyTerrain: ModifyTerrain };
+window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain };
 window.__modifyTerrain = ModifyTerrain;
+window.__worldObjects = worldObjects;

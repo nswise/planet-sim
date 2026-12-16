@@ -623,6 +623,7 @@ export class Rocks {
     this.makeHud();
     this.live = new Set();           // nodes holding rocks (to redo them when models arrive)
     this.models = 0;
+    this.clearZones = [];            // world-object footprints where rocks are suppressed
     this.loadModels();
   }
 
@@ -735,9 +736,18 @@ export class Rocks {
       if (!d) continue;
       nodes++;
       const tx = node.ox - cam.x, ty = node.oy - cam.y, tz = node.oz - cam.z;
-      const M = d.mat;
+      const M = d.mat, cz = this.clearZones;
       for (let i = 0; i < d.n; i++) {
         const o = i * 16, c = d.cls[i];
+        if (cz.length) {
+          const wx = node.ox + M[o + 12], wy = node.oy + M[o + 13], wz = node.oz + M[o + 14];
+          let cleared = false;
+          for (let z = 0; z < cz.length; z++) {
+            const dx = wx - cz[z].x, dy = wy - cz[z].y, dz = wz - cz[z].z;
+            if (dx * dx + dy * dy + dz * dz < cz[z].r2) { cleared = true; break; }
+          }
+          if (cleared) continue;
+        }
         const px = M[o + 12] + tx, py = M[o + 13] + ty, pz = M[o + 14] + tz;
         const dist = Math.sqrt(px * px + py * py + pz * pz);
         const range = RANGE[c];

@@ -38,8 +38,8 @@ export function installWaterHook(mat) {
       return `uniform ${t} ${k};`;
     }).join('\n');
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aWater;\nattribute vec3 aTex;\n${decl}\n${hook.glsl}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(normal) * waterDisplace(normalize(normal), aTex, aWater);');
+      .replace('#include <common>', `#include <common>\nattribute vec4 aWater;\nattribute vec3 aTex;\nfloat wCamDist;\n${decl}\n${hook.glsl}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  wCamDist = length((modelViewMatrix * vec4(transformed, 1.0)).xyz);\n  transformed += normalize(normal) * waterDisplace(normalize(normal), aTex, aWater);');
   };
   mat.customProgramCacheKey = () => prevKey() + '|wd' + version;
   return mat;

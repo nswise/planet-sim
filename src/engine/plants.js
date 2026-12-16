@@ -18,16 +18,17 @@ import { growPlant, barkMaterial, leafMaterial, leafDepthMaterial, createWind, a
 import { mulberry32 } from '../noise.js';
 import { TYPES, T_ID, PER, BLOCK, habitatAt } from './placement.js';
 import { R } from './planet.js';
-import { needleTexture, needleShadowTexture, foliageLight, barkNormal } from './foliage.js';
+import { needleTexture, needleShadowTexture, foliageLight, barkNormal, addDistanceFade } from './foliage.js';
 
 // conifers wear the dense needle fronds of foliage.js
 const NEEDLE_KINDS = new Set(['spruce', 'fir', 'larch', 'pine', 'redwood', 'cypress', 'juniper']);
 
-const NEAR = 50;          // m: full tree models closer than this
-const NEAR0 = 22;         // m: the Blender trees' full detail closer than this, their lighter model beyond
-const SMALL_FAR = 85;     // m: grass and small plants fade out by here
+const NEAR_FADE_IN = 75;  // m: 3D trees and far cards crossfade smoothly from here to NEAR
+const NEAR = 105;         // m: full 3D tree models fade out by here (no sudden pop!)
+const NEAR0 = 38;         // m: the Blender trees' full detail closer than this, their lighter model beyond
+const SMALL_FAR = 90;     // m: grass and small plants fade out by here
 const VARIANTS = 3;
-const MOVE = 6;           // m moved before the lists are rebuilt
+const MOVE = 2.5;         // m moved before the lists are rebuilt
 
 const TILE = 256, COLS = 16, ROWS = 6;  // the far trees' picture atlas: species x 3 growth forms
 // trunks and leaf clusters for full-height trees (see model())
@@ -417,11 +418,14 @@ export class Plants {
     // trunks also catch light scattered down through the canopy and bounced off the floor
     foliageLight(this.barkMat, 0.18);
     this.barkMat.customProgramCacheKey = () => 'wind-bark-full';
+    addDistanceFade(this.barkMat, NEAR_FADE_IN, NEAR, false);
     // leaves let light through: a forest's inside is shaded, never black
     this.leafMat = foliageLight(leafMaterial(this.wind));
     this.leafMat.customProgramCacheKey = () => 'wind-leaf-lit';
+    addDistanceFade(this.leafMat, NEAR_FADE_IN, NEAR, false);
     this.needleMat = foliageLight(addWind(new THREE.MeshLambertMaterial({ map: needleTexture(), alphaTest: 0.38 }), this.wind, 'needle'));
     this.needleMat.customProgramCacheKey = () => 'wind-needle-lit';
+    addDistanceFade(this.needleMat, NEAR_FADE_IN, NEAR, false);
     // shadows from the frond's filled outline, never from single needles
     this.needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleShadowTexture(), alphaTest: 0.5 });
     this.smallMat = addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), this.wind, 'small-plants');
@@ -451,6 +455,7 @@ export class Plants {
     this.shown = [];
     this.stats = { trees: 0, near: 0, far: 0, small: 0, tris: 0, draws: 0, nodes: 0 };
     this.uid = 0;
+    this.clearZones = [];             // world-object footprints where plants are suppressed
     // the plant models made in Blender (floraAssets.js, assets/flora/registry.json),
     // loaded when a kind is first seen; until then, and for kinds without one,
     // the trees grown in code are shown
@@ -657,7 +662,7 @@ export class Plants {
     for (const n of show) if (n.plants) { sig = (sig * 31 + n.plants.id) % 2147483647; cnt++; }
     sig = sig * 4096 + cnt;
     const moved = this.anchor.distanceTo(cam);
-    if ((sig !== this.sig || moved > MOVE) && now - this.lastBuild > 120) {
+    if ((sig !== this.sig || moved > MOVE) && now - this.lastBuild > 60) {
       this.sig = sig; this.lastBuild = now;
       this.rebuild(show, cam);
     }
@@ -671,7 +676,8 @@ export class Plants {
     for (const b of this.glbCards.values()) if (b) b.n = 0;
     for (const b of this.small.values()) b.n = 0;
     let near = 0, far = 0, small = 0, nodes = 0;
-    const N2 = NEAR * NEAR, N02 = NEAR0 * NEAR0, S2 = SMALL_FAR * SMALL_FAR, F0 = (SMALL_FAR - 20) ** 2;
+    const N2 = NEAR * NEAR, NF2 = NEAR_FADE_IN * NEAR_FADE_IN, N02 = NEAR0 * NEAR0, S2 = SMALL_FAR * SMALL_FAR, F0 = (SMALL_FAR - 25) ** 2;
+    const cz = this.clearZones;
     for (const node of show) {
       const d = node.plants;
       if (!d) continue;
@@ -681,15 +687,25 @@ export class Plants {
       for (let i = 0; i < d.n; i++) {
         const t = d.type[i], T = TYPES[t], o = i * 16, c = i * 3;
         const px = M[o + 12] + tx, py = M[o + 13] + ty, pz = M[o + 14] + tz;
+        if (cz.length) {
+          const wx = node.ox + M[o + 12], wy = node.oy + M[o + 13], wz = node.oz + M[o + 14];
+          let cleared = false;
+          for (let z = 0; z < cz.length; z++) {
+            const dx = wx - cz[z].x, dy = wy - cz[z].y, dz = wz - cz[z].z;
+            if (dx * dx + dy * dy + dz * dz < cz[z].r2) { cleared = true; break; }
+          }
+          if (cleared) continue;
+        }
         const d2 = px * px + py * py + pz * pz;
         if (T.tree) {
-          if (d2 >= N2) {
-            // beyond 50 m: the picture of the tree
+          // Crossfade band [NEAR_FADE_IN, NEAR]: draw BOTH 3D model and far card
+          // with complementary Bayer screen-door dithering so there is zero pop-in.
+          if (d2 >= NF2) {
             const mk = this.meshKind(T);
             if (!this.flora.trees.has(mk)) this.flora.tree(mk);   // start loading what is in sight
             const b = this.glbCards.get(t * 3 + d.form[i] + 1) || (this.cards && this.cards[t * 3 + d.form[i] + 1]);
             if (b) { const k = C[c + 1] / this.leafLin[t]; b.push(M, o, tx, ty, tz, 1, k, k, k); far++; }
-            continue;
+            if (d2 >= N2) continue;
           }
           const m = this.model(t, i % VARIANTS, d.form[i]);
           // Blender trees: the lighter model beyond NEAR0; their photos are
@@ -707,7 +723,7 @@ export class Plants {
         } else {
           if (d2 > S2 && !T.water) continue;
           // small plants shrink away near the edge of their range
-          const s = d2 < F0 || T.water ? 1 : Math.max(0.05, (SMALL_FAR - Math.sqrt(d2)) / 20);
+          const s = d2 < F0 || T.water ? 1 : Math.max(0.05, (SMALL_FAR - Math.sqrt(d2)) / 25);
           let b = this.smallBatch(t);
           if (T.tidal) {
             // the tide's edge: under water the wrack floats up; left by the tide it lies flat on the shore
@@ -750,6 +766,7 @@ export class Plants {
     renderer.autoClear = false;
     this.cardMat = foliageLight(new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.3 }), 0.25);
     this.cardMat.customProgramCacheKey = () => 'tree-cards-lit';
+    addDistanceFade(this.cardMat, NEAR_FADE_IN, NEAR, true);
     this.cards = [];
     let tile = 0;
     TYPES.forEach((t, id) => [-1, 0, 1].forEach((form) => {
@@ -801,6 +818,7 @@ export class Plants {
       this.glbRT = new THREE.WebGLRenderTarget(TILE * COLS, TILE * GROWS, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       this.glbCardMat = foliageLight(new THREE.MeshLambertMaterial({ map: this.glbRT.texture, alphaTest: 0.3 }), 0.25);
       this.glbCardMat.customProgramCacheKey = () => 'tree-cards-lit';
+      addDistanceFade(this.glbCardMat, NEAR_FADE_IN, NEAR, true);
     }
     const rt = this.glbRT;
     const scene = new THREE.Scene();

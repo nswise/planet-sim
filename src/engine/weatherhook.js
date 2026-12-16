@@ -57,13 +57,20 @@ const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun
   eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
 let TERRAIN = null, SEED = 'Talveno';
 const pendingListeners = [];
-// VOXEL water hook: live tide + storm surge + wind waves on sea meshes (aWater.x < 0.5)
+// VOXEL water hook: live tide + storm surge + wind waves on sea meshes (aWater.x < 0.5).
+// Wave frequencies are exact integer multiples of 2*PI/4096 (TEX_P) so waves are
+// 100% seamless across 4096 m chunk wraps, and fade smoothly with distance so far
+// coarse ocean chunks stay watertight.
 const waterU = { uTide: { value: 0 }, uWave: { value: 0 }, uWTime: { value: 0 } };
 setWaterDisplacement({
   glsl: /* glsl */`float waterDisplace(vec3 up, vec3 wp, vec4 w) {
     if (w.x > 0.5) return 0.0;
     float d = clamp(w.y * 0.25, 0.0, 1.0);
-    float wv = (sin(wp.x * 0.14 + wp.z * 0.11 + uWTime * 1.4) * 0.6 + sin(wp.x * 0.27 - wp.z * 0.23 + uWTime * 2.1) * 0.4) * uWave * 0.25 * d;
+    const float P = 0.0015339807878856412;
+    float fade = 1.0 - smoothstep(160.0, 680.0, wCamDist);
+    float wv = (sin(wp.x * (91.0 * P) + wp.y * (53.0 * P) + wp.z * (72.0 * P) + uWTime * 1.4) * 0.6
+              + sin(wp.x * (176.0 * P) - wp.y * (113.0 * P) - wp.z * (150.0 * P) + uWTime * 2.1) * 0.4)
+              * uWave * 0.25 * d * fade;
     return uTide * d + wv;
   }`,
   uniforms: waterU,
