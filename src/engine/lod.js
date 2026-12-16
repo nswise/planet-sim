@@ -1,5 +1,5 @@
 // Streams the ground around the camera. The planet is cut into an octree of
-// chunks: near the camera small chunks of 1 m voxels, farther away bigger
+// chunks: near the camera small chunks of 0.5 m voxels (1 m with #voxel=1), farther away bigger
 // and bigger chunks (each always 32 voxels across). Chunks are built by
 // background workers and shown as soon as they're ready; a coarser chunk
 // stays on screen until all its finer children are there.
@@ -17,20 +17,31 @@ import { placePlants } from './placement.js';
 import { Plants } from './plants.js';
 import { placeRocks } from './rockplace.js'; // ROCKS hook (rocks specialist): rocks.js, rockplace.js
 import { Rocks } from './rocks.js';          // ROCKS hook
-import { OpList, WORKER_OPS, OP, SHAPE, MODE, fingerprint, loadOps, saveOp, heightUnderOps,
-  setActiveTerrain, opBound, opSize, MINERAL_NAMES, measureOp, applyOps } from './edits.js';
+import { OpList, WORKER_OPS, OP, SHAPE, MODE, fingerprint, loadOpsGuarded, saveOp, heightUnderOps,
+  setActiveTerrain, opBound, MINERAL_NAMES, measureOp, applyOps,
+  octree, finestVoxelFrom, finerMask, opAffectsChunk, boxDist, chunkKey } from './edits.js';
 import { Lattice } from './field.js';
 
-export const LEVELS = 20;                       // level 0: 1 m voxels
-const ROOT = CH * 2 ** (LEVELS - 1);            // 16,777 km: the whole moon
-const SPLIT = 1.75;                             // >= sqrt(3): guarantees 2:1 restricted octree (VOXEL.md 3.1)
-// (coordinator) big chunks split from farther away, so the moon seen from orbit
-// is drawn from pieces of about 30 km instead of 130 km squares
-const splitAt = (l) => (l <= 12 ? SPLIT : Math.min(10, SPLIT * 1.8 ** (l - 12)));
-const MAX_NODES = 5000;
+// VOXEL (0.5 m level, VOXEL.md 1.3): the finest voxel is 0.5 m; #voxel=1 (or
+// ?voxel=1) in the page's address falls back to 1 m. Level 0 is the finest.
+export const FINEST_VOXEL_M = finestVoxelFrom(typeof location !== 'undefined' ? `${location.hash}&${location.search}` : '');
+const TREE = octree(FINEST_VOXEL_M);
+export const LEVELS = TREE.LEVELS;              // 21 at 0.5 m (level 0: 0.5 m, level 1: 1 m), 20 at 1 m
+const ROOT = TREE.ROOT;                         // 16,777 km: the whole moon
+// splitAt: >= sqrt(3), never shrinking with level: guarantees the 2:1 restricted
+// octree (VOXEL.md 3.1). (coordinator) big chunks split from farther away, so the
+// moon seen from orbit is drawn from pieces of about 30 km instead of 130 km squares.
+// The 1 m chunks split into 0.5 m ones within 1.75 x 32 = 56 m of the camera.
+const splitAt = TREE.splitAt;
+const HALF = FINEST_VOXEL_M < 1;                // the extra 0.5 m level is on
+// VOXEL: the 0.5 m level adds about 500 nodes (a ball of ~80 m round the camera;
+// most are air or deep rock and hold no mesh), so the cache gets that much more room
+const MAX_NODES = HALF ? 5600 : 5000;
+const FINEST_PER_FRAME = 6;                     // 0.5 m chunk builds started per frame (edits excepted)
+const MAX_FINEST = 768;                         // 0.5 m chunks kept in the cache at most
 
-const sizeOf = (level) => CH * 2 ** level;
-const keyOf = (l, x, y, z) => `${l}:${x}:${y}:${z}`;
+const sizeOf = TREE.sizeOf;
+const keyOf = chunkKey;
 
 export class Terrain {
   constructor(scene, seed, groundMat, waterMat, workerSrc, useWorkers = true) {
@@ -38,13 +49,15 @@ export class Terrain {
     this.root = new THREE.Group(); scene.add(this.root);
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
-    this.edits = new OpList();         // VOXEL: digging ops saved per planet fingerprint
+    this.edits = new OpList();         // VOXEL: digging ops saved per planet fingerprint (edits.mismatch(): F10 guard)
+    this.finest = FINEST_VOXEL_M;      // VOXEL: finest voxel, m
+    this.finestLeft = FINEST_PER_FRAME;
     this.pendingMeasure = new Map();
     this.measureId = 0;
     this.nodes = new Map();
     this.gen = 0;
     this.shown = [];
-    this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0 };
+    this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0, finest: 0 };
     this.workers = [];
     this.idle = [];
     const n = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
@@ -70,6 +83,7 @@ export class Terrain {
     for (const n of this.nodes.values()) this.dispose(n);
     this.nodes.clear();
     this.edits.clear();
+    this.edits.setMismatch(null);
     WORKER_OPS.clear();
     this.ready = false;
     this.progress = 'Shaping the planet: plates, erosion, rivers...';
@@ -77,9 +91,13 @@ export class Terrain {
     this.idle = []; this.want = [];
     const fp = fingerprint(seed, MAP_VERSION);
     this.fp = fp;
-    // load saved world map and any saved digging edits in parallel
-    Promise.all([loadMap(seed), loadOps(fp)]).then(([saved, ops]) => {
+    // load saved world map and any saved digging edits in parallel. VOXEL (F10):
+    // only this fingerprint's ops are applied; digs saved for another map version
+    // or radius of this seed stay on disk and are reported through edits.mismatch().
+    Promise.all([loadMap(seed), loadOpsGuarded(fp)]).then(([saved, got]) => {
       if (gen !== this.gen) return;
+      const ops = got.ops;
+      if (got.mismatch) { console.warn(got.mismatch.message); this.edits.setMismatch(got.mismatch); }
       if (ops && ops.length) { this.edits.setAll(ops); WORKER_OPS.setAll(ops); }
       if (saved) {
         for (const w of this.workers) {
@@ -136,34 +154,24 @@ export class Terrain {
     return rNear < R + MAX_UP + 2 * n.size / CH && rFar > R - MAX_DOWN - 2 * n.size / CH;
   }
 
-  dist(n, p) {
-    const s = n.size;
-    const dx = Math.max(n.ox - p.x, 0, p.x - (n.ox + s));
-    const dy = Math.max(n.oy - p.y, 0, p.y - (n.oy + s));
-    const dz = Math.max(n.oz - p.z, 0, p.z - (n.oz + s));
-    return Math.hypot(dx, dy, dz);
-  }
+  dist(n, p) { return boxDist(n.ox, n.oy, n.oz, n.size, p); }
 
   request(n, want) {
     if (n.state === 0) { n.state = 1; }
     if (n.state === 1) want.push(n);
   }
 
-  // 26-character finer-neighbour mask (dz, dy, dx from -1..1, centre skipped).
+  // 26-character finer-neighbour mask (dz, dy, dx from -1..1, centre skipped; edits.js finerMask).
   maskFor(n, splitSet) {
     if (n.l === 0) return NO_FINER;
-    let m = '';
-    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy && !dz) continue;
-      m += splitSet.has(keyOf(n.l, n.x + dx, n.y + dy, n.z + dz)) ? '1' : '0';
-    }
-    return m;
+    return finerMask(n.l, n.x, n.y, n.z, (k) => splitSet.has(k));
   }
 
   // Call every frame with the camera's position (metres from the planet's centre).
   update(cam, frame) {
     const show = [], want = [];
-    if (!this.ready) { this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0 }; return; }
+    if (!this.ready) { this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0, finest: 0 }; return; }
+    this.finestLeft = FINEST_PER_FRAME;
     // anything farther than the horizon (plus the tallest mountains behind it) can't be seen
     const d = Math.hypot(cam.x, cam.y, cam.z), occ = R - 300;
     const horizon = Math.sqrt(Math.max(0, d * d - occ * occ)) + Math.sqrt((R + MAX_UP) ** 2 - occ * occ);
@@ -201,6 +209,23 @@ export class Terrain {
       if (n.remesh === true && n.state === 3) want.push(n);
     }
 
+    // VOXEL (0.5 m level): plants grow on the 1 m chunks (placement.js plants
+    // per 1 m chunk), so where 0.5 m chunks are shown their 1 m parent hosts the
+    // plants; a parent hidden under them is still rebuilt at once after a dig.
+    let plantShow = show, finestShown = 0;
+    if (HALF) {
+      plantShow = [];
+      const seen = new Set();
+      for (const n of show) {
+        if (n.l !== 0) { plantShow.push(n); continue; }
+        finestShown++;
+        const p = this.nodes.get(keyOf(1, Math.floor(n.x / 2), Math.floor(n.y / 2), Math.floor(n.z / 2)));
+        if (!p || seen.has(p.key)) continue;
+        seen.add(p.key); plantShow.push(p);
+        if (p.urgent && p.remesh === true && p.state === 3) want.push(p);
+      }
+    }
+
     // what's on screen
     for (const n of this.shown) if (n.group) n.group.visible = false;
     let tris = 0;
@@ -211,7 +236,7 @@ export class Terrain {
       tris += n.tris;
     }
     this.shown = show;
-    this.plants.update(show, cam);
+    this.plants.update(plantShow, cam);  // VOXEL: plantShow = show, with 1 m parents for 0.5 m chunks
     this.rocks.update(show, cam);      // ROCKS hook
 
     // build the most needed chunks first: urgent edits, initial chunks before mask remeshes,
@@ -228,12 +253,16 @@ export class Terrain {
       }
     } else {
       const t0 = performance.now();
-      while (want.length && performance.now() - t0 < 12) {
-        const n = want.shift();
+      let i = 0;
+      while (i < want.length && performance.now() - t0 < 12) {
+        const n = want[i];
+        if (!this.takeFinest(n)) { i++; continue; }   // VOXEL: 0.5 m builds per frame capped
+        want.splice(i, 1);
         const mask = n.wantMask || NO_FINER;
         const doPlace = !n.remesh || n.urgent;
+        n.urgent = false;
         const res = buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH, { mask });
-        if (res && doPlace) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
+        if (res && doPlace && !(HALF && n.l === 0)) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
         if (res && doPlace) res.rocks = placeRocks(this.shape, res, n.ox, n.oy, n.oz, n.size / CH); // ROCKS hook
         this.finish(n, res, mask, doPlace);
       }
@@ -244,9 +273,25 @@ export class Terrain {
       const old = [...this.nodes.values()].filter((n) => n.used < frame - 30 && n.state !== 2 && !n.remesh).sort((a, b) => a.used - b.used);
       for (let i = 0; i < old.length && this.nodes.size > MAX_NODES * 0.8; i++) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
     }
-    let building = 0;
-    for (const n of this.nodes.values()) if (n.state === 2 || n.remesh === 'building') building++;
-    this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris };
+    let building = 0, finestCached = 0;
+    for (const n of this.nodes.values()) { if (n.state === 2 || n.remesh === 'building') building++; if (n.l === 0) finestCached++; }
+    // VOXEL: bound the 0.5 m chunks kept in memory (those not on screen go first)
+    if (HALF && finestCached > MAX_FINEST) {
+      const old = [];
+      for (const n of this.nodes.values()) if (n.l === 0 && n.used < frame && n.state !== 2 && !n.remesh) old.push(n);
+      old.sort((a, b) => a.used - b.used);
+      for (let i = 0; i < old.length && finestCached > MAX_FINEST * 0.8; i++, finestCached--) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
+    }
+    this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris, finest: finestShown, finestCached };
+  }
+
+  // VOXEL: may chunk n be built now? 0.5 m chunks: at most FINEST_PER_FRAME
+  // started per frame, except rebuilds after a dig (urgent), which go at once.
+  takeFinest(n) {
+    if (!HALF || n.l !== 0 || n.urgent) return true;
+    if (this.finestLeft <= 0) return false;
+    this.finestLeft--;
+    return true;
   }
 
   onDone(m, w) {
@@ -265,18 +310,23 @@ export class Terrain {
   // Give worker w the most needed chunk still waiting; false if there is none.
   dispatch(w) {
     const want = this.want || [];
-    while (want.length) {
-      const n = want.shift();
-      if (!this.nodes.has(n.key)) continue;
+    let i = 0;
+    while (i < want.length) {
+      const n = want[i];
+      if (!this.nodes.has(n.key)) { want.splice(i, 1); continue; }
       const isInitial = n.state === 1;
       const isRemesh = n.state === 3 && n.remesh === true;
-      if (!isInitial && !isRemesh) continue;
+      if (!isInitial && !isRemesh) { want.splice(i, 1); continue; }
+      if (!this.takeFinest(n)) { i++; continue; }   // VOXEL: left for the next frame
+      want.splice(i, 1);
       const doPlace = isInitial || n.urgent;
       const mask = n.wantMask || NO_FINER;
       if (isInitial) n.state = 2;
       else n.remesh = 'building';
       n.urgent = false;
-      w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH, mask, place: doPlace });
+      // VOXEL: 0.5 m chunks place rocks but no plants (their 1 m parent hosts those)
+      w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH, mask, place: doPlace,
+        plants: !(HALF && n.l === 0) });
       return true;
     }
     return false;
@@ -390,15 +440,13 @@ export class Terrain {
     for (const w of this.workers) w.postMessage({ type: 'edit', gen: this.gen, op: rec });
     saveOp(this.fp, rec);
 
-    // mark affected cached chunks for immediate rebuild
-    const bound = opBound(rec), sz = opSize(rec);
+    // mark affected cached chunks for immediate rebuild (edits.js opAffectsChunk). VOXEL:
+    // a chunk next to a finer one also samples at half its voxel there (mesher.js), so
+    // a 0.3 m dig by a 0.5 m chunk rebuilds the 1 m chunk beside it too.
     for (const n of this.nodes.values()) {
       const d = n.size / CH;
-      if (sz < d / 2) continue;
-      const m = bound + 8 * d + 2 * d;
-      if (rec[4] + m < n.ox || rec[4] - m > n.ox + n.size ||
-          rec[5] + m < n.oy || rec[5] - m > n.oy + n.size ||
-          rec[6] + m < n.oz || rec[6] - m > n.oz + n.size) continue;
+      const finerNear = (n.mask && n.mask.includes('1')) || (n.wantMask && n.wantMask.includes('1'));
+      if (!opAffectsChunk(rec, n.ox, n.oy, n.oz, n.size, finerNear ? d / 2 : d)) continue;
       n.urgent = true; n.remesh = true; n.empty = false;
     }
 
@@ -413,14 +461,15 @@ export class Terrain {
   }
 
   // Ground height above sea level under a direction, at walking detail (digging included).
+  // VOXEL: at the finest mesh's detail (minWave 2 x finest voxel: 1 m at 0.5 m, 2 m at 1 m)
   groundHeight(x, y, z) {
-    let h = this.shape.height(x, y, z, 2);
+    let h = this.shape.height(x, y, z, 2 * this.finest);
     if (this.edits.n) h = heightUnderOps(this.edits.a, this.edits.n, x, y, z, h);
     return h;
   }
   // Ground height and water surface (sea, river or lake) together: out[0], out[1].
   groundWater(x, y, z, out) {
-    this.shape.heightWater(x, y, z, 2, out);
+    this.shape.heightWater(x, y, z, 2 * this.finest, out);
     if (this.edits.n) out[0] = heightUnderOps(this.edits.a, this.edits.n, x, y, z, out[0]);
     return out;
   }
