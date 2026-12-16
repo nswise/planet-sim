@@ -145,6 +145,25 @@ Plans for when the world becomes diggable and destructible:
 - Digging under a boulder should wake it, so it rolls or settles.
 - Breaking a boulder could spawn smaller rocks of the same kind: blocks into shards, slabs into smaller slabs.
 
+## Gothic profiles (gothic.js)
+
+Dark-fantasy landforms carved into the ground itself (not placed rocks), in `src/engine/gothic.js`, called from `PlanetShape.heightWater()` in `planet.js`.
+One switch: `GOTHIC` in `planet.js` (default on); a shape can also set `shape.gothic = null`.
+Each profile is a pure function of the world position, the column's map fields and the height so far, so chunks and workers agree and there are no seams.
+Fine parts fade out by `minWave`, so far chunks only get the broad shapes.
+
+| Profile | Where | Shape | Material |
+|---|---|---|---|
+| Basalt columns | basalt (shield volcanoes, lava plains) and volcanism > 0.3, dry ground | hexagonal prisms 0.6–2 m wide, flat tops at 4 levels, step 0.2–1.5 m per 40 m flow; drawn up to `minWave` 6 m | basalt |
+| Obsidian ridges | young cone tops (age < 0.5, upper third, not the crater) | sharp-crested ridges ~45 m apart, 4–13 m high; scalloped (conchoidal) dishes 2.4 m across | obsidian (top 40 m) |
+| Slate and schist terraces | slate/schist country with ≥ ~1.5 km of mountain relief, above the valley floors | benches 5–12 m apart with steep risers, folded beds | slate/schist as before |
+| Ash steppes | volcanism 0.05–0.3, away from the mountains | 80% of the hills above the valley floor buried; low wind ripples | ash cover |
+| Peat bogs | cool (−4 to 9 °C), wet (moisture > 0.62), low (< 800 m) hollows | flat sheet 0.45 m over the valley floor, moss hummocks, round pools of level water | peat cover |
+
+Gothic materials reach `shape.mineralAt()`; `chunkgen.js` still asks `minerals.js` directly for dug faces, so those show the older answer there.
+Basalt columns are a height field: they make column tops and short faces, not colonnades on cliffs (that would need caves.js-style overhangs).
+The "big relief" for terraces is the mountain weight's possible relief, not a measured slope.
+
 ## Ideas not done
 
 - Several model variants per shape (the registry already allows lists).

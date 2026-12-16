@@ -6,7 +6,8 @@
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
 import { MOON_RADIUS_KM } from '../environment.js';
 import { sampleMapCubic, sampleMap, sampleLast, nearRivers, LAST, VS, DS, RIVER_MIN } from './tectonics.js';
-import { mineralAt as queryMineral, MINERALS } from './minerals.js';
+import { mineralAt as queryMineral, MINERALS, MineralId } from './minerals.js';
+import { makeGothic, makeFields, makeOut, ashSteppe, peatBog, slateTerraces, obsidianRidges, basaltColumns } from './gothic.js'; // GOTHIC
 
 export const R = MOON_RADIUS_KM * 1000;   // sea-level radius, metres
 export const MAX_UP = 9000;               // highest peaks (m above sea)
@@ -40,6 +41,17 @@ const HW = [0, 0];
 const Q_MIN = RIVER_MIN; // smallest river drawn (m³/s, about a large stream)
 const frac = (v) => v - Math.floor(v);
 
+// GOTHIC: the dark-fantasy landforms (gothic.js, ROCKS.md "Gothic profiles"):
+// basalt columns, obsidian ridges, slate terraces, ash steppes, peat bogs.
+// One switch for all of them; a shape can also turn them off with shape.gothic = null.
+export const GOTHIC = true;
+const GF = makeFields(), GO = makeOut();
+// what the last heightWater call found for the gothic materials, for mineralAt
+const GLAST = { x: NaN, y: NaN, z: NaN, h: 0, cover: -1, rock: -1, rockDepth: 0 };
+const GCOVER = new Set([1, 2, 3, 4, 18, 19]);            // soil, sand, gravel, clay, peat, ash (MineralId)
+const GROCK = new Set([5, 6, 7, 8, 9, 10, 11, 12, 20]);  // bedrock kinds (not ore, crystal or ice)
+// (plain numbers: minerals.js imports this file, so MineralId may not exist yet while it loads)
+
 export class PlanetShape {
   constructor(seed) {
     this.seed = seed;
@@ -52,13 +64,26 @@ export class PlanetShape {
     this.nW = makeNoise3(rnd);  // moisture
     this.nX = makeNoise3(rnd);  // domain warp
     this.off = [rnd() * 100, rnd() * 100, rnd() * 100];
+    this.gothic = GOTHIC ? makeGothic(seed) : null; // GOTHIC
+    this.baseAt = (ux, uy, uz) => sampleMapCubic(this.map, this.map.height, ux, uy, uz); // GOTHIC: bog pools' level
   }
 
   // The world map from tectonics.js (plates, erosion, rivers). Until it is
   // set, the older all-noise formula below is used.
   setMap(map) { this.map = map; }
   // MineralId at (x, y, z) metres from the moon's centre (minerals.js, LANDFORMS.md).
-  mineralAt(x, y, z) { return queryMineral(this, x, y, z); }
+  mineralAt(x, y, z) {
+    const m = queryMineral(this, x, y, z);
+    if (!this.gothic || m === MineralId.AIR) return m;
+    // GOTHIC: queryMineral's own heightWater call was for this column, so GLAST
+    // holds its gothic materials: ash or peat for the loose cover, basalt or
+    // obsidian for the rock near the top
+    const r = Math.hypot(x, y, z);
+    if (GLAST.x !== x / r || GLAST.y !== y / r || GLAST.z !== z / r) return m;
+    if (GLAST.cover >= 0 && GCOVER.has(m)) return GLAST.cover;
+    if (GLAST.rock >= 0 && GROCK.has(m) && GLAST.h - (r - R) < GLAST.rockDepth) return GLAST.rock;
+    return m;
+  }
   get mineralNames() { return MINERALS.map((m) => m.name); }
 
   // Height above sea level (m) for a unit direction.
@@ -140,6 +165,47 @@ export class PlanetShape {
     }
     h += d * 110 * rough * (1 - 0.7 * vw);
 
+    // GOTHIC (gothic.js): the fields of this column, then ash steppes, peat bogs
+    // and slate terraces, before the cones and rivers so they cut through them
+    const G = this.gothic;
+    let gCover = -1, gRock = -1, gRockDepth = 0, gWl = -1e9, gFloor = 0, gObs = false, gCol = false;
+    if (G) {
+      const f = GF;
+      const volcMap = map.volc ? clamp(sampleLast(map, map.volc), 0, 1) : 0;
+      let cone = 0, bas = 0, obs = 0;
+      for (let q = 0; q < nv; q++) {
+        const o = VK[q] * VS, dist = VDIST[q], t = dist / V[o + 5];
+        if (t > 1.05) continue;
+        const k = 1 - smooth(0.85, 1.05, t);
+        cone = Math.max(cone, k);
+        if (V[o + 8] === 1) bas = Math.max(bas, k); // shields: basalt
+        else if (V[o + 10] < 0.5) // young cones: obsidian near the top, but not in the crater
+          obs = Math.max(obs, (1 - smooth(0.28, 0.4, t)) * (1 - smooth(0.35, 0.5, V[o + 10])) * smooth(V[o + 6], 1.25 * V[o + 6], dist));
+      }
+      const lay = layerHere > 0 ? layerHere : 0;
+      // lava plains: strong volcanism away from cones and mountains
+      bas = Math.max(bas, smooth(0.4, 0.55, volcMap) * (1 - smooth(0.3, 0.5, mnt)) * (1 - cone));
+      f.volc = Math.max(volcMap, cone);
+      f.basalt = bas; f.obsidian = obs;
+      f.slate = smooth(0.4, 0.5, mnt) * (1 - smooth(0.35, 0.45, lay)) * (1 - cone);
+      f.mw = mw; f.relief = mw * (2200 + 700 * mw);
+      f.base = base; f.land = smooth(-5, 15, base); f.minWave = minWave;
+      f.temp = this.temperature(y, base);
+      f.moist = f.land > 0 && base < 800 && mw < 0.4 && f.temp > -4 && f.temp < 9 && f.volc < 0.08 ? this.moisture(x, y, z) : 0;
+      f.baseAt = this.baseAt;
+      if (f.land > 0) {
+        const px = x * R, py = y * R, pz = z * R;
+        if (ashSteppe(G, px, py, pz, x, y, z, f, h, GO) > 0) { h += GO.dh; if (GO.w > 0.4) gCover = GO.mat; }
+        if (peatBog(G, px, py, pz, x, y, z, f, h, GO) > 0) {
+          h += GO.dh; if (GO.w > 0.4) gCover = GO.mat;
+          if (GO.wl > -1e8) { gWl = GO.wl; gFloor = h; }
+        }
+        if (slateTerraces(G, px, py, pz, x, y, z, f, h, GO) > 0) h += GO.dh;
+        gObs = f.obsidian > 0 && f.volc > 0.6;
+        gCol = f.basalt > 0 && f.volc > 0.3 && minWave < 6;
+      }
+    }
+
     // volcanoes: the cone, its crater or caldera, and a lake in some of them
     let wl = 0;
     for (let q = 0; q < nv; q++) {
@@ -177,6 +243,10 @@ export class PlanetShape {
       const hv = V[o + 3] + z0 + d * (18 + 30 * age);
       h = smax(h, hv, 120);
       if (V[o + 9] > -1e8 && dist < rc) wl = Math.max(wl, V[o + 9]);
+    }
+    if (gObs && obsidianRidges(G, x * R, y * R, z * R, x, y, z, GF, h, GO) > 0) { // GOTHIC: on the young cones
+      h += GO.dh;
+      if (GO.w > 0.4) { gRock = GO.mat; gRockDepth = 40; }
     }
 
     // layered rock (plateaus away from the mountains): soft beds wear back
@@ -363,6 +433,19 @@ export class PlanetShape {
         if (h < bank) h = bank - (bank - h) * smooth(rivEdge, rivEdge + 200, rivBd);
         if (rivBd < rivHw) h = Math.min(h, rivW - rivDepth * (1 - (rivBd / rivHw) ** 2));
       }
+    }
+    if (G) {
+      // GOTHIC: basalt columns last, on dry ground only (never in a channel or under water)
+      if (gCol) {
+        const dry = smooth(0.5, 2, h - wl) * (1 - chan);
+        if (dry > 0 && basaltColumns(G, x * R, y * R, z * R, x, y, z, GF, h, GO) > 0) {
+          h += GO.dh * dry;
+          if (GO.w > 0.4 && gRock < 0) { gRock = GO.mat; gRockDepth = 200; }
+        }
+      }
+      // the bog's pools hold water, unless a river has since cut the ground away
+      if (gWl > -1e8 && Math.abs(h - gFloor) < 0.3) wl = Math.max(wl, gWl);
+      GLAST.x = x; GLAST.y = y; GLAST.z = z; GLAST.h = h; GLAST.cover = gCover; GLAST.rock = gRock; GLAST.rockDepth = gRockDepth;
     }
     out[0] = h; out[1] = wl;
     return out;
