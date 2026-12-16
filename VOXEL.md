@@ -48,6 +48,32 @@ this file disagree, the file is the reference: fix the code, or update this file
     comes back as `null`.
 - **The height lattice** (section 2.2) uses the same faces and coordinates.
 
+### 1.3 The 0.5 m level and the 1 m fallback
+- Walkable ground is meshed from **0.5 m voxels**: level 0 is 0.5 m (16 m chunks), level 1
+  is 1 m (32 m chunks). `ROOT` stays `2^24` m, so the tree has 21 levels (`lod.js` `LEVELS`).
+- **Where:** a 1 m chunk splits into eight 0.5 m chunks when its box is nearer than
+  `1.75 × 32 = 56 m` to the camera; the coarser levels split exactly as before (the split
+  factor is counted with 1 m voxels at level 0, `edits.js` `octree().splitAt`), so 0.5 m
+  chunks reach about 56–80 m from the camera. Standing on smooth ground that is about 140
+  shown chunks of 0.5 m (about 18 % more chunks on screen than the 1 m tree); rough or dug
+  ground can raise it, up to about 500 in the worst case.
+- **Transitions:** the usual 2:1 rule and 26-bit masks (section 3). A 1 m chunk next to a
+  split 1 m neighbour refines its border cells to 0.5 m; the 0.5 m chunks never have a finer
+  neighbour (their mask is all `0`). `edits.js` `finerMask()` builds the mask; the tests mesh
+  a 1 m chunk beside eight 0.5 m chunks and check the seam is closed.
+- **Fallback switch:** `#voxel=1` (or `?voxel=1`) in the page's address gives the old 1 m
+  tree (20 levels); anything else gives 0.5 m. `lod.js` exports `FINEST_VOXEL_M`.
+- **Budgets:** at most 6 new 0.5 m chunk builds start per frame (rebuilds after a dig go at
+  once); at most 768 chunks of 0.5 m stay cached (those off screen are dropped first), and
+  the whole cache gets room for 5,600 nodes instead of 5,000. A 0.5 m chunk with ground is
+  about 2,000 triangles and 100–150 KB of vertex data, so the level adds roughly 15–20 MB of
+  GPU memory and as much on the JS heap.
+- **Plants:** `placement.js` plants per 1 m chunk, so a 0.5 m chunk is built with
+  `plants: false` and its 1 m parent (kept, hidden) hosts the plants; rocks are placed on
+  the 0.5 m chunks themselves. A dig rebuilds the hidden parent too, so its plants follow.
+- **Walking height:** `terrain.groundHeight` reads the height at the finest mesh's detail
+  (`minWave = 2 × finest voxel`).
+
 ---
 
 ## 2. The SDF pipeline (the order the field is built in)
@@ -216,6 +242,15 @@ This is the same frame as `main.js`.
   - The fingerprint is `"<seed>|m<MAP_VERSION>|r<R in m>"`.
   - A new map version or a new radius therefore starts a clean set of edits, and the old
     one stays on disk.
+- **Fingerprint guard (locked decision F10, "climate re-bake before any saves"):** on load,
+  `loadOpsGuarded(fp)` reads every region saved for the same seed. Only ops of the current
+  fingerprint are applied. If digs were saved under another map version or radius of this
+  seed, they are **not applied and not deleted**, and `terrain.edits.mismatch()` returns
+  `{ stored, current, reason: 'map' | 'radius', message, regions, others }`, with the message
+  "Saved digs were made for a different version of this planet (map v6; this planet is now
+  map v7); they are kept but not applied." The HUD can poll `mismatch()`, subscribe with
+  `terrain.edits.onMismatch(cb)`, or listen for the `moon-edits-mismatch` event on `window`
+  (`event.detail` is the same object). Other seeds are other planets and are ignored.
 - Value: `{ v: 1, ops: Float64Array(12·n) }`, the ops that touch that region.
   - An op that crosses region borders is stored in every region it touches.
   - The loader keeps one copy per id.
@@ -235,7 +270,13 @@ ModifyTerrain(center, radius, op, fill)   // the same, on the active terrain (ed
 
 terrain.groundHeight(x, y, z)             // now takes digging into account (top of the solid)
 terrain.edits.ops                         // Float64Array of all ops, read-only
+terrain.edits.mismatch()                  // null, or the F10 guard's { stored, current, reason, message }
+terrain.edits.onMismatch(cb)              // cb(mismatch) now and on change; returns an unsubscribe
 ```
+- A dig rebuilds every cached chunk `opAffectsChunk()` says it changes, at every level: the
+  op's size must be at least half the chunk's finest detail (its voxel, or half its voxel when
+  it has a finer neighbour) and it must lie within `bound + 10 × voxel` of the chunk's box. So a
+  0.3 m dig rebuilds the 0.5 m chunks and the 1 m chunk whose border cells are 0.5 m.
 
 Workers, `worker.js` messages:
 
@@ -244,7 +285,7 @@ Workers, `worker.js` messages:
 | `{ type: 'edits', gen, ops }` | the full list, sent when a seed is set |
 | `{ type: 'edit', gen, op }` | one more op |
 | `{ type: 'measure', id, op }` | replies `{ type: 'measured', id, removed: Float64Array(256), added }`, in m³ per MineralId |
-| `{ type: 'build', key, gen, ox, oy, oz, s, mask, place }` | `mask` is the 26-bit finer-neighbour string. `place: false` skips plant and rock placement (a rebuild for a new mask) |
+| `{ type: 'build', key, gen, ox, oy, oz, s, mask, place, plants }` | `mask` is the 26-bit finer-neighbour string. `place: false` skips plant and rock placement (a rebuild for a new mask). `plants: false` skips plants only (0.5 m chunks, section 1.3) |
 
 ### 4.4 Volume measure
 - The removed volume is integrated over the op's box on a grid of `min(0.1 m, size/8)`
@@ -258,7 +299,9 @@ Workers, `worker.js` messages:
 
 ## 5. Budgets and flagged limits
 - Main thread: LOD selection and mask building take under 1.5 ms a frame. All field
-  sampling and meshing runs in the workers.
+  sampling and meshing runs in the workers. The 0.5 m level adds about 140 nodes to the
+  walk (under 10 % more time in it) and at most 6 new chunk uploads a frame from it
+  (section 1.3).
 - Seams are exact wherever the field is a pure function of position. Landforms'
   `caveFull` is still worked out per chunk (corner blends, per-chunk face grid), so small
   seams can remain inside cave areas, in chunks of 4 m voxels or less. This is flagged to

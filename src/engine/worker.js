@@ -47,8 +47,9 @@ self.onmessage = (e) => {
     const res = buildChunk(shape, m.ox, m.oy, m.oz, m.s, { mask: m.mask });
     const tr = [];
     const doPlace = m.place !== false;
-    // the plants growing on this chunk (placement.js)
-    if (res && doPlace) { res.plants = placePlants(shape, res, m.ox, m.oy, m.oz, m.s); if (res.plants) tr.push(res.plants.buffer); }
+    // the plants growing on this chunk (placement.js). VOXEL: plants: false for the
+    // 0.5 m chunks, whose plants come from their 1 m parent (lod.js)
+    if (res && doPlace && m.plants !== false) { res.plants = placePlants(shape, res, m.ox, m.oy, m.oz, m.s); if (res.plants) tr.push(res.plants.buffer); }
     // ROCKS hook (rocks specialist): the rocks lying on this chunk (rockplace.js)
     if (res && doPlace) { res.rocks = placeRocks(shape, res, m.ox, m.oy, m.oz, m.s); if (res.rocks) tr.push(res.rocks.buffer); }
     if (res) for (const part of [res.ground, res.water]) if (part) for (const k in part) tr.push(part[k].buffer);

@@ -16,13 +16,69 @@
 
 import { R } from './planet.js';
 import { MINERALS, mineralAt } from './minerals.js';
+import { CH } from './mesher.js';
 
 export const OP = 12;
 export const SHAPE = { SPHERE: 0, BOX: 1 };
 export const MODE = { SUBTRACT: 0, ADD: 1 };
-export const REGION = 256;                 // metres: one save region (a level-4 chunk)
+export const REGION = 256;                 // metres: one save region (a level-4 chunk of the 0.5 m tree; level 3 of the 1 m one)
 export const ROOT = 2 ** 24;               // the octree's span (lod.js)
 export const MINERAL_NAMES = MINERALS.map((m) => m.name);
+
+// ---------- VOXEL: octree addressing (lod.js; pure, testable in node) ----------
+// The finest voxel is 0.5 m (VOXEL.md 1.1 and 1.3); 1 m is the fallback, chosen
+// with #voxel=1 (or ?voxel=1) in the page's address.
+export const FINEST_DEFAULT = 0.5;
+export const VOXEL_CHOICES = [0.5, 1];
+export function finestVoxelFrom(str) {
+  const m = /(?:^|[#?&])voxel=([0-9.]+)/.exec(str || '');
+  const v = m ? Number(m[1]) : FINEST_DEFAULT;
+  return VOXEL_CHOICES.includes(v) ? v : FINEST_DEFAULT;
+}
+const SPLIT_K = 1.75;   // >= sqrt(3): the 2:1 restricted octree (VOXEL.md 3.1)
+// The octree for a finest voxel of `finest` metres. ROOT stays 2^24 m, so the
+// 0.5 m tree has one level more (21) than the 1 m tree (20).
+export function octree(finest = FINEST_DEFAULT) {
+  const LEVELS = Math.round(Math.log2(ROOT / (CH * finest))) + 1;
+  const shift = Math.round(Math.log2(1 / finest));   // levels finer than 1 m
+  const voxelOf = (l) => finest * 2 ** l;
+  const sizeOf = (l) => CH * finest * 2 ** l;
+  const idx = (p, L) => Math.floor((p + ROOT / 2) / L);
+  const chunkAt = (px, py, pz, l) => {
+    const L = sizeOf(l), x = idx(px, L), y = idx(py, L), z = idx(pz, L);
+    return { l, x, y, z, key: chunkKey(l, x, y, z), ox: -ROOT / 2 + x * L, oy: -ROOT / 2 + y * L, oz: -ROOT / 2 + z * L };
+  };
+  // the chunk and the voxel (i, j, k: 0..31 inside it) holding a point
+  const voxelAt = (px, py, pz, l) => {
+    const c = chunkAt(px, py, pz, l), v = voxelOf(l);
+    return { chunk: c, i: Math.min(CH - 1, Math.floor((px - c.ox) / v)), j: Math.min(CH - 1, Math.floor((py - c.oy) / v)), k: Math.min(CH - 1, Math.floor((pz - c.oz) / v)) };
+  };
+  // the split factor: a chunk splits when its box is nearer than splitAt(l) x its size.
+  // Counted with 1 m voxels at level 0 (as before the 0.5 m level), so the coarse
+  // levels split exactly as they always did; never shrinks with level.
+  const splitAt = (l) => { const m = l - shift; return m <= 12 ? SPLIT_K : Math.min(10, SPLIT_K * 1.8 ** (m - 12)); };
+  return { finest, LEVELS, ROOT, shift, voxelOf, sizeOf, chunkAt, voxelAt, splitAt };
+}
+export const chunkKey = (l, x, y, z) => `${l}:${x}:${y}:${z}`;
+// Distance from a point to a chunk's box (0 inside).
+export function boxDist(ox, oy, oz, size, p) {
+  const dx = Math.max(ox - p.x, 0, p.x - (ox + size));
+  const dy = Math.max(oy - p.y, 0, p.y - (oy + size));
+  const dz = Math.max(oz - p.z, 0, p.z - (oz + size));
+  return Math.hypot(dx, dy, dz);
+}
+// The 26-character finer-neighbour mask of chunk (l, x, y, z) (order dz, dy, dx
+// from -1 to 1, centre skipped; VOXEL.md 3.4): '1' where the same-level
+// neighbour is split into finer chunks. isSplit(key) answers for a neighbour.
+// The finest level never has a finer neighbour.
+export function finerMask(l, x, y, z, isSplit) {
+  let m = '';
+  for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy && !dz) continue;
+    m += l > 0 && isSplit(chunkKey(l, x + dx, y + dy, z + dz)) ? '1' : '0';
+  }
+  return m;
+}
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -69,10 +125,53 @@ export function applyOps(list, n, v, px, py, pz, d) {
   return v;
 }
 
+// ---------- VOXEL: which chunks an op changes (page side; pure) ----------
+// A chunk of voxel s samples points up to 2 s outside its box, at detail s, or
+// s/2 in the half-voxel cells next to a finer neighbour (mesher.js). An op
+// changes a sample only if its size >= detail/2 and the sample is within
+// bound + 8 x detail (applyOps). minDetail: s, or s/2 when the chunk has any
+// finer neighbour (its mask holds a '1').
+export function opAffectsChunk(op, ox, oy, oz, size, minDetail = size / CH) {
+  if (opSize(op) < minDetail / 2) return false;
+  const s = size / CH, m = opBound(op) + 8 * Math.max(minDetail, s) + 2 * s;
+  return !(op[4] + m < ox || op[4] - m > ox + size || op[5] + m < oy || op[5] - m > oy + size ||
+           op[6] + m < oz || op[6] - m > oz + size);
+}
+// Every chunk at level l of tree (octree()) that op changes, as keys; withFiner:
+// count those chunks as having a finer neighbour (their boundary cells at s/2).
+export function chunksTouchedByOp(op, l, tree, withFiner = false) {
+  const size = tree.sizeOf(l), s = size / CH, d = withFiner ? s / 2 : s, out = [];
+  if (opSize(op) < d / 2) return out;
+  const m = opBound(op) + 8 * s + 2 * s;
+  const a = tree.chunkAt(op[4] - m, op[5] - m, op[6] - m, l), b = tree.chunkAt(op[4] + m, op[5] + m, op[6] + m, l);
+  for (let z = a.z; z <= b.z; z++) for (let y = a.y; y <= b.y; y++) for (let x = a.x; x <= b.x; x++) {
+    const ox = -ROOT / 2 + x * size, oy = -ROOT / 2 + y * size, oz = -ROOT / 2 + z * size;
+    if (opAffectsChunk(op, ox, oy, oz, size, d)) out.push(chunkKey(l, x, y, z));
+  }
+  return out;
+}
+
 // ---------- the op list (both sides) ----------
 export class OpList {
-  constructor() { this.a = new Float64Array(OP * 64); this.n = 0; this.ids = new Set(); }
+  constructor() { this.a = new Float64Array(OP * 64); this.n = 0; this.ids = new Set(); this.mm = null; this.mmCbs = []; }
   clear() { this.n = 0; this.ids.clear(); }
+  // VOXEL (F10 fingerprint guard): saved digs made for another version of this
+  // planet, kept on disk but not applied. null, or { stored, current, reason,
+  // message, regions } (see fingerprintMismatch). The HUD can poll mismatch(),
+  // subscribe with onMismatch(cb), or listen for the 'moon-edits-mismatch' event.
+  mismatch() { return this.mm; }
+  setMismatch(m) {
+    this.mm = m || null;
+    for (const cb of this.mmCbs) try { cb(this.mm); } catch (e) { console.warn(e); }
+    if (this.mm && typeof globalThis.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try { globalThis.dispatchEvent(new CustomEvent('moon-edits-mismatch', { detail: this.mm })); } catch { /* no event target */ }
+    }
+  }
+  onMismatch(cb) {
+    this.mmCbs.push(cb);
+    if (this.mm) cb(this.mm);
+    return () => { const i = this.mmCbs.indexOf(cb); if (i >= 0) this.mmCbs.splice(i, 1); };
+  }
   push(op, k = 0) {
     const id = op[k];
     if (this.ids.has(id)) return false;
@@ -171,7 +270,54 @@ export function heightUnderOps(list, n, ux, uy, uz, h) {
 }
 
 // ---------- region files (page side, IndexedDB) ----------
-export const fingerprint = (seed, mapVersion) => `${seed}|m${mapVersion}|r${Math.round(R)}`;
+export const fingerprint = (seed, mapVersion, radius = R) => `${seed}|m${mapVersion}|r${Math.round(radius)}`;
+
+// ---------- VOXEL: the fingerprint guard (locked decision F10; pure) ----------
+// "<seed>|m<map version>|r<radius m>" -> { seed, map, radius }, or null.
+export function parseFingerprint(fp) {
+  const m = /^(.*)\|m([^|]*)\|r(-?\d+)$/.exec(String(fp));
+  return m ? { seed: m[1], map: m[2], radius: Number(m[3]) } : null;
+}
+// null when the saved digs were made for this very planet; otherwise why not.
+export function fingerprintMismatch(stored, current) {
+  if (stored === current) return null;
+  const a = parseFingerprint(stored), b = parseFingerprint(current);
+  const reason = !a || !b || a.seed !== b.seed ? 'seed' : a.map !== b.map ? 'map' : 'radius';
+  let what;
+  if (reason === 'map') what = `map v${a.map}; this planet is now map v${b.map}`;
+  else if (reason === 'radius') what = `radius ${(a.radius / 1000).toFixed(1)} km; it is now ${(b.radius / 1000).toFixed(1)} km`;
+  else what = `seed ${a ? a.seed : '?'}`;
+  return { stored, current, reason,
+    message: `Saved digs were made for a different version of this planet (${what}); they are kept but not applied.` };
+}
+// The region-file key "<fingerprint>|<rx>,<ry>,<rz>" -> its fingerprint.
+export const fingerprintOfKey = (key) => String(key).slice(0, String(key).lastIndexOf('|'));
+// Sort saved region records ({ key, value: { ops } }) for the current planet:
+// returns { ops: Float64Array of this fingerprint's ops (id order, one copy per
+// id), mismatch: null | fingerprintMismatch() of the newest other fingerprint of
+// the same seed, plus { regions, others } }. The other records are only counted:
+// never applied, never deleted. Records of other seeds are other planets and
+// are left out (they load when that seed is chosen).
+export function guardOps(records, current) {
+  const list = new OpList(), others = new Map();
+  const cur = parseFingerprint(current);
+  for (const rec of records || []) {
+    if (!rec || !rec.value || !rec.value.ops) continue;
+    const fp = fingerprintOfKey(rec.key);
+    if (fp === current) { addAll(list, rec.value.ops); continue; }
+    const p = parseFingerprint(fp);
+    if (cur && p && p.seed !== cur.seed) continue;
+    others.set(fp, (others.get(fp) || 0) + 1);
+  }
+  let mismatch = null;
+  if (others.size) {
+    const fps = [...others.keys()].sort((x, y) => (Number(parseFingerprint(y)?.map) || 0) - (Number(parseFingerprint(x)?.map) || 0));
+    mismatch = fingerprintMismatch(fps[0], current);
+    mismatch.regions = others.get(fps[0]);
+    mismatch.others = fps;
+  }
+  return { ops: list.ops.slice(), mismatch };
+}
 export function regionsOf(op) {
   const b = opBound(op), out = [];
   const f = (x) => Math.floor((x + ROOT / 2) / REGION);
@@ -209,6 +355,26 @@ export async function loadOps(fp) {
   });
 }
 function addAll(list, ops) { for (let k = 0; k + OP <= ops.length; k += OP) list.push(ops, k); }
+
+// VOXEL (F10): the ops saved for this planet, and whether digs saved for another
+// version of it (same seed, other map version or radius) were left unapplied.
+// -> { ops: Float64Array, mismatch: null | { stored, current, reason, message, regions, others } }
+export async function loadOpsGuarded(fp) {
+  const d = await db();
+  if (!d) return { ops: new Float64Array(0), mismatch: null };
+  const p = parseFingerprint(fp), prefix = p ? `${p.seed}|m` : fp + '|';
+  return new Promise((res) => {
+    const recs = [];
+    try {
+      const rq = d.transaction(STORE).objectStore(STORE).openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+      rq.onsuccess = () => {
+        const c = rq.result;
+        if (c) { recs.push({ key: c.key, value: c.value }); c.continue(); } else res(guardOps(recs, fp));
+      };
+      rq.onerror = () => res({ ops: new Float64Array(0), mismatch: null });
+    } catch { res({ ops: new Float64Array(0), mismatch: null }); }
+  });
+}
 
 // Save one op into every region it touches.
 export async function saveOp(fp, op) {
