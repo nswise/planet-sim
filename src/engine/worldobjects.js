@@ -546,6 +546,32 @@ async function dbSave(key, data) {
   });
 }
 
+// ---------------------------------------------------------------- lazy file:// prop packs (build/props/)
+const propWait = new Map();
+const propBase = () => (globalThis.PROPS_BASE ?? 'build/props/');
+if (typeof globalThis !== 'undefined') {
+  globalThis.__propPack = (p) => {
+    const w = propWait.get(p.id);
+    if (w) { propWait.delete(p.id); w(p); }
+  };
+}
+function loadPropScript(id) {
+  if (typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise((ok) => {
+    propWait.set(id, ok);
+    const s = document.createElement('script');
+    s.src = propBase() + id + '.js';
+    s.onerror = () => { propWait.delete(id); ok(null); };
+    document.head.appendChild(s);
+  });
+}
+function parseGlbDataUrl(dataUrl) {
+  const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Promise((ok, no) => new GLTFLoader().parse(u.buffer, '', (g) => ok(g.scene), no));
+}
+
 // ---------------------------------------------------------------- WorldObjects manager
 export class WorldObjects {
   constructor(scene, terrain) {
@@ -563,25 +589,70 @@ export class WorldObjects {
     this.ghostPose = null;
     this.snapped = false;
     this.onChange = null;
+    this.onRegistry = null;
+    this.propsReady = this.loadPropRegistry();
+  }
+
+  async loadPropRegistry() {
+    const pack = await loadPropScript('registry');
+    const list = pack && pack.registry && pack.registry.props;
+    if (!Array.isArray(list)) return 0;
+    for (const rec of list) {
+      this.registerPrefab({
+        id: rec.id,
+        name: rec.name,
+        category: rec.category || 'Props',
+        clearRadius: rec.clearRadius || 1.0,
+        colliders: rec.colliders || [],
+        snapPoints: rec.snapPoints || [],
+        light: rec.light || null,
+        packId: rec.id,
+      });
+    }
+    if (this.onRegistry) this.onRegistry();
+    return list.length;
   }
 
   // Register a custom modular prefab or external Blender / Poly Haven GLB asset at runtime.
   registerPrefab(def) {
     if (!def || !def.id) throw new Error('WorldObjects.registerPrefab: id required');
-    if (def.glbUrl && !def.build) {
-      def.build = () => {
+    if ((def.glbUrl || def.packId) && !def.build) {
+      def.build = (isGhost) => {
         const holder = new THREE.Group();
-        this.loadGlb(def.glbUrl).then((src) => {
+        const prom = def.packId ? this.loadPropGlb(def.packId) : this.loadGlb(def.glbUrl);
+        prom.then((src) => {
           if (!src) return;
           const cl = src.clone(true);
-          cl.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+          cl.traverse((o) => {
+            if (!o.isMesh) return;
+            if (isGhost) {
+              o.castShadow = false; o.receiveShadow = false;
+              o.material = this.snapped ? getMats().ghostSnap : getMats().ghostOk;
+            } else {
+              o.castShadow = true; o.receiveShadow = true;
+            }
+          });
           holder.add(cl);
+          if (!isGhost && def.light) {
+            const L = def.light;
+            const pt = new THREE.PointLight(L.color || 0xffa448, L.intensity || 8, L.dist || 16, 1.6);
+            pt.position.set(0, L.y || 1.0, 0);
+            holder.add(pt);
+          }
         });
         return holder;
       };
     }
     PREFABS[def.id] = def;
     return def;
+  }
+
+  loadPropGlb(id) {
+    const key = 'pack:' + id;
+    if (this.glbCache.has(key)) return this.glbCache.get(key);
+    const p = loadPropScript(id).then((pack) => (pack && pack.glb ? parseGlbDataUrl(pack.glb) : null)).catch(() => null);
+    this.glbCache.set(key, p);
+    return p;
   }
 
   loadGlb(url) {
@@ -635,6 +706,12 @@ export class WorldObjects {
     mesh.scale.setScalar(scale);
     mesh.userData.worldObjectId = id;
     mesh.traverse((o) => { o.userData.worldObjectId = id; });
+    // Tag async-loaded GLB children with worldObjectId too (for right-click/X deletion!)
+    const origAdd = mesh.add.bind(mesh);
+    mesh.add = (...objs) => {
+      for (const o of objs) { o.userData.worldObjectId = id; o.traverse((c) => { c.userData.worldObjectId = id; }); }
+      return origAdd(...objs);
+    };
     this.root.add(mesh);
     const inst = {
       id, prefab: prefabId, def, pos: p, baseR: p.length(), yaw, scale,

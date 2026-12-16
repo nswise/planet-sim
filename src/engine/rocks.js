@@ -355,15 +355,21 @@ varying vec3 vON;
 varying vec3 vIX;
 varying vec3 vIY;
 varying vec3 vIZ;
-varying float vH;`)
+varying float vH;
+varying vec2 vROff;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   mat3 im = mat3(1.0);
+  vec3 ic = vec3(0.5);
   #ifdef USE_INSTANCING
     im = mat3(instanceMatrix);
   #endif
+  #ifdef USE_INSTANCING_COLOR
+    ic = instanceColor;
+  #endif
   float sc = length(im[0]);
   vOP = position * sc; vON = normal; vRock = aRock; vH = aH;
+  vROff = fract(ic.rg * 37.13 + ic.b * 11.7) * 7.0;
   vIX = normalMatrix * (im * vec3(1.0, 0.0, 0.0));
   vIY = normalMatrix * (im * vec3(0.0, 1.0, 0.0));
   vIZ = normalMatrix * (im * vec3(0.0, 0.0, 1.0));
@@ -381,6 +387,7 @@ varying vec3 vIX;
 varying vec3 vIY;
 varying vec3 vIZ;
 varying float vH;
+varying vec2 vROff;
 vec3 rockTri(sampler2DArray t, vec3 p, vec3 w, float L) {
   return texture(t, vec3(p.zy, L)).rgb * w.x + texture(t, vec3(p.xz, L)).rgb * w.y + texture(t, vec3(p.xy, L)).rgb * w.z;
 }`)
@@ -389,8 +396,8 @@ vec3 rN = normalize(vON);
 vec3 rW = pow(abs(rN), vec3(4.0)); rW /= (rW.x + rW.y + rW.z);
 float rL = mod(floor(vRock.x + 0.5), 10.0);
 float rGlass = step(9.5, vRock.x);   // obsidian: glassy
-// texture placement differs per rock (from its tint), the photo tiles every 1.6 m
-vec2 rOff = fract(vColor.rg * 37.13 + vColor.b * 11.7) * 7.0;
+// texture placement differs per rock (from instance colour only, not vertex AO), the photo tiles every 1.6 m
+vec2 rOff = vROff;
 vec3 rP = vOP / 1.6 + vec3(rOff, rOff.x * 1.7);
 vec3 rMeanL = uRockMean[0];
 if (rL > 0.5) rMeanL = uRockMean[1];
