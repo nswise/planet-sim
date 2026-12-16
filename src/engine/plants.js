@@ -13,11 +13,17 @@
 // the cost does not grow with the size of the world.
 
 import * as THREE from 'three';
+import { Flora, FORM_NAMES } from './floraAssets.js';
 import { growPlant, barkMaterial, leafMaterial, leafDepthMaterial, createWind, addWind } from '../vegetation.js';
 import { mulberry32 } from '../noise.js';
 import { TYPES, T_ID, PER, BLOCK } from './placement.js';
+import { needleTexture, needleShadowTexture, foliageLight, barkNormal } from './foliage.js';
+
+// conifers wear the dense needle fronds of foliage.js
+const NEEDLE_KINDS = new Set(['spruce', 'fir', 'larch', 'pine', 'redwood', 'cypress', 'juniper']);
 
 const NEAR = 50;          // m: full tree models closer than this
+const NEAR0 = 22;         // m: the Blender trees' full detail closer than this, their lighter model beyond
 const SMALL_FAR = 85;     // m: grass and small plants fade out by here
 const VARIANTS = 3;
 const MOVE = 6;           // m moved before the lists are rebuilt
@@ -52,6 +58,7 @@ class Geo {
   }
 }
 const NOWIND = [0, 0, 0, 0];
+const WHITE = [1, 1, 1];
 const gray = (t) => [t, t, t];
 
 // Blades: a bent strip from the base (x, z) up to height h, `segs` rows.
@@ -231,10 +238,39 @@ function dwarfShrub(seed) {
   return g.build();
 }
 
+// A fallen trunk: a bark cylinder lying along x (4 m long, 0.22 m thick),
+// broken ends, half sunk in the litter.
+function fallenLog(seed) {
+  const rnd = mulberry32(seed), g = new Geo();
+  const L = 4, R0 = 0.22, sides = 9, segs = 6;
+  for (let k = 0; k <= segs; k++) {
+    const t = k / segs, x = (t - 0.5) * L, r = R0 * (1 - 0.25 * t), bow = 0.06 * Math.sin(t * Math.PI);
+    for (let s = 0; s <= sides; s++) {
+      const a = (s / sides) * 6.283, ny = Math.cos(a), nz = Math.sin(a);
+      g.v(x, 0.12 + ny * r + bow, nz * r, 0, ny, nz, s / sides, t * 2.5, NOWIND, gray(1));
+    }
+  }
+  for (let k = 0; k < segs; k++) for (let s = 0; s < sides; s++) {
+    const a = k * (sides + 1) + s, b = a + sides + 1;
+    g.i.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  // the broken ends: jagged caps
+  for (const [x, r] of [[-L / 2, R0], [L / 2, R0 * 0.75]]) {
+    const c = g.v(x + (x < 0 ? -0.05 : 0.05), 0.12, 0, x < 0 ? -1 : 1, 0, 0, 0.5, 0.5, NOWIND, gray(0.8));
+    const ring = [];
+    for (let s = 0; s <= sides; s++) {
+      const a = (s / sides) * 6.283, j = 0.04 * (rnd() - 0.5);
+      ring.push(g.v(x + j, 0.12 + Math.cos(a) * r, Math.sin(a) * r, x < 0 ? -1 : 1, 0, 0, 0.5 + 0.4 * Math.cos(a), 0.5 + 0.4 * Math.sin(a), NOWIND, gray(0.8)));
+    }
+    for (let s = 0; s < sides; s++) g.i.push(c, ring[s], ring[s + 1], c, ring[s + 1], ring[s]);
+  }
+  return g.build();
+}
+
 // Three crossed cards for a far tree's picture.
 // (x0..x1, y0..y1): the picture's frame around the tree; (u0, v0): its tile.
-function cardGeometry(x0, x1, y0, y1, u0, v0) {  // in blocks
-  const g = new Geo(), du = 1 / COLS, dv = 1 / ROWS;
+function cardGeometry(x0, x1, y0, y1, u0, v0, rows = ROWS) {  // in blocks
+  const g = new Geo(), du = 1 / COLS, dv = 1 / rows;
   for (let k = 0; k < 3; k++) {
     const q = (k * Math.PI) / 3, cx = Math.cos(q), cz = Math.sin(q);
     const ids = [];
@@ -303,7 +339,18 @@ export class Plants {
     scene.add(this.group);
     this.wind = createWind();
     this.barkMat = barkMaterial(this.wind);
-    this.leafMat = leafMaterial(this.wind);
+    const bn = barkNormal();
+    if (bn) { this.barkMat.normalMap = bn; this.barkMat.normalScale.set(1.4, 1.4); }
+    // trunks also catch light scattered down through the canopy and bounced off the floor
+    foliageLight(this.barkMat, 0.18);
+    this.barkMat.customProgramCacheKey = () => 'wind-bark-full';
+    // leaves let light through: a forest's inside is shaded, never black
+    this.leafMat = foliageLight(leafMaterial(this.wind));
+    this.leafMat.customProgramCacheKey = () => 'wind-leaf-lit';
+    this.needleMat = foliageLight(addWind(new THREE.MeshLambertMaterial({ map: needleTexture(), alphaTest: 0.38 }), this.wind, 'needle'));
+    this.needleMat.customProgramCacheKey = () => 'wind-needle-lit';
+    // shadows from the frond's filled outline, never from single needles
+    this.needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleShadowTexture(), alphaTest: 0.5 });
     this.smallMat = addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), this.wind, 'small-plants');
 
     this.leafDepth = leafDepthMaterial();
@@ -316,19 +363,59 @@ export class Plants {
     probe.onBeforeRender = (r) => { this.renderer = r; };
     this.group.add(probe);
     this.small = new Map();           // type -> batch
-    this.barkCol = TYPES.map((t) => (t.bark !== undefined ? [LIN[(t.bark >> 16) & 255], LIN[(t.bark >> 8) & 255], LIN[t.bark & 255]] : [1, 1, 1]));
+    // the bark photo is already brown: the species' bark colour only tints it
+    // (square root: half way to white in light terms)
+    this.barkCol = TYPES.map((t) => (t.bark !== undefined ? [LIN[(t.bark >> 16) & 255], LIN[(t.bark >> 8) & 255], LIN[t.bark & 255]].map((v) => Math.sqrt(v) * 1.5) : [1, 1, 1]));
     this.anchor = new THREE.Vector3(1e12, 0, 0);
     this.sig = -1; this.lastBuild = 0; this.t0 = performance.now(); this.last = this.t0;
     this.shown = [];
     this.stats = { trees: 0, near: 0, far: 0, small: 0, tris: 0, draws: 0, nodes: 0 };
     this.uid = 0;
+    // the plant models made in Blender (floraAssets.js, assets/flora/registry.json),
+    // loaded when a kind is first seen; until then, and for kinds without one,
+    // the trees grown in code are shown
+    this.leafLin3 = TYPES.map((t) => (t.leaf !== undefined ? [LIN[(t.leaf >> 16) & 255], LIN[(t.leaf >> 8) & 255], LIN[t.leaf & 255]] : [1, 1, 1]));
+    this.glbCards = new Map(); this.bakeQueue = []; this.glbTile = 0;
+    this.flora = new Flora(this.wind, BLOCK, (what, kind) => this.floraArrived(what, kind));
+  }
+
+  // A kind's Blender models arrived: drop the ones grown in code, take its picture.
+  floraArrived(what, kind) {
+    const drop = (b) => { if (b) { this.group.remove(b.mesh); b.mesh.dispose(); } };
+    if (what === 'small') {
+      for (const b of this.small.values()) drop(b);
+      this.small.clear();
+    } else {
+      for (const [key, m] of this.models) {
+        if (TYPES[+key.split('/')[0]].kind !== kind) continue;
+        for (const b of [m.bark, m.leaf, m.bark1, m.leaf1]) drop(b);
+        this.models.delete(key);
+      }
+      this.bakeQueue.push(kind);
+    }
+    this.sig = -1;
+  }
+
+  // Batches for a Blender tree: its full model (lod 0) and its lighter one (lod 1).
+  glbModel(T, form, v) {
+    const list = T.forms[FORM_NAMES[form + 1]] || T.forms.open;
+    const F = list[v % list.length];
+    if (!F || !F.lod0) return null;
+    const B = (g, mat, depth) => (g ? new Batch(g, mat, this.group, true, depth) : null);
+    return {
+      glb: T,
+      bark: B(F.lod0.bark, T.barkMat), leaf: B(F.lod0.leaf, T.leafMat, T.leafDepth),
+      bark1: F.lod1 ? B(F.lod1.bark, T.barkMat) : null, leaf1: F.lod1 ? B(F.lod1.leaf, T.leafMat, T.leafDepth) : null,
+    };
   }
 
   // Full tree models, grown on first use, in blocks.
   // form: -1 forest-grown, 0 between, +1 open-grown (see growPlant).
   model(type, v, form) {
-    const key = `${type}/${v}/${form}`;
+    const glb = this.flora.tree(TYPES[type].kind);
+    const key = glb ? `${type}/g${v}/${form}` : `${type}/${v}/${form}`;
     let m = this.models.get(key);
+    if (!m && glb) { m = this.glbModel(glb, form, v); if (m) this.models.set(key, m); }
     if (!m) {
       const t = TYPES[type];
       // full-height trees get slimmer trunks than the old scale models
@@ -337,7 +424,8 @@ export class Plants {
       const leafMul = leafMulOf(t);
       const g = growPlant(t.kind, t.H, 1000 + type * 97 + v * 13 + form * 7, false, thick, form, leafMul);
       // the full models (within 50 m) cast shadows; the pictures and grass do not
-      m = { bark: new Batch(g.bark, this.barkMat, this.group, true), leaf: g.leaf ? new Batch(g.leaf, this.leafMat, this.group, true, this.leafDepth) : null };
+      const nd = NEEDLE_KINDS.has(t.kind);
+      m = { bark: new Batch(g.bark, this.barkMat, this.group, true), leaf: g.leaf ? new Batch(g.leaf, nd ? this.needleMat : this.leafMat, this.group, true, nd ? this.needleDepth : this.leafDepth) : null };
       this.models.set(key, m);
     }
     return m;
@@ -349,8 +437,13 @@ export class Plants {
       const name = TYPES[type].name;
       const geo = name === 'Grass' ? grassTuft(5) : name === 'Fern' ? fern(9) : name === 'Flowers' ? flowers(3)
         : name === 'Reeds' || name === 'Cattails' ? reedClump(11, false) : name === 'Cattail heads' ? reedClump(11, true)
-          : name === 'Water lily' ? lilyPads(4) : name === 'Lily flower' ? lilyFlower() : name === 'Seagrass' ? seagrass(8) : name === 'Moss' ? moss(12) : name === 'Bilberry' ? dwarfShrub(13) : kelp(6);
-      b = new Batch(geo, name === 'Fern' || name === 'Bilberry' ? this.leafMat : this.smallMat, this.group);
+          : name === 'Water lily' ? lilyPads(4) : name === 'Lily flower' ? lilyFlower() : name === 'Seagrass' ? seagrass(8) : name === 'Moss' ? moss(12) : name === 'Bilberry' ? dwarfShrub(13)
+            : name === 'Log' ? fallenLog(14) : kelp(6);
+      // the Blender plant where there is one, at the size of the one above
+      const SMALL = { Grass: 'grass', Fern: 'fern', Reeds: 'reeds', Cattails: 'reeds', 'Water lily': 'lily', Kelp: 'kelp', Seagrass: 'seagrass', Bilberry: 'bilberry' };
+      const glb = SMALL[name] && this.flora.smallGeometry(SMALL[name], geo, !!TYPES[type].water, ['grass', 'reeds', 'kelp', 'seagrass'].includes(SMALL[name]));
+      if (glb) { b = new Batch(glb, this.flora.small.mat, this.group); this.small.set(type, b); return b; }
+      b = new Batch(geo, name === 'Fern' || name === 'Bilberry' ? this.leafMat : name === 'Log' ? this.barkMat : this.smallMat, this.group, name === 'Log');
       this.small.set(type, b);
     }
     return b;
@@ -398,6 +491,7 @@ export class Plants {
     this.wind.uGust.value = 0.35 + 0.25 * Math.sin(now / 7000);
 
     if (!this.cards && this.renderer && this.texturesReady()) { this.bakeCards(this.renderer); this.sig = -1; }
+    if (this.renderer && this.bakeQueue.length) { this.bakeGlb(this.renderer, this.bakeQueue.shift()); this.sig = -1; }
     let sig = 0, cnt = 0;
     for (const n of show) if (n.plants) { sig = (sig * 31 + n.plants.id) % 2147483647; cnt++; }
     sig = sig * 4096 + cnt;
@@ -411,11 +505,12 @@ export class Plants {
 
   rebuild(show, cam) {
     this.anchor.copy(cam);
-    for (const m of this.models.values()) { m.bark.n = 0; if (m.leaf) m.leaf.n = 0; }
+    for (const m of this.models.values()) for (const b of [m.bark, m.leaf, m.bark1, m.leaf1]) if (b) b.n = 0;
     if (this.cards) for (const b of this.cards) if (b) b.n = 0;
+    for (const b of this.glbCards.values()) if (b) b.n = 0;
     for (const b of this.small.values()) b.n = 0;
     let near = 0, far = 0, small = 0, nodes = 0;
-    const N2 = NEAR * NEAR, S2 = SMALL_FAR * SMALL_FAR, F0 = (SMALL_FAR - 20) ** 2;
+    const N2 = NEAR * NEAR, N02 = NEAR0 * NEAR0, S2 = SMALL_FAR * SMALL_FAR, F0 = (SMALL_FAR - 20) ** 2;
     for (const node of show) {
       const d = node.plants;
       if (!d) continue;
@@ -429,14 +524,22 @@ export class Plants {
         if (T.tree) {
           if (d2 >= N2) {
             // beyond 50 m: the picture of the tree
-            const b = this.cards && this.cards[t * 3 + d.form[i] + 1];
+            if (!this.flora.trees.has(T.kind)) this.flora.tree(T.kind);   // start loading what is in sight
+            const b = this.glbCards.get(t * 3 + d.form[i] + 1) || (this.cards && this.cards[t * 3 + d.form[i] + 1]);
             if (b) { const k = C[c + 1] / this.leafLin[t]; b.push(M, o, tx, ty, tz, 1, k, k, k); far++; }
             continue;
           }
           const m = this.model(t, i % VARIANTS, d.form[i]);
-          const bc = this.barkCol[t];
-          m.bark.push(M, o, tx, ty, tz, 1, bc[0], bc[1], bc[2]);
-          if (m.leaf) m.leaf.push(M, o, tx, ty, tz, 1, C[c], C[c + 1], C[c + 2]);
+          // Blender trees: the lighter model beyond NEAR0; their photos are
+          // already coloured unless the model says otherwise (plants-v0 is tinted)
+          const lo = m.bark1 && d2 > N02, own = m.glb && !m.glb.tinted;
+          const bc = own ? WHITE : this.barkCol[t];
+          (lo ? m.bark1 : m.bark).push(M, o, tx, ty, tz, 1, bc[0], bc[1], bc[2]);
+          const lf = lo ? m.leaf1 : m.leaf;
+          if (lf) {
+            if (own) { const L = this.leafLin3[t]; lf.push(M, o, tx, ty, tz, 1, C[c] / L[0], C[c + 1] / L[1], C[c + 2] / L[2]); }
+            else lf.push(M, o, tx, ty, tz, 1, C[c], C[c + 1], C[c + 2]);
+          }
           near++;
         } else {
           if (d2 > S2 && !T.water) continue;
@@ -449,15 +552,16 @@ export class Plants {
     }
     let tris = 0, draws = 0;
     const fin = (b) => { b.end(); if (b.n) { tris += b.n * b.tris; draws++; } };
-    for (const m of this.models.values()) { fin(m.bark); if (m.leaf) fin(m.leaf); }
+    for (const m of this.models.values()) for (const b of [m.bark, m.leaf, m.bark1, m.leaf1]) if (b) fin(b);
     if (this.cards) for (const b of this.cards) if (b) fin(b);
+    for (const b of this.glbCards.values()) if (b) fin(b);
     for (const b of this.small.values()) fin(b);
     this.stats = { trees: near + far, near, far, small, tris, draws, nodes };
   }
 
   texturesReady() {
     const ok = (t) => t && t.image && (t.image.data || (t.image.complete && t.image.naturalWidth > 0));
-    return ok(this.barkMat.map) && ok(this.leafMat.map);
+    return ok(this.barkMat.map) && ok(this.leafMat.map) && (!this.barkMat.normalMap || ok(this.barkMat.normalMap));
   }
 
   // Take a picture of every tree species (its full model, side on) into one
@@ -475,7 +579,8 @@ export class Plants {
     cam.position.set(0, 100 * sinE, 100 * cosE); cam.lookAt(0, 0, 0);
     const prev = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
     renderer.autoClear = false;
-    this.cardMat = new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.3 });
+    this.cardMat = foliageLight(new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.3 }), 0.25);
+    this.cardMat.customProgramCacheKey = () => 'tree-cards-lit';
     this.cards = [];
     let tile = 0;
     TYPES.forEach((t, id) => [-1, 0, 1].forEach((form) => {
@@ -484,7 +589,8 @@ export class Plants {
       // fade when it is drawn small
       const g = growPlant(t.kind, t.H, 1000 + id * 97 + form * 7, false, thickOf(t), form, leafMulOf(t) * 1.35);
       const bark = new THREE.Mesh(g.bark, new THREE.MeshLambertMaterial({ map: this.barkMat.map, color: t.bark }));
-      const leaf = g.leaf ? new THREE.Mesh(g.leaf, new THREE.MeshLambertMaterial({ map: this.leafMat.map, alphaTest: 0.42, color: t.leaf })) : null;
+      const nd = NEEDLE_KINDS.has(t.kind);
+      const leaf = g.leaf ? new THREE.Mesh(g.leaf, new THREE.MeshLambertMaterial({ map: nd ? this.needleMat.map : this.leafMat.map, alphaTest: nd ? 0.38 : 0.42, color: t.leaf })) : null;
       scene.add(bark); if (leaf) scene.add(leaf);
       const box = new THREE.Box3().setFromObject(bark);
       if (leaf) box.union(new THREE.Box3().setFromObject(leaf));
@@ -511,6 +617,63 @@ export class Plants {
     rt.scissorTest = false;
     this.cardRT = rt;
     this.bakeMs = Math.round(performance.now() - t0);
+    renderer.setRenderTarget(prev.target);
+    renderer.setClearColor(prev.clear, prev.alpha);
+    renderer.autoClear = prev.auto;
+  }
+
+  // Pictures of a Blender tree kind (each species of that kind, 3 growth forms),
+  // taken from its full model with the game's own lights, for far away.
+  bakeGlb(renderer, kind) {
+    const T = this.flora.tree(kind);
+    if (!T) return;
+    const GROWS = 8, cap = COLS * GROWS;
+    if (!this.glbRT) {
+      this.glbRT = new THREE.WebGLRenderTarget(TILE * COLS, TILE * GROWS, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      this.glbCardMat = foliageLight(new THREE.MeshLambertMaterial({ map: this.glbRT.texture, alphaTest: 0.3 }), 0.25);
+      this.glbCardMat.customProgramCacheKey = () => 'tree-cards-lit';
+    }
+    const rt = this.glbRT;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.6); dl.position.set(0.3, 1, 0.6); scene.add(dl);
+    const EL = 0.3, cosE = Math.cos(EL), sinE = Math.sin(EL);
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -400, 400);
+    cam.position.set(0, 100 * sinE, 100 * cosE); cam.lookAt(0, 0, 0);
+    const prev = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
+    renderer.autoClear = false;
+    TYPES.forEach((t, id) => {
+      if (!t.tree || t.kind !== kind) return;
+      [-1, 0, 1].forEach((form) => {
+        if (this.glbTile >= cap) return;
+        const list = T.forms[FORM_NAMES[form + 1]] || T.forms.open, F = list && list[0];
+        if (!F || !F.lod0) return;
+        const tint = (hex) => (T.tinted ? hex : 0xffffff);
+        const objs = [];
+        if (F.lod0.bark) objs.push(new THREE.Mesh(F.lod0.bark, new THREE.MeshLambertMaterial({ map: T.barkMat.map, vertexColors: true, color: tint(t.bark) })));
+        if (F.lod0.leaf) objs.push(new THREE.Mesh(F.lod0.leaf, new THREE.MeshLambertMaterial({ map: T.leafMap, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, color: tint(t.leaf) })));
+        const box = new THREE.Box3();
+        for (const o of objs) { scene.add(o); box.union(new THREE.Box3().setFromObject(o)); }
+        const W = 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z), Ht = box.max.y;
+        const vis = Ht * cosE + W * sinE, S = Math.max(W, vis) * 1.04;
+        cam.left = -S / 2; cam.right = S / 2; cam.bottom = -W * 0.5 * sinE - 0.02 * S; cam.top = cam.bottom + S; cam.updateProjectionMatrix();
+        const yb = cam.bottom / cosE, yt = cam.top / cosE;
+        const col = this.glbTile % COLS, row = Math.floor(this.glbTile / COLS);
+        rt.viewport.set(col * TILE, row * TILE, TILE, TILE);
+        rt.scissor.set(col * TILE, row * TILE, TILE, TILE);
+        rt.scissorTest = true;
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(new THREE.Color(t.leaf), 0);
+        renderer.clear();
+        renderer.render(scene, cam);
+        for (const o of objs) { scene.remove(o); o.material.dispose(); }
+        const key = id * 3 + form + 1, old = this.glbCards.get(key);
+        if (old) { this.group.remove(old.mesh); old.mesh.dispose(); }
+        this.glbCards.set(key, new Batch(cardGeometry(-S / 2, S / 2, yb, yt, col / COLS, row / GROWS, GROWS), this.glbCardMat, this.group));
+        this.glbTile++;
+      });
+    });
+    rt.scissorTest = false;
     renderer.setRenderTarget(prev.target);
     renderer.setClearColor(prev.clear, prev.alpha);
     renderer.autoClear = prev.auto;

@@ -52,6 +52,7 @@ export const TYPES = [
   // small plants
   { name: 'Grass' }, { name: 'Fern' }, { name: 'Flowers' }, { name: 'Reeds' }, { name: 'Cattails' },
   { name: 'Water lily' }, { name: 'Seagrass' }, { name: 'Cattail heads' }, { name: 'Lily flower' }, { name: 'Moss' }, { name: 'Bilberry' },
+  { name: 'Log' },                     // a fallen trunk on the forest floor
   // kelp stands on the tree lattice: it grows up to the surface, up to 25 m
   { name: 'Kelp', water: true },
 ];
@@ -358,6 +359,15 @@ export function placePlants(shape, res, ox, oy, oz, s) {
       if (crowns) crowns.push(px, py, pz, cr);
       return;
     }
+    // under a closed canopy: young trees waiting in the shade for a gap
+    if (k === 1 && cc > 0.55 && !bank && rnd(h, 12) < 0.06 * smooth(0.45, 0.8, cover)) {
+      const sap = chooseTree(T, M, ground, false, tropic, rnd(h, 10));
+      if (sap >= 0) {
+        const cr = pushTree(out, sap, px, py, pz, rnd(h, 8), rnd(h, 9), yaw, level, k, 1, 0.9, 0.05 + 0.1 * rnd(h, 11));
+        if (crowns) crowns.push(px, py, pz, cr);
+        return;
+      }
+    }
     // no tree: maybe a shrub (forest edges, dry scrub) or dwarf shrubs near the tree line
     let sid = -1, sp = 0;
     if (T < -3 && T > -22) { sid = T_ID['Dwarf willow']; sp = 0.5 * smooth(0.15, 0.4, M); }
@@ -517,7 +527,8 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
       return;
     }
     if (shade > 0.65) {
-      // closed canopy
+      // closed canopy; now and then a fallen trunk, grey with moss
+      if (rnd(h, 7) < 0.01) { out.push(T_ID.Log, px, py, pz, 0.7 + 0.6 * r2, 0.8 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0x6a5e4a : 0x5a6440, tone)); return; }
       if (tropicWet) {
         // a dark floor of rotting leaf litter: life has moved up into the trees
         if (r1 < 0.05) out.push(T_ID.Fern, px, py, pz, 0.8 + 0.6 * r2, 0.8 + 0.6 * r2, yaw, tint(0x3f7a30, tone));

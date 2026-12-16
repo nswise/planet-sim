@@ -1,0 +1,137 @@
+{
+ "about": "What plant models exist and where. Schema and rules: ASSETS.md. Kinds are the 'kind' of a species in src/floraData.js. Edit, then npm run build:world.",
+ "version": 1,
+ "shared": {
+  "plants-v0": {
+   "foliage": "assets/flora/foliage.json",
+   "foliage_c": "assets/flora/foliage_c.png",
+   "foliage_n": "assets/flora/foliage_n.png",
+   "foliage_s": "assets/flora/foliage_s.png",
+   "bark": {
+    "bark_brown_02": [
+     "assets/flora/bark/bark_brown_02_c.jpg",
+     "assets/flora/bark/bark_brown_02_n.jpg"
+    ],
+    "bark_platanus": [
+     "assets/flora/bark/bark_platanus_c.jpg",
+     "assets/flora/bark/bark_platanus_n.jpg"
+    ],
+    "pine_bark": [
+     "assets/flora/bark/pine_bark_c.jpg",
+     "assets/flora/bark/pine_bark_n.jpg"
+    ],
+    "bark_willow": [
+     "assets/flora/bark/bark_willow_c.jpg",
+     "assets/flora/bark/bark_willow_n.jpg"
+    ],
+    "fever_tree_bark": [
+     "assets/flora/bark/fever_tree_bark_c.jpg",
+     "assets/flora/bark/fever_tree_bark_n.jpg"
+    ],
+    "palm_bark": [
+     "assets/flora/bark/palm_bark_c.jpg",
+     "assets/flora/bark/palm_bark_n.jpg"
+    ]
+   }
+  }
+ },
+ "trees": {
+  "spruce": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/spruce.glb",
+   "H": 26,
+   "tile": "spruce",
+   "bark": "bark_brown_02"
+  },
+  "fir": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/fir.glb",
+   "H": 28,
+   "tile": "fir",
+   "bark": "bark_platanus"
+  },
+  "larch": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/larch.glb",
+   "H": 22,
+   "tile": "larch",
+   "bark": "pine_bark"
+  },
+  "pine": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/pine.glb",
+   "H": 24,
+   "tile": "pine",
+   "bark": "pine_bark"
+  },
+  "broadleaf": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/broadleaf.glb",
+   "H": 22,
+   "tile": "oak",
+   "bark": "bark_brown_02"
+  },
+  "beech": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/beech.glb",
+   "H": 26,
+   "tile": "broad",
+   "bark": "bark_platanus"
+  },
+  "birch": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/birch.glb",
+   "H": 18,
+   "tile": "small",
+   "bark": "bark_platanus"
+  },
+  "willow": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/willow.glb",
+   "H": 16,
+   "tile": "willow",
+   "bark": "bark_willow"
+  },
+  "acacia": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/acacia.glb",
+   "H": 12,
+   "tile": "acacia",
+   "bark": "fever_tree_bark"
+  },
+  "baobab": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/baobab.glb",
+   "H": 22,
+   "tile": "broad",
+   "bark": "bark_platanus"
+  },
+  "mangrove": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/mangrove.glb",
+   "H": 12,
+   "tile": "bigleaf",
+   "bark": "bark_brown_02"
+  },
+  "palm": {
+   "format": "plants-v0",
+   "glb": "assets/flora/trees/palm.glb",
+   "H": 18,
+   "tile": "palm",
+   "bark": "palm_bark"
+  }
+ },
+ "small": {
+  "format": "plants-v0",
+  "glb": "assets/flora/small.glb",
+  "tiles": {
+   "grass": "grass",
+   "fern": "fern",
+   "reeds": "reed",
+   "lily": "lily",
+   "kelp": "kelp",
+   "seagrass": "reed",
+   "bilberry": "small"
+  }
+ }
+}

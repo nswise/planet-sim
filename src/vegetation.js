@@ -204,11 +204,15 @@ const KINDS = {
 // for full-height trees, so their crowns stay as full).
 export function growPlant(kind, H, seed, far = false, thick = 1, form = 0, leafMul = 1) {
   let K = KINDS[kind];
+  // full-height trees (leafMul > 1, the new engine): see below
+  const full = leafMul > 1;
+  // crowded conifers shed their shaded lower branches: the live crown starts high
+  const shed = full && K.trunk >= 1 && form < 0 ? 0.35 : 0.15;
   if (form && K.kids && !K.stems) {
     const f = form, cone = K.trunk >= 1, cl = (x, a, b) => Math.min(b, Math.max(a, x));
     const tr = cone ? 1 : cl(K.trunk - (f > 0 ? 0.12 : 0.15) * f, 0.05, 0.9);
     K = { ...K, trunk: tr,
-      start: K.start.map((v, i) => (i ? v : cl(v - (f > 0 ? 0.12 : 0.15) * f, 0.02, Math.max(v, 0.72)))),
+      start: K.start.map((v, i) => (i ? v : cl(v - (f > 0 ? 0.12 : shed) * f, 0.02, Math.max(v, shed > 0.15 ? 0.75 : 0.72)))),
       len: K.len.map((v, i) => (i ? v : v * (1 + 0.22 * f) * (cone ? 1 : K.trunk / tr))),
       angle: K.angle.map((v, i) => (i ? v : v + 8 * f)) };
     thick *= 1 + 0.2 * f;
@@ -261,9 +265,8 @@ export function growPlant(kind, H, seed, far = false, thick = 1, form = 0, leafM
 
   // far away: only trunk and main limbs, with fewer, bigger leaf cards
   const levels = K.kids ? (far ? 1 : K.kids.length) : 0;
-  // full-height trees (leafMul > 1, the new engine): slimmer limbs, conifers
-  // with more needle sprays, tilted every way so they show from any side
-  const full = leafMul > 1;
+  // full-height trees: slimmer limbs, conifers with more needle sprays,
+  // tilted every way so they show from any side
   // needle sprays (tile 1) are not blown up past 1.7x, or their needles show
   // as coarse stripes: more of them instead
   const needles = full && K.leaf && K.leaf.tile === 1, sizeMul = needles ? Math.min(leafMul, 1.7) : leafMul;
@@ -312,7 +315,8 @@ export function growPlant(kind, H, seed, far = false, thick = 1, form = 0, leafM
     }
     if (K.leaf && level >= Math.min(K.leaf.from, levels)) {
       for (let j = 0; j < leafPer; j++) {
-        const pt = at(0.3 + 0.7 * rnd());
+        // (needles clothe a conifer's shoots right back to the trunk)
+        const pt = at(needles && level === 1 ? 0.08 + 0.92 * rnd() : 0.3 + 0.7 * rnd());
         const c = pt.p.add(_b.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(leafSize * 0.4));
         let ax, ay;
         if (K.leaf.flat) {
@@ -408,6 +412,19 @@ export function growPlant(kind, H, seed, far = false, thick = 1, form = 0, leafM
       }
     }
     branch(new THREE.Vector3(), UP.clone(), H * K.trunk, K.radius * H * thick, 0, 0, rnd() * 6);
+    // full-height conifers: the stubs of shed branches up the bare trunk
+    // (their own random numbers, so the living tree is unchanged)
+    if (full && K.trunk >= 1 && !far) {
+      const sr = mulberry32(seed ^ 0x51ab), top = H * K.start[0], R0 = K.radius * H * thick;
+      let az = sr() * 6.28;
+      for (let y = H * 0.06; y < top - 0.2; y += 0.22 + sr() * 0.25) {
+        az += 2.4 + (sr() - 0.5) * 0.8;
+        const r = R0 * (1 - 0.75 * (y / H)), len = 0.15 + sr() * 0.35 * (0.4 + y / top);
+        const d = new THREE.Vector3(Math.cos(az), -0.15 - sr() * 0.25, Math.sin(az)).normalize();
+        const p0 = new THREE.Vector3(Math.cos(az) * r * 0.7, y, Math.sin(az) * r * 0.7);
+        tube([{ p: p0, r: 0.025 + 0.02 * sr(), sway: 0 }, { p: p0.clone().addScaledVector(d, r * 0.3 + len), r: 0.008, sway: 0 }], 3, 0);
+      }
+    }
   }
   return { bark: bark.build(), leaf: leaf.i.length ? leaf.build() : null };
 }
