@@ -11,6 +11,12 @@ export function sheetMask(T, m, base) {
   if (T >= -14 || m <= 0.2 || base <= -20) return 0;
   return smooth(-14, -19, T) * smooth(0.2, 0.34, m) * smooth(-20, 40, base);
 }
+// The ice-sheet mask at a point, from the shape alone (no ctx): used by the
+// river ribbons so they stop where an ice sheet buries the map's streams.
+export function iceSheetAt(shape, x, y, z, base) {
+  if (base <= -20) return 0;
+  return sheetMask(shape.temperature(y, Math.max(0, base)), shape.moisture(x, y, z), base);
+}
 // Valley glaciers: valleys the ice ages shaped (glac 0..1, the map's glacial
 // work) whose mountains still rise above the snowline: the mean at the peaks
 // (Tpk) below about -6 C, and a valley floor no warmer than a few degrees.
@@ -49,8 +55,19 @@ export function iceForms(ctx, D, cl) {
   const Is = sheetMask(cl.T, cl.m, base);
   // the peaks above this valley: how high the mountains here can rise (planet.js: mountains up to ~2900 m over the floor)
   const Tpk = cl.T - LAPSE * (300 + 2600 * clamp(ctx.mnt * 1.3, 0, 1));
-  const Iv = valleyMask(cl.glac, cl.T, Tpk, cl.m);
-  const Ic = capMask(cl.Th, cl.m, h0 - base);
+  let Iv = valleyMask(cl.glac, cl.T, Tpk, cl.m);
+  let Ic = capMask(cl.Th, cl.m, h0 - base);
+  // Rivers outside the ice sheets stay open: valley glaciers and summit ice
+  // keep off a river's channel and a strip beside it, so meltwater rivers
+  // run between the ice (only the ice sheets, mean below about -14 C, bury
+  // the streams the map routes under them).
+  if (hasRiv && Is < 0.5) {
+    const hw = Math.max(riv.hw, 0.4 * ctx.minWave);
+    if (hw > 4) {
+      const f = smooth(hw + 4, hw + 30 + 0.5 * hw, riv.bd);
+      Iv *= f; Ic *= f;
+    }
+  }
   const I = Math.max(Is, Iv);
   O.sheet = Is; O.valley = Iv; O.cap = Ic; O.ice = Math.max(I, Ic);
   if (!underWater && (I > 0 || Ic > 0)) {

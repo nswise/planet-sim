@@ -4,7 +4,8 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { PlanetShape, R, RLAST, RIVER_KIND } from '../src/engine/planet.js';
-import { buildWorldMap, DS, FS } from '../src/engine/tectonics.js';
+import { buildWorldMap, DS, FS, sampleMapCubic } from '../src/engine/tectonics.js';
+import { iceSheetAt } from '../src/engine/landforms/ice-glacier.js';
 import { channelWidth } from '../src/engine/rivers.js';
 import { traceRiver, flowAt, ribbonGeometry, deltaRibbons, segmentsByTile, riverSpawn } from '../src/engine/riverribbons.js';
 
@@ -36,6 +37,8 @@ function centrePoints(nRivers, step, seed) {
     const tr = traceRiver(shape, map, A, step);
     for (let j = 2; j < tr.n - 2; j += 7) {
       const P = tr.pts, x = P[j * 4], y = P[j * 4 + 1], z = P[j * 4 + 2], t = P[j * 4 + 3];
+      // the ice sheets bury the map's streams (landforms/ice-glacier.js); the ribbons skip them too
+      if (iceSheetAt(shape, x, y, z, sampleMapCubic(map, map.height, x, y, z)) > 0) continue;
       const ax = P[j * 4 + 4] - P[j * 4 - 4], ay = P[j * 4 + 5] - P[j * 4 - 3], az = P[j * 4 + 6] - P[j * 4 - 2];
       const c = unit(y * az - z * ay, z * ax - x * az, x * ay - y * ax);
       pts.push({ A, t, x, y, z, c, hw: 0.5 * channelWidth(flowAt(map, A, t)) });

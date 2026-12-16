@@ -19,6 +19,7 @@
 import { R } from './planet.js';
 import { sampleMap, sampleMapCubic, DS, FACES, RIVER_MIN } from './tectonics.js';
 import { channelWidth } from './rivers.js';
+import { iceSheetAt } from './landforms/ice-glacier.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -232,6 +233,8 @@ export function addRiver(shape, map, A, step, origin, pos, side, riv, nrm, idx, 
     // into the sea: stop where the coast is passed
     const base = sampleMapCubic(map, map.height, x, y, z);
     if (map.ocean[B] && base < -4) { if (count) break; else continue; }
+    // under an ice sheet the stream is buried (landforms/ice-glacier.js): no strip
+    if (iceSheetAt(shape, x, y, z, base) > 0) { prevOk = false; continue; }
     const q = flowAt(map, A, t);
     let hw = 0.5 * channelWidth(q);
     if (map.estu) hw = Math.max(hw, shape.estuaryWidth(map, A, B, t, hw));
