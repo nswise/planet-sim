@@ -108,7 +108,7 @@ export class Terrain {
     if (save) saveMap(this.seed, map);
     this.shape.setMap(map);
     for (const w of this.workers) if (w !== from) w.postMessage({ type: 'map', map });
-    if (from) this.idle.push(from);
+    if (from && !this.idle.includes(from)) this.idle.push(from);
     this.map = map;
     this.ready = true;
     this.progress = '';
@@ -196,9 +196,9 @@ export class Terrain {
       const desired = this.maskFor(n, splitSet);
       if (desired !== n.mask && desired !== n.wantMask) {
         n.wantMask = desired;
-        n.remesh = true;
+        if (n.remesh !== 'building') n.remesh = true;
       }
-      if (n.remesh && n.state === 3) want.push(n);
+      if (n.remesh === true && n.state === 3) want.push(n);
     }
 
     // what's on screen
@@ -214,11 +214,18 @@ export class Terrain {
     this.plants.update(show, cam);
     this.rocks.update(show, cam);      // ROCKS hook
 
-    // build the most needed chunks first: urgent edits, coarse ones, then nearest (remeshes after initial fill)
-    want.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.remesh ? 1 : 0) - (b.remesh ? 1 : 0) || b.l - a.l || this.dist(a, cam) - this.dist(b, cam));
+    // build the most needed chunks first: urgent edits, initial chunks before mask remeshes,
+    // then smallest dist/size (refines the ground right under the player to 1 m detail first!)
+    want.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)
+      || (a.remesh ? 1 : 0) - (b.remesh ? 1 : 0)
+      || (this.dist(a, cam) / a.size) - (this.dist(b, cam) / b.size)
+      || b.l - a.l);
     if (this.workers.length) {
       this.want = want;
-      while (this.idle.length && this.dispatch(this.idle.pop()));
+      while (this.idle.length && want.length) {
+        const w = this.idle.pop();
+        if (!this.dispatch(w)) { this.idle.push(w); break; }
+      }
     } else {
       const t0 = performance.now();
       while (want.length && performance.now() - t0 < 12) {
@@ -244,7 +251,7 @@ export class Terrain {
 
   onDone(m, w) {
     if (m.type === 'progress') { if (m.gen === this.gen) this.progress = 'Shaping the planet: ' + m.msg; return; }
-    if (m.type === 'map') { if (m.gen === this.gen) this.mapReady(m.map, w); else this.idle.push(w); return; }
+    if (m.type === 'map') { if (m.gen === this.gen) this.mapReady(m.map, w); else if (!this.idle.includes(w)) this.idle.push(w); return; }
     if (m.type === 'measured') {
       const cb = this.pendingMeasure.get(m.id);
       if (cb) { this.pendingMeasure.delete(m.id); cb(m); }
@@ -252,7 +259,7 @@ export class Terrain {
     }
     if (m.gen === this.gen) { const n = this.nodes.get(m.key); if (n) this.finish(n, m.res, m.mask, m.place); }
     // straight on to the next job, without waiting for the next frame
-    if (!this.dispatch(w)) this.idle.push(w);
+    if (!this.dispatch(w) && !this.idle.includes(w)) this.idle.push(w);
   }
 
   // Give worker w the most needed chunk still waiting; false if there is none.
@@ -262,7 +269,7 @@ export class Terrain {
       const n = want.shift();
       if (!this.nodes.has(n.key)) continue;
       const isInitial = n.state === 1;
-      const isRemesh = n.state === 3 && n.remesh;
+      const isRemesh = n.state === 3 && n.remesh === true;
       if (!isInitial && !isRemesh) continue;
       const doPlace = isInitial || n.urgent;
       const mask = n.wantMask || NO_FINER;
@@ -278,7 +285,7 @@ export class Terrain {
   finish(n, res, mask = NO_FINER, doPlace = true) {
     n.state = 3;
     n.mask = mask;
-    if (n.remesh === 'building') n.remesh = false;
+    if (n.remesh === 'building') n.remesh = n.wantMask !== mask;
     else if (n.remesh === true && n.wantMask === mask) n.remesh = false;
     const oldGroup = n.group;
     const wasVisible = oldGroup ? oldGroup.visible : false;

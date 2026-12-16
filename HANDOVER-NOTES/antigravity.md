@@ -31,6 +31,13 @@
    - Verified real karst caves and layered overhangs exist in `Talveno` (e.g. `lat=30.492, lon=8.504` opens directly into a walkable cave 3 m below surface altitude).
    - Exposed `window.__modifyTerrain` and `window.__moon.modifyTerrain`.
 
+5. **Critical playability fixes: worker-leak deadlock, inverted controls, and ground launch**
+   - Fixed a critical worker-leak bug in `src/engine/lod.js` where `while (this.idle.length && this.dispatch(this.idle.pop()))` permanently dropped idle workers whenever `want.length < this.idle.length` (e.g. starting in orbit), freezing the world at 8 coarse orbit chunks (`0 building · 31 waiting`) with a flat blurry sphere miles beneath the height floor.
+   - Fixed `n.remesh` truthiness checks (`n.remesh === true` instead of `n.remesh`, since `'building'` is truthy), guarded duplicate idle pushes across seed changes, and prioritized chunk streaming by angular proximity (`dist / size`) so the ground directly under the player refines to 1 m detail first (~5 s).
+   - Fixed inverted horizontal controls in `src/engine/main.js` (`E.crossVectors(N, U)` instead of `U × N`, matching screen-right `Rt = F × U` so mouse right/left and A/D/Arrows all align).
+   - Updated default launch (`world.html` with no URL hash) to start on sunlit, hilly ground in Walking mode (`alt = 2 m`) with local afternoon sun, improved `Walk (G)` to settle smoothly onto ground from any flying height, improved `Somewhere on land` to choose sunlit land, and tightened `meshFloorAndCeil` (`+0.8 m`, `near = 0.01`) for smooth walking over slopes and chunk refinements.
+   - Verified end-to-end in headless Edge (RTX GPU): bare `world.html` loads 1 m ground detail in 5 s and finishes all 1,068 chunks (`0 building · 0 waiting`, 6/6 idle workers, 198k plants, 5.1k rocks), W/A/S/D and mouse look directions match screen axes, and cold-boot orbit (`#alt=3500000`) settles cleanly at 279 chunks (`0 building · 0 waiting`).
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender species & small plants**

@@ -67,34 +67,46 @@ function placeAt(latD, lonD, alt) {
   const g = Math.max(0, terrain.groundHeight(pos.x, pos.y, pos.z));
   pos.multiplyScalar(R + g + alt);
 }
-let yaw = num('yaw', 0) * deg, pitch = num('pitch', num('alt', 9e6) > 2e5 ? -89 : -15) * deg;
-// start on land: the given place, or the first coast found near 22° N, 30° E
-let lat0 = num('lat', 22), lon0 = num('lon', 30);
+let hour = num('hour', 40);                 // 0 = midnight at longitude 0
+const hasAlt = params.has('alt');
+let yaw = num('yaw', 0) * deg, pitch = num('pitch', hasAlt && num('alt', 2) > 2e5 ? -89 : -6) * deg;
+// start on sunlit hilly land in walking mode by default (unless #alt= or #walk=0 is specified)
+let lat0 = num('lat', 28), lon0 = num('lon', -16);
+let walking = params.has('walk') ? params.get('walk') === '1' : (!hasAlt || num('alt', 2) < 20);
 function startPlace() {
   if (!params.has('lat')) {
-    search: for (let ring = 0; ring < 60; ring++) for (let k = 0; k < 12 + ring * 6; k++) {
-      const a = (k / (12 + ring * 6)) * Math.PI * 2, la = 22 + ring * 0.5 * Math.sin(a), lo = 30 + ring * 0.5 * Math.cos(a);
+    let best = null, bestScore = -1;
+    search: for (let ring = 0; ring < 45; ring++) for (let k = 0; k < 12 + ring * 6; k++) {
+      const a = (k / (12 + ring * 6)) * Math.PI * 2, la = 28 + ring * 0.5 * Math.sin(a), lo = -16 + ring * 0.5 * Math.cos(a);
       const d = [Math.cos(la * deg) * Math.cos(lo * deg), Math.sin(la * deg), Math.cos(la * deg) * Math.sin(lo * deg)];
-      if (terrain.groundHeight(...d) > 350) { lat0 = la; lon0 = lo; break search; }
+      const h = terrain.groundHeight(...d);
+      if (h < 80 || h > 1100) continue;
+      // prefer scenic rolling hills / wooded valleys with visible relief nearby
+      const dN = [Math.cos((la + 0.008) * deg) * Math.cos(lo * deg), Math.sin((la + 0.008) * deg), Math.cos((la + 0.008) * deg) * Math.sin(lo * deg)];
+      const dE = [Math.cos(la * deg) * Math.cos((lo + 0.008) * deg), Math.sin(la * deg), Math.cos(la * deg) * Math.sin((lo + 0.008) * deg)];
+      const relief = Math.abs(terrain.groundHeight(...dN) - h) + Math.abs(terrain.groundHeight(...dE) - h);
+      if (relief > bestScore) { bestScore = relief; best = [la, lo]; }
+      if (relief > 45) break search;
     }
+    if (best) { lat0 = best[0]; lon0 = best[1]; }
   }
-  placeAt(lat0, lon0, num('alt', 9e6));
+  if (!params.has('hour')) hour = (((180 - lon0) / 360) * DAY_HOURS + 3.5 + DAY_HOURS) % DAY_HOURS;
+  placeAt(lat0, lon0, num('alt', walking ? 2 : 9e6));
 }
 // the planet's shape (plates, erosion, rivers) takes a few seconds to work out
 let placed = false;
 terrain.onReady = () => { if (!placed) { placed = true; startPlace(); } };
-if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', 9e6));
-let walking = params.get('walk') === '1';
+if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walking ? 2 : 9e6));
 let vUp = 0, onGround = false, speedMul = 1;
 
-// local directions: up (away from the centre), north, east
+// local directions: up (away from the centre), north, east (right-handed: E = N x U = screen right when facing N)
 const U = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3(), F = new THREE.Vector3(), Rt = new THREE.Vector3();
 function frame() {
   U.copy(pos).normalize();
   N.set(0, 1, 0).addScaledVector(U, -U.y);
   if (N.lengthSq() < 1e-8) N.set(1, 0, 0).addScaledVector(U, -U.x);
   N.normalize();
-  E.crossVectors(U, N);
+  E.crossVectors(N, U);
   F.copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw)).multiplyScalar(Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
   Rt.crossVectors(F, U).normalize();
 }
@@ -102,7 +114,6 @@ function frame() {
 // ---------- time and sun ----------
 // The moon is locked to the gas giant, not the sun: it turns once per 108 h
 // orbit, so every place gets day and night (about 54 h each).
-let hour = num('hour', 40);                 // 0 = midnight at longitude 0
 let timeScale = 60;                         // game seconds per real second
 const sunDir = new THREE.Vector3();
 function sunAt(h) {
@@ -131,9 +142,9 @@ function toggleWalk() {
   if (walking) {
     const g = terrain.groundHeight(U.x, U.y, U.z);
     const alt = pos.length() - R - Math.max(g, 0);
-    if (alt > 3000) { // drop down from the sky to the ground below
+    if (alt > 15) { // place smoothly onto the ground below
       pos.copy(U).multiplyScalar(R + Math.max(g, 0) + 1.7);
-      pitch = -0.1;
+      pitch = -0.08;
     }
     vUp = 0;
   }
@@ -147,10 +158,18 @@ $('go').onclick = () => {
   location.hash = `seed=${encodeURIComponent(s)}`;
 };
 $('land').onclick = () => {
-  for (let i = 0; i < 500; i++) {
-    const z = Math.random() * 1.6 - 0.8, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - z * z);
-    const h = terrain.groundHeight(r * Math.cos(a), z, r * Math.sin(a));
-    if (h > 30) { pos.set(r * Math.cos(a), z, r * Math.sin(a)).multiplyScalar(R + h + 300); pitch = -0.25; break; }
+  // pick a sunlit land spot with real topography (avoiding pitch-black night)
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 400; i++) {
+    const z = Math.random() * 1.4 - 0.7, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+    const dx = r * Math.cos(a), dy = z, dz = r * Math.sin(a);
+    if (pass === 0 && dx * sunDir.x + dy * sunDir.y + dz * sunDir.z < 0.3) continue;
+    const h = terrain.groundHeight(dx, dy, dz);
+    if (h > 40 && h < 2200) {
+      pos.set(dx, dy, dz).multiplyScalar(R + h + (walking ? 1.7 : 150));
+      pitch = walking ? -0.08 : -0.2;
+      vUp = 0;
+      return;
+    }
   }
 };
 for (const [id, sc] of [['tPause', 0], ['tNormal', 60], ['tFast', 3600]]) $(id).onclick = () => { timeScale = sc; };
@@ -188,14 +207,14 @@ function meshFloorAndCeil(r, u) {
     for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) walkNear.push(c);
   }
   if (!walkNear.length) return null;
-  // Cast down from slightly above head/chest (+0.4 m) to find the real floor under feet
-  walkOrig.copy(u).multiplyScalar(0.4);
+  // Cast down from slightly above head (+0.8 m) to find the real floor under feet
+  walkOrig.copy(u).multiplyScalar(0.8);
   walkDir.copy(u).negate();
   walkRay.set(walkOrig, walkDir);
-  walkRay.near = 0.5; walkRay.far = 30;
+  walkRay.near = 0.01; walkRay.far = 30;
   const down = walkRay.intersectObjects(walkNear, false);
   let floorR = null;
-  if (down.length) floorR = r + 0.4 - down[0].distance + 1.7;
+  if (down.length) floorR = r + 0.8 - down[0].distance + 1.7;
   // Cast up from eye to detect a cave ceiling right overhead
   walkOrig.set(0, 0, 0);
   walkRay.set(walkOrig, u);
@@ -236,8 +255,8 @@ function step() {
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
     const fw = new THREE.Vector3().copy(N).multiplyScalar(Math.cos(yaw)).addScaledVector(E, Math.sin(yaw));
     const mv = new THREE.Vector3();
-    if (keys.KeyW) mv.add(fw); if (keys.KeyS) mv.sub(fw);
-    if (keys.KeyD) mv.add(Rt); if (keys.KeyA) mv.sub(Rt);
+    if (keys.KeyW || keys.ArrowUp) mv.add(fw); if (keys.KeyS || keys.ArrowDown) mv.sub(fw);
+    if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
     pos.setLength(r);
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
@@ -252,8 +271,8 @@ function step() {
     // flying: speed grows with height, from walking pace near the ground to 1000s of km/s in orbit
     const sp = Math.max(5, Math.min(3e6, alt * 0.9)) * speedMul * (keys.ShiftLeft ? 4 : 1);
     const mv = new THREE.Vector3();
-    if (keys.KeyW) mv.add(F); if (keys.KeyS) mv.sub(F);
-    if (keys.KeyD) mv.add(Rt); if (keys.KeyA) mv.sub(Rt);
+    if (keys.KeyW || keys.ArrowUp) mv.add(F); if (keys.KeyS || keys.ArrowDown) mv.sub(F);
+    if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
     if (keys.Space) mv.add(U); if (keys.KeyC || keys.ControlLeft) mv.sub(U);
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
     const minR = R + Math.max(gH, -1e9) + 1.5;
@@ -396,5 +415,5 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, R, LEVELS, modifyTerrain: ModifyTerrain };
+window.__moon = { terrain, pos, camera, R, LEVELS, modifyTerrain: ModifyTerrain };
 window.__modifyTerrain = ModifyTerrain;
