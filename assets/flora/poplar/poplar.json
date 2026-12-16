@@ -1,0 +1,330 @@
+{
+ "species": "poplar",
+ "name": "Black poplar (Populus nigra)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 30.55,
+   "crown_radius": 4.86,
+   "lods": {
+    "lod0": {
+     "node": "poplar_forest_1_lod0",
+     "triangles": 8799,
+     "bark_triangles": 1599,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_forest_1_lod1",
+     "triangles": 1614,
+     "bark_triangles": 138,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.6
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 31.22,
+   "crown_radius": 5.01,
+   "lods": {
+    "lod0": {
+     "node": "poplar_forest_2_lod0",
+     "triangles": 9006,
+     "bark_triangles": 1806,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_forest_2_lod1",
+     "triangles": 1626,
+     "bark_triangles": 150,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.58
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 30.75,
+   "crown_radius": 4.74,
+   "lods": {
+    "lod0": {
+     "node": "poplar_forest_3_lod0",
+     "triangles": 8701,
+     "bark_triangles": 1501,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_forest_3_lod1",
+     "triangles": 1626,
+     "bark_triangles": 150,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.54
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 27.43,
+   "crown_radius": 9.69,
+   "lods": {
+    "lod0": {
+     "node": "poplar_open_1_lod0",
+     "triangles": 12974,
+     "bark_triangles": 5774,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_open_1_lod1",
+     "triangles": 1671,
+     "bark_triangles": 195,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 1.2
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 27.09,
+   "crown_radius": 10.49,
+   "lods": {
+    "lod0": {
+     "node": "poplar_open_2_lod0",
+     "triangles": 13825,
+     "bark_triangles": 6625,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_open_2_lod1",
+     "triangles": 1730,
+     "bark_triangles": 254,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 1.13
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 24.86,
+   "crown_radius": 9.02,
+   "lods": {
+    "lod0": {
+     "node": "poplar_open_3_lod0",
+     "triangles": 11649,
+     "bark_triangles": 4449,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "poplar_open_3_lod1",
+     "triangles": 1641,
+     "bark_triangles": 165,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 1.1
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.636326253414154,
+    0.636326253414154
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.6698905825614929,
+    0.6698905825614929
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.6474306583404541,
+    0.6474306583404541
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.6608940362930298,
+    0.6608940362930298
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "poplar_leaf_c.png",
+  "leaf_n": "poplar_leaf_n.jpg",
+  "leaf_s": "poplar_leaf_s.png"
+ },
+ "bark_source": "bark_willow_02",
+ "card_source": "LeafSet023",
+ "glb": "assets/flora/poplar/poplar.glb",
+ "glb_bytes": 6529804,
+ "impostor": {
+  "color": "poplar_impostor_c.png",
+  "normal": "poplar_impostor_n.png",
+  "cell_px": 256,
+  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
+  "columns": 9,
+  "rows": 6,
+  "row_ids": [
+   "forest_1",
+   "forest_2",
+   "forest_3",
+   "open_1",
+   "open_2",
+   "open_3"
+  ],
+  "frames": [
+   {
+    "side": 31.164981842041016,
+    "top": 9.919517517089844,
+    "height": 30.553903579711914,
+    "radius": 4.862508773803711,
+    "side_box": [
+     -15.582490921020508,
+     0.0,
+     15.582490921020508,
+     31.164981842041016
+    ],
+    "top_box": [
+     -4.959758758544922,
+     -4.959758758544922,
+     4.959758758544922,
+     4.959758758544922
+    ]
+   },
+   {
+    "side": 31.840534210205078,
+    "top": 10.226349830627441,
+    "height": 31.216211318969727,
+    "radius": 5.012916564941406,
+    "side_box": [
+     -15.920267105102539,
+     0.0,
+     15.920267105102539,
+     31.840534210205078
+    ],
+    "top_box": [
+     -5.113174915313721,
+     -5.113174915313721,
+     5.113174915313721,
+     5.113174915313721
+    ]
+   },
+   {
+    "side": 31.36534881591797,
+    "top": 9.6597318649292,
+    "height": 30.750343322753906,
+    "radius": 4.735162734985352,
+    "side_box": [
+     -15.682674407958984,
+     0.0,
+     15.682674407958984,
+     31.36534881591797
+    ],
+    "top_box": [
+     -4.8298659324646,
+     -4.8298659324646,
+     4.8298659324646,
+     4.8298659324646
+    ]
+   },
+   {
+    "side": 27.974088668823242,
+    "top": 19.760074615478516,
+    "height": 27.42557716369629,
+    "radius": 9.686311721801758,
+    "side_box": [
+     -13.987044334411621,
+     0.0,
+     13.987044334411621,
+     27.974088668823242
+    ],
+    "top_box": [
+     -9.880037307739258,
+     -9.880037307739258,
+     9.880037307739258,
+     9.880037307739258
+    ]
+   },
+   {
+    "side": 27.630401611328125,
+    "top": 21.39044761657715,
+    "height": 27.0886287689209,
+    "radius": 10.485513687133789,
+    "side_box": [
+     -13.815200805664062,
+     0.0,
+     13.815200805664062,
+     27.630401611328125
+    ],
+    "top_box": [
+     -10.695223808288574,
+     -10.695223808288574,
+     10.695223808288574,
+     10.695223808288574
+    ]
+   },
+   {
+    "side": 25.3555908203125,
+    "top": 18.40343475341797,
+    "height": 24.858423233032227,
+    "radius": 9.021291732788086,
+    "side_box": [
+     -12.67779541015625,
+     0.0,
+     12.67779541015625,
+     25.3555908203125
+    ],
+    "top_box": [
+     -9.201717376708984,
+     -9.201717376708984,
+     9.201717376708984,
+     9.201717376708984
+    ]
+   }
+  ]
+ }
+}

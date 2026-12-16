@@ -1,0 +1,330 @@
+{
+ "species": "baobab",
+ "name": "African baobab (Adansonia digitata)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 22.39,
+   "crown_radius": 9.79,
+   "lods": {
+    "lod0": {
+     "node": "baobab_forest_1_lod0",
+     "triangles": 10544,
+     "bark_triangles": 6144,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_forest_1_lod1",
+     "triangles": 1906,
+     "bark_triangles": 372,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 2.0
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 23.97,
+   "crown_radius": 9.34,
+   "lods": {
+    "lod0": {
+     "node": "baobab_forest_2_lod0",
+     "triangles": 9893,
+     "bark_triangles": 5493,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_forest_2_lod1",
+     "triangles": 1871,
+     "bark_triangles": 337,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 2.11
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 21.7,
+   "crown_radius": 10.46,
+   "lods": {
+    "lod0": {
+     "node": "baobab_forest_3_lod0",
+     "triangles": 10529,
+     "bark_triangles": 6129,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_forest_3_lod1",
+     "triangles": 1897,
+     "bark_triangles": 363,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 1.92
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 18.37,
+   "crown_radius": 11.72,
+   "lods": {
+    "lod0": {
+     "node": "baobab_open_1_lod0",
+     "triangles": 10740,
+     "bark_triangles": 6340,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_open_1_lod1",
+     "triangles": 1943,
+     "bark_triangles": 409,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 2.2
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 16.63,
+   "crown_radius": 11.13,
+   "lods": {
+    "lod0": {
+     "node": "baobab_open_2_lod0",
+     "triangles": 10994,
+     "bark_triangles": 6594,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_open_2_lod1",
+     "triangles": 1858,
+     "bark_triangles": 324,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 2.1
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 19.31,
+   "crown_radius": 11.4,
+   "lods": {
+    "lod0": {
+     "node": "baobab_open_3_lod0",
+     "triangles": 10505,
+     "bark_triangles": 6105,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "baobab_open_3_lod1",
+     "triangles": 1879,
+     "bark_triangles": 345,
+     "foliage_triangles": 1534
+    }
+   },
+   "dbh": 2.12
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.559610903263092,
+    0.559610903263092
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.6572818160057068,
+    0.6572818160057068
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.5611402988433838,
+    0.5611402988433838
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.5634016990661621,
+    0.5634016990661621
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "baobab_leaf_c.png",
+  "leaf_n": "baobab_leaf_n.jpg",
+  "leaf_s": "baobab_leaf_s.png"
+ },
+ "bark_source": "japanese_sycamore",
+ "card_source": "LeafSet018",
+ "glb": "assets/flora/baobab/baobab.glb",
+ "glb_bytes": 5753148,
+ "impostor": {
+  "color": "baobab_impostor_c.png",
+  "normal": "baobab_impostor_n.png",
+  "cell_px": 256,
+  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
+  "columns": 9,
+  "rows": 6,
+  "row_ids": [
+   "forest_1",
+   "forest_2",
+   "forest_3",
+   "open_1",
+   "open_2",
+   "open_3"
+  ],
+  "frames": [
+   {
+    "side": 22.833349227905273,
+    "top": 19.978734970092773,
+    "height": 22.385637283325195,
+    "radius": 9.793498039245605,
+    "side_box": [
+     -11.416674613952637,
+     0.0,
+     11.416674613952637,
+     22.833349227905273
+    ],
+    "top_box": [
+     -9.989367485046387,
+     -9.989367485046387,
+     9.989367485046387,
+     9.989367485046387
+    ]
+   },
+   {
+    "side": 24.446245193481445,
+    "top": 19.04876708984375,
+    "height": 23.966907501220703,
+    "radius": 9.337631225585938,
+    "side_box": [
+     -12.223122596740723,
+     0.0,
+     12.223122596740723,
+     24.446245193481445
+    ],
+    "top_box": [
+     -9.524383544921875,
+     -9.524383544921875,
+     9.524383544921875,
+     9.524383544921875
+    ]
+   },
+   {
+    "side": 22.129940032958984,
+    "top": 21.337886810302734,
+    "height": 21.696020126342773,
+    "radius": 10.459748268127441,
+    "side_box": [
+     -11.064970016479492,
+     0.0,
+     11.064970016479492,
+     22.129940032958984
+    ],
+    "top_box": [
+     -10.668943405151367,
+     -10.668943405151367,
+     10.668943405151367,
+     10.668943405151367
+    ]
+   },
+   {
+    "side": 23.904502868652344,
+    "top": 23.904502868652344,
+    "height": 18.370698928833008,
+    "radius": 11.717893600463867,
+    "side_box": [
+     -11.952251434326172,
+     0.0,
+     11.952251434326172,
+     23.904502868652344
+    ],
+    "top_box": [
+     -11.952251434326172,
+     -11.952251434326172,
+     11.952251434326172,
+     11.952251434326172
+    ]
+   },
+   {
+    "side": 22.701763153076172,
+    "top": 22.701763153076172,
+    "height": 16.62849235534668,
+    "radius": 11.128315925598145,
+    "side_box": [
+     -11.350881576538086,
+     0.0,
+     11.350881576538086,
+     22.701763153076172
+    ],
+    "top_box": [
+     -11.350881576538086,
+     -11.350881576538086,
+     11.350881576538086,
+     11.350881576538086
+    ]
+   },
+   {
+    "side": 23.257360458374023,
+    "top": 23.257360458374023,
+    "height": 19.311359405517578,
+    "radius": 11.400667190551758,
+    "side_box": [
+     -11.628680229187012,
+     0.0,
+     11.628680229187012,
+     23.257360458374023
+    ],
+    "top_box": [
+     -11.628680229187012,
+     -11.628680229187012,
+     11.628680229187012,
+     11.628680229187012
+    ]
+   }
+  ]
+ }
+}

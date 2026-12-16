@@ -51,18 +51,18 @@
    "bark": "bark_platanus"
   },
   "larch": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/larch.glb",
-   "H": 22,
-   "tile": "larch",
-   "bark": "pine_bark"
+   "format": "blender-v1",
+   "dir": "assets/flora/larch",
+   "glb": "larch.glb",
+   "meta": "larch.json",
+   "species": "European larch (Larix decidua)"
   },
   "pine": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/pine.glb",
-   "H": 24,
-   "tile": "pine",
-   "bark": "pine_bark"
+   "format": "blender-v1",
+   "dir": "assets/flora/pine",
+   "glb": "pine.glb",
+   "meta": "pine.json",
+   "species": "Scots pine (Pinus sylvestris)"
   },
   "broadleaf": {
    "format": "blender-v1",
@@ -72,53 +72,88 @@
    "species": "Pedunculate oak (Quercus robur)"
   },
   "beech": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/beech.glb",
-   "H": 26,
-   "tile": "broad",
-   "bark": "bark_platanus"
+   "format": "blender-v1",
+   "dir": "assets/flora/beech",
+   "glb": "beech.glb",
+   "meta": "beech.json",
+   "species": "European beech (Fagus sylvatica)"
   },
   "birch": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/birch.glb",
-   "H": 18,
-   "tile": "small",
-   "bark": "bark_platanus"
+   "format": "blender-v1",
+   "dir": "assets/flora/birch",
+   "glb": "birch.glb",
+   "meta": "birch.json",
+   "species": "Silver birch (Betula pendula)"
   },
   "willow": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/willow.glb",
-   "H": 16,
-   "tile": "willow",
-   "bark": "bark_willow"
+   "format": "blender-v1",
+   "dir": "assets/flora/willow",
+   "glb": "willow.glb",
+   "meta": "willow.json",
+   "species": "White willow (Salix alba) / weeping willow when open-grown"
   },
   "acacia": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/acacia.glb",
-   "H": 12,
-   "tile": "acacia",
-   "bark": "fever_tree_bark"
+   "format": "blender-v1",
+   "dir": "assets/flora/acacia",
+   "glb": "acacia.glb",
+   "meta": "acacia.json",
+   "species": "Umbrella thorn acacia (Vachellia tortilis)"
   },
   "baobab": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/baobab.glb",
-   "H": 22,
-   "tile": "broad",
-   "bark": "bark_platanus"
+   "format": "blender-v1",
+   "dir": "assets/flora/baobab",
+   "glb": "baobab.glb",
+   "meta": "baobab.json",
+   "species": "African baobab (Adansonia digitata)"
   },
   "mangrove": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/mangrove.glb",
-   "H": 12,
-   "tile": "bigleaf",
-   "bark": "bark_brown_02"
+   "format": "blender-v1",
+   "dir": "assets/flora/mangrove",
+   "glb": "mangrove.glb",
+   "meta": "mangrove.json",
+   "species": "Red mangrove (Rhizophora)"
   },
   "palm": {
-   "format": "plants-v0",
-   "glb": "assets/flora/trees/palm.glb",
-   "H": 18,
-   "tile": "palm",
-   "bark": "palm_bark"
+   "format": "blender-v1",
+   "dir": "assets/flora/coconut",
+   "glb": "coconut.glb",
+   "meta": "coconut.json",
+   "species": "Coconut palm (Cocos nucifera)"
+  },
+  "maple": {
+   "format": "blender-v1",
+   "dir": "assets/flora/maple",
+   "glb": "maple.glb",
+   "meta": "maple.json",
+   "species": "Sycamore maple (Acer pseudoplatanus)"
+  },
+  "poplar": {
+   "format": "blender-v1",
+   "dir": "assets/flora/poplar",
+   "glb": "poplar.glb",
+   "meta": "poplar.json",
+   "species": "Black poplar (Populus nigra)"
+  },
+  "emergent": {
+   "format": "blender-v1",
+   "dir": "assets/flora/emergent",
+   "glb": "emergent.glb",
+   "meta": "emergent.json",
+   "species": "Rainforest emergent (kapok-like, Ceiba pentandra)"
+  },
+  "date": {
+   "format": "blender-v1",
+   "dir": "assets/flora/date",
+   "glb": "date.glb",
+   "meta": "date.json",
+   "species": "Date palm (Phoenix dactylifera)"
+  },
+  "dwarf": {
+   "format": "blender-v1",
+   "dir": "assets/flora/dwarfshrub",
+   "glb": "dwarfshrub.glb",
+   "meta": "dwarfshrub.json",
+   "species": "Tree-line dwarf shrub (dwarf birch / willow scrub)"
   }
  },
  "small": {

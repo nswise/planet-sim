@@ -1,0 +1,317 @@
+{
+ "species": "coconut",
+ "name": "Coconut palm (Cocos nucifera)",
+ "engine": "palm",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 27.83,
+   "crown_radius": 6.27,
+   "lods": {
+    "lod0": {
+     "node": "coconut_forest_1_lod0",
+     "triangles": 1800,
+     "bark_triangles": 456,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_forest_1_lod1",
+     "triangles": 388,
+     "bark_triangles": 108,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.3
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 26.71,
+   "crown_radius": 6.18,
+   "lods": {
+    "lod0": {
+     "node": "coconut_forest_2_lod0",
+     "triangles": 1800,
+     "bark_triangles": 456,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_forest_2_lod1",
+     "triangles": 388,
+     "bark_triangles": 108,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.31
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 25.53,
+   "crown_radius": 6.57,
+   "lods": {
+    "lod0": {
+     "node": "coconut_forest_3_lod0",
+     "triangles": 1848,
+     "bark_triangles": 504,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_forest_3_lod1",
+     "triangles": 388,
+     "bark_triangles": 108,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.29
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 18.22,
+   "crown_radius": 7.34,
+   "lods": {
+    "lod0": {
+     "node": "coconut_open_1_lod0",
+     "triangles": 1704,
+     "bark_triangles": 360,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_open_1_lod1",
+     "triangles": 352,
+     "bark_triangles": 72,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.34
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 17.44,
+   "crown_radius": 7.79,
+   "lods": {
+    "lod0": {
+     "node": "coconut_open_2_lod0",
+     "triangles": 1656,
+     "bark_triangles": 312,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_open_2_lod1",
+     "triangles": 340,
+     "bark_triangles": 60,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.36
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 19.11,
+   "crown_radius": 8.71,
+   "lods": {
+    "lod0": {
+     "node": "coconut_open_3_lod0",
+     "triangles": 1704,
+     "bark_triangles": 360,
+     "foliage_triangles": 1344
+    },
+    "lod1": {
+     "node": "coconut_open_3_lod1",
+     "triangles": 352,
+     "bark_triangles": 72,
+     "foliage_triangles": 280
+    }
+   },
+   "dbh": 0.37
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.375,
+    1.0
+   ],
+   "size": [
+    2.157471179962158,
+    5.753256320953369
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.375,
+    0.0,
+    0.75,
+    1.0
+   ],
+   "size": [
+    2.158881187438965,
+    5.757016181945801
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.75,
+    0.0,
+    1.0,
+    1.0
+   ],
+   "size": [
+    1.521710991859436,
+    6.086843967437744
+   ],
+   "variant": "dead"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "coconut_leaf_c.png",
+  "leaf_n": "coconut_leaf_n.jpg",
+  "leaf_s": "coconut_leaf_s.png"
+ },
+ "bark_source": "palm_bark",
+ "card_source": "modelled in Blender (palm)",
+ "glb": "assets/flora/coconut/coconut.glb",
+ "glb_bytes": 2092736,
+ "impostor": {
+  "color": "coconut_impostor_c.png",
+  "normal": "coconut_impostor_n.png",
+  "cell_px": 256,
+  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
+  "columns": 9,
+  "rows": 6,
+  "row_ids": [
+   "forest_1",
+   "forest_2",
+   "forest_3",
+   "open_1",
+   "open_2",
+   "open_3"
+  ],
+  "frames": [
+   {
+    "side": 28.384374618530273,
+    "top": 12.793099403381348,
+    "height": 27.827817916870117,
+    "radius": 6.271127223968506,
+    "side_box": [
+     -14.192187309265137,
+     0.0,
+     14.192187309265137,
+     28.384374618530273
+    ],
+    "top_box": [
+     -6.396549701690674,
+     -6.396549701690674,
+     6.396549701690674,
+     6.396549701690674
+    ]
+   },
+   {
+    "side": 27.248559951782227,
+    "top": 12.601056098937988,
+    "height": 26.714275360107422,
+    "radius": 6.17698860168457,
+    "side_box": [
+     -13.624279975891113,
+     0.0,
+     13.624279975891113,
+     27.248559951782227
+    ],
+    "top_box": [
+     -6.300528049468994,
+     -6.300528049468994,
+     6.300528049468994,
+     6.300528049468994
+    ]
+   },
+   {
+    "side": 26.04387855529785,
+    "top": 13.393306732177734,
+    "height": 25.533214569091797,
+    "radius": 6.565346717834473,
+    "side_box": [
+     -13.021939277648926,
+     0.0,
+     13.021939277648926,
+     26.04387855529785
+    ],
+    "top_box": [
+     -6.696653366088867,
+     -6.696653366088867,
+     6.696653366088867,
+     6.696653366088867
+    ]
+   },
+   {
+    "side": 18.588226318359375,
+    "top": 14.98267650604248,
+    "height": 18.223751068115234,
+    "radius": 7.344449520111084,
+    "side_box": [
+     -9.294113159179688,
+     0.0,
+     9.294113159179688,
+     18.588226318359375
+    ],
+    "top_box": [
+     -7.49133825302124,
+     -7.49133825302124,
+     7.49133825302124,
+     7.49133825302124
+    ]
+   },
+   {
+    "side": 17.785053253173828,
+    "top": 15.890168190002441,
+    "height": 17.43632698059082,
+    "radius": 7.789298057556152,
+    "side_box": [
+     -8.892526626586914,
+     0.0,
+     8.892526626586914,
+     17.785053253173828
+    ],
+    "top_box": [
+     -7.945084095001221,
+     -7.945084095001221,
+     7.945084095001221,
+     7.945084095001221
+    ]
+   },
+   {
+    "side": 19.49241828918457,
+    "top": 17.76363182067871,
+    "height": 19.110214233398438,
+    "radius": 8.707662582397461,
+    "side_box": [
+     -9.746209144592285,
+     0.0,
+     9.746209144592285,
+     19.49241828918457
+    ],
+    "top_box": [
+     -8.881815910339355,
+     -8.881815910339355,
+     8.881815910339355,
+     8.881815910339355
+    ]
+   }
+  ]
+ }
+}

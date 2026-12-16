@@ -1,0 +1,330 @@
+{
+ "species": "mangrove",
+ "name": "Red mangrove (Rhizophora)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 14.1,
+   "crown_radius": 4.09,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_forest_1_lod0",
+     "triangles": 10030,
+     "bark_triangles": 2830,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_forest_1_lod1",
+     "triangles": 1586,
+     "bark_triangles": 110,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.3
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 13.64,
+   "crown_radius": 4.39,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_forest_2_lod0",
+     "triangles": 10348,
+     "bark_triangles": 3148,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_forest_2_lod1",
+     "triangles": 1601,
+     "bark_triangles": 125,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.27
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 13.67,
+   "crown_radius": 3.68,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_forest_3_lod0",
+     "triangles": 9937,
+     "bark_triangles": 2737,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_forest_3_lod1",
+     "triangles": 1554,
+     "bark_triangles": 78,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.28
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 8.13,
+   "crown_radius": 5.57,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_open_1_lod0",
+     "triangles": 12226,
+     "bark_triangles": 5026,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_open_1_lod1",
+     "triangles": 1554,
+     "bark_triangles": 78,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.32
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 8.37,
+   "crown_radius": 5.75,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_open_2_lod0",
+     "triangles": 12811,
+     "bark_triangles": 5611,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_open_2_lod1",
+     "triangles": 1562,
+     "bark_triangles": 86,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.31
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 8.4,
+   "crown_radius": 4.91,
+   "lods": {
+    "lod0": {
+     "node": "mangrove_open_3_lod0",
+     "triangles": 12025,
+     "bark_triangles": 4825,
+     "foliage_triangles": 7200
+    },
+    "lod1": {
+     "node": "mangrove_open_3_lod1",
+     "triangles": 1542,
+     "bark_triangles": 66,
+     "foliage_triangles": 1476
+    }
+   },
+   "dbh": 0.29
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.5698308944702148,
+    0.5698308944702148
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.5358584523200989,
+    0.5358584523200989
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.5444559454917908,
+    0.5444559454917908
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.6008633375167847,
+    0.6008633375167847
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "mangrove_leaf_c.png",
+  "leaf_n": "mangrove_leaf_n.jpg",
+  "leaf_s": "mangrove_leaf_s.png"
+ },
+ "bark_source": "bark_brown_01",
+ "card_source": "LeafSet022",
+ "glb": "assets/flora/mangrove/mangrove.glb",
+ "glb_bytes": 6587032,
+ "impostor": {
+  "color": "mangrove_impostor_c.png",
+  "normal": "mangrove_impostor_n.png",
+  "cell_px": 256,
+  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
+  "columns": 9,
+  "rows": 6,
+  "row_ids": [
+   "forest_1",
+   "forest_2",
+   "forest_3",
+   "open_1",
+   "open_2",
+   "open_3"
+  ],
+  "frames": [
+   {
+    "side": 14.385249137878418,
+    "top": 8.345151901245117,
+    "height": 14.103185653686523,
+    "radius": 4.090760707855225,
+    "side_box": [
+     -7.192624568939209,
+     0.0,
+     7.192624568939209,
+     14.385249137878418
+    ],
+    "top_box": [
+     -4.172575950622559,
+     -4.172575950622559,
+     4.172575950622559,
+     4.172575950622559
+    ]
+   },
+   {
+    "side": 13.917730331420898,
+    "top": 8.954855918884277,
+    "height": 13.6448335647583,
+    "radius": 4.3896355628967285,
+    "side_box": [
+     -6.958865165710449,
+     0.0,
+     6.958865165710449,
+     13.917730331420898
+    ],
+    "top_box": [
+     -4.477427959442139,
+     -4.477427959442139,
+     4.477427959442139,
+     4.477427959442139
+    ]
+   },
+   {
+    "side": 13.943522453308105,
+    "top": 7.50946569442749,
+    "height": 13.670120239257812,
+    "radius": 3.6811106204986572,
+    "side_box": [
+     -6.971761226654053,
+     0.0,
+     6.971761226654053,
+     13.943522453308105
+    ],
+    "top_box": [
+     -3.754732847213745,
+     -3.754732847213745,
+     3.754732847213745,
+     3.754732847213745
+    ]
+   },
+   {
+    "side": 11.364497184753418,
+    "top": 11.364497184753418,
+    "height": 8.12746524810791,
+    "radius": 5.570832252502441,
+    "side_box": [
+     -5.682248592376709,
+     0.0,
+     5.682248592376709,
+     11.364497184753418
+    ],
+    "top_box": [
+     -5.682248592376709,
+     -5.682248592376709,
+     5.682248592376709,
+     5.682248592376709
+    ]
+   },
+   {
+    "side": 11.727252006530762,
+    "top": 11.727252006530762,
+    "height": 8.36862850189209,
+    "radius": 5.748652935028076,
+    "side_box": [
+     -5.863626003265381,
+     0.0,
+     5.863626003265381,
+     11.727252006530762
+    ],
+    "top_box": [
+     -5.863626003265381,
+     -5.863626003265381,
+     5.863626003265381,
+     5.863626003265381
+    ]
+   },
+   {
+    "side": 10.017290115356445,
+    "top": 10.017290115356445,
+    "height": 8.395166397094727,
+    "radius": 4.910436630249023,
+    "side_box": [
+     -5.008645057678223,
+     0.0,
+     5.008645057678223,
+     10.017290115356445
+    ],
+    "top_box": [
+     -5.008645057678223,
+     -5.008645057678223,
+     5.008645057678223,
+     5.008645057678223
+    ]
+   }
+  ]
+ }
+}

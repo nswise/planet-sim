@@ -1,0 +1,330 @@
+{
+ "species": "dwarfshrub",
+ "name": "Tree-line dwarf shrub (dwarf birch / willow scrub)",
+ "engine": "broadleaf",
+ "trees": [
+  {
+   "id": "forest_1",
+   "form": "forest",
+   "variant": 1,
+   "height": 1.23,
+   "crown_radius": 0.86,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_forest_1_lod0",
+     "triangles": 5160,
+     "bark_triangles": 760,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_forest_1_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.03
+  },
+  {
+   "id": "forest_2",
+   "form": "forest",
+   "variant": 2,
+   "height": 1.2,
+   "crown_radius": 0.93,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_forest_2_lod0",
+     "triangles": 5333,
+     "bark_triangles": 933,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_forest_2_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.03
+  },
+  {
+   "id": "forest_3",
+   "form": "forest",
+   "variant": 3,
+   "height": 1.25,
+   "crown_radius": 0.82,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_forest_3_lod0",
+     "triangles": 5246,
+     "bark_triangles": 846,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_forest_3_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.03
+  },
+  {
+   "id": "open_1",
+   "form": "open",
+   "variant": 1,
+   "height": 0.75,
+   "crown_radius": 1.3,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_open_1_lod0",
+     "triangles": 5362,
+     "bark_triangles": 962,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_open_1_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.04
+  },
+  {
+   "id": "open_2",
+   "form": "open",
+   "variant": 2,
+   "height": 0.66,
+   "crown_radius": 1.2,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_open_2_lod0",
+     "triangles": 5345,
+     "bark_triangles": 945,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_open_2_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.03
+  },
+  {
+   "id": "open_3",
+   "form": "open",
+   "variant": 3,
+   "height": 0.71,
+   "crown_radius": 1.26,
+   "lods": {
+    "lod0": {
+     "node": "dwarfshrub_open_3_lod0",
+     "triangles": 5524,
+     "bark_triangles": 1124,
+     "foliage_triangles": 4400
+    },
+    "lod1": {
+     "node": "dwarfshrub_open_3_lod1",
+     "triangles": 636,
+     "bark_triangles": 0,
+     "foliage_triangles": 636
+    }
+   },
+   "dbh": 0.03
+  }
+ ],
+ "cards": [
+  {
+   "uv": [
+    0.0,
+    0.0,
+    0.5,
+    0.5
+   ],
+   "size": [
+    0.23491966724395752,
+    0.23491966724395752
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+   ],
+   "size": [
+    0.24484136700630188,
+    0.24484136700630188
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.0,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "size": [
+    0.261775940656662,
+    0.261775940656662
+   ],
+   "variant": "normal"
+  },
+  {
+   "uv": [
+    0.5,
+    0.5,
+    1.0,
+    1.0
+   ],
+   "size": [
+    0.23896624147891998,
+    0.23896624147891998
+   ],
+   "variant": "normal"
+  }
+ ],
+ "textures": {
+  "bark_c": "bark_c.jpg",
+  "bark_n": "bark_n.jpg",
+  "leaf_c": "dwarfshrub_leaf_c.png",
+  "leaf_n": "dwarfshrub_leaf_n.jpg",
+  "leaf_s": "dwarfshrub_leaf_s.png"
+ },
+ "bark_source": "bark_brown_02",
+ "card_source": "LeafSet001",
+ "glb": "assets/flora/dwarfshrub/dwarfshrub.glb",
+ "glb_bytes": 3999584,
+ "impostor": {
+  "color": "dwarfshrub_impostor_c.png",
+  "normal": "dwarfshrub_impostor_n.png",
+  "cell_px": 256,
+  "layout": "row r (from the top of the image) = row_ids[r]; column c<8 = side view with the camera at azimuth c*45 deg (c=0 looks from -Y towards +Y, Blender axes, i.e. from +Z in glTF), column 8 = view from straight above. Normal map in the cell camera frame (x right, y up, z towards the viewer), 0..1 encoded.",
+  "columns": 9,
+  "rows": 6,
+  "row_ids": [
+   "forest_1",
+   "forest_2",
+   "forest_3",
+   "open_1",
+   "open_2",
+   "open_3"
+  ],
+  "frames": [
+   {
+    "side": 1.750388264656067,
+    "top": 1.750388264656067,
+    "height": 1.2309939861297607,
+    "radius": 0.8580334782600403,
+    "side_box": [
+     -0.8751941323280334,
+     0.0,
+     0.8751941323280334,
+     1.750388264656067
+    ],
+    "top_box": [
+     -0.8751941323280334,
+     -0.8751941323280334,
+     0.8751941323280334,
+     0.8751941323280334
+    ]
+   },
+   {
+    "side": 1.9008426666259766,
+    "top": 1.9008426666259766,
+    "height": 1.1971501111984253,
+    "radius": 0.9317856431007385,
+    "side_box": [
+     -0.9504213333129883,
+     0.0,
+     0.9504213333129883,
+     1.9008426666259766
+    ],
+    "top_box": [
+     -0.9504213333129883,
+     -0.9504213333129883,
+     0.9504213333129883,
+     0.9504213333129883
+    ]
+   },
+   {
+    "side": 1.6806395053863525,
+    "top": 1.6806395053863525,
+    "height": 1.252572774887085,
+    "radius": 0.8238428831100464,
+    "side_box": [
+     -0.8403197526931763,
+     0.0,
+     0.8403197526931763,
+     1.6806395053863525
+    ],
+    "top_box": [
+     -0.8403197526931763,
+     -0.8403197526931763,
+     0.8403197526931763,
+     0.8403197526931763
+    ]
+   },
+   {
+    "side": 2.6563174724578857,
+    "top": 2.6563174724578857,
+    "height": 0.7453261017799377,
+    "radius": 1.3021163940429688,
+    "side_box": [
+     -1.3281587362289429,
+     0.0,
+     1.3281587362289429,
+     2.6563174724578857
+    ],
+    "top_box": [
+     -1.3281587362289429,
+     -1.3281587362289429,
+     1.3281587362289429,
+     1.3281587362289429
+    ]
+   },
+   {
+    "side": 2.4425432682037354,
+    "top": 2.4425432682037354,
+    "height": 0.6628485321998596,
+    "radius": 1.1973251104354858,
+    "side_box": [
+     -1.2212716341018677,
+     0.0,
+     1.2212716341018677,
+     2.4425432682037354
+    ],
+    "top_box": [
+     -1.2212716341018677,
+     -1.2212716341018677,
+     1.2212716341018677,
+     1.2212716341018677
+    ]
+   },
+   {
+    "side": 2.5720884799957275,
+    "top": 2.5720884799957275,
+    "height": 0.7062699198722839,
+    "radius": 1.260827660560608,
+    "side_box": [
+     -1.2860442399978638,
+     0.0,
+     1.2860442399978638,
+     2.5720884799957275
+    ],
+    "top_box": [
+     -1.2860442399978638,
+     -1.2860442399978638,
+     1.2860442399978638,
+     1.2860442399978638
+    ]
+   }
+  ]
+ }
+}
