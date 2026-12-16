@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { R } from './planet.js';
-import { Terrain, LEVELS } from './lod.js';
+import { Terrain, LEVELS, NEAR_LEVEL } from './lod.js';
 import { ModifyTerrain } from './edits.js';
 import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
@@ -193,7 +193,7 @@ function aimBuildTarget() {
   const objHits = objs.length ? buildRay.intersectObjects(objs, true) : [];
   const nearGround = [];
   for (const n of terrain.shown) {
-    if (n.l > 2 || !n.group || !n.group.visible) continue;
+    if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
     const g = n.group.position, s = n.size;
     if (g.x > 46 || g.x + s < -46 || g.y > 46 || g.y + s < -46 || g.z > 46 || g.z + s < -46) continue;
     for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) nearGround.push(c);
@@ -358,7 +358,7 @@ const walkOrig = new THREE.Vector3(), walkDir = new THREE.Vector3(), walkNear = 
 function meshFloorAndCeil(r, u) {
   walkNear.length = 0;
   for (const n of terrain.shown) {
-    if (n.l > 2 || !n.group || !n.group.visible) continue;
+    if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
     const g = n.group.position, s = n.size;
     if (g.x > 4 || g.x + s < -4 || g.y > 4 || g.y + s < -4 || g.z > 4 || g.z + s < -4) continue;
     for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) walkNear.push(c);

@@ -4,6 +4,7 @@
 
 import { TYPES } from './placement.js';
 import { SH, PATCH_ROUND } from './rockplace.js';
+import { NEAR_LEVEL } from './lod.js';
 
 export const PLAYER_R = 0.42;   // m: player body radius
 export const EYE_H = 1.7;       // m: eye height above feet
@@ -126,7 +127,7 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
     // 2. Trees & rocks in nearby fine chunks
     for (let ni = 0; ni < shown.length; ni++) {
       const node = shown[ni];
-      if (node.l > 2) continue;
+      if (node.l > NEAR_LEVEL) continue;
       // Fast AABB reject against chunk box expanded by 14 m
       const s = node.size;
       if (px0 < node.ox - 14 || px0 > node.ox + s + 14 ||

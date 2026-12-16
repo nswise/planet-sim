@@ -34,6 +34,9 @@ const ROOT = TREE.ROOT;                         // 16,777 km: the whole moon
 // The 1 m chunks split into 0.5 m ones within 1.75 x 32 = 56 m of the camera.
 const splitAt = TREE.splitAt;
 const HALF = FINEST_VOXEL_M < 1;                // the extra 0.5 m level is on
+// the finest level that still means chunks of 4 m voxels or less (1, 2, 4 m chunks
+// at 1 m finest; 0.5 to 4 m at 0.5 m), for walking raycasts and collisions
+export const NEAR_LEVEL = HALF ? 3 : 2;
 // VOXEL: the 0.5 m level adds about 500 nodes (a ball of ~80 m round the camera;
 // most are air or deep rock and hold no mesh), so the cache gets that much more room
 const MAX_NODES = HALF ? 5600 : 5000;
