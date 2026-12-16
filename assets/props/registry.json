@@ -1,0 +1,449 @@
+{
+  "format": "props-v1",
+  "props": [
+    {
+      "id": "gothic_statue",
+      "name": "Gothic Statue",
+      "category": "Props",
+      "file": "gothic_statue.glb",
+      "clearRadius": 1.5,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.733,
+            0.0,
+            -0.782
+          ],
+          "max": [
+            0.74,
+            1.74,
+            0.782
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "large_castle_door",
+      "name": "Castle Door",
+      "category": "Buildings",
+      "file": "large_castle_door.glb",
+      "clearRadius": 3,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -1.015,
+            0.0,
+            -0.17
+          ],
+          "max": [
+            1.015,
+            2.968,
+            0.169
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "large_iron_gate",
+      "name": "Iron Gate",
+      "category": "Buildings",
+      "file": "large_iron_gate.glb",
+      "clearRadius": 3,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -1.475,
+            0.0,
+            -0.05
+          ],
+          "max": [
+            1.475,
+            2.929,
+            0.048
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "modular_wooden_pier",
+      "name": "Wooden Pier",
+      "category": "Buildings",
+      "file": "modular_wooden_pier.glb",
+      "clearRadius": 3.5,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -1.531,
+            0.0,
+            -9.515
+          ],
+          "max": [
+            1.551,
+            7.511,
+            9.512
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "stone_fire_pit",
+      "name": "Stone Fire Pit",
+      "category": "Props",
+      "file": "stone_fire_pit.glb",
+      "clearRadius": 1.8,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.724,
+            0.0,
+            -0.717
+          ],
+          "max": [
+            0.724,
+            0.388,
+            0.717
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16743209,
+        "intensity": 10,
+        "dist": 16,
+        "y": 0.65
+      }
+    },
+    {
+      "id": "street_lamp_01",
+      "name": "Gothic Street Lamp",
+      "category": "Props",
+      "file": "street_lamp_01.glb",
+      "clearRadius": 1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.352,
+            0.0,
+            -0.192
+          ],
+          "max": [
+            0.352,
+            3.871,
+            0.192
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16757591,
+        "intensity": 11,
+        "dist": 22,
+        "y": 3.2
+      }
+    },
+    {
+      "id": "Lantern_01",
+      "name": "Brass Lantern",
+      "category": "Props",
+      "file": "Lantern_01.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.061,
+            0.0,
+            -0.049
+          ],
+          "max": [
+            0.061,
+            0.294,
+            0.048
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16754754,
+        "intensity": 6,
+        "dist": 12,
+        "y": 0.28
+      }
+    },
+    {
+      "id": "vintage_oil_lamp",
+      "name": "Oil Lamp",
+      "category": "Props",
+      "file": "vintage_oil_lamp.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.11,
+            0.0,
+            -0.11
+          ],
+          "max": [
+            0.11,
+            0.802,
+            0.11
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16751416,
+        "intensity": 5,
+        "dist": 10,
+        "y": 0.24
+      }
+    },
+    {
+      "id": "treasure_chest",
+      "name": "Treasure Chest",
+      "category": "Props",
+      "file": "treasure_chest.glb",
+      "clearRadius": 1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.48,
+            0.0,
+            -0.261
+          ],
+          "max": [
+            0.48,
+            0.618,
+            0.261
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "wine_barrel_01",
+      "name": "Oak Barrel",
+      "category": "Props",
+      "file": "wine_barrel_01.glb",
+      "clearRadius": 0.7,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.371,
+            0.0,
+            -0.378
+          ],
+          "max": [
+            0.371,
+            0.871,
+            0.378
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "wooden_crate_01",
+      "name": "PolyHaven Crate",
+      "category": "Props",
+      "file": "wooden_crate_01.glb",
+      "clearRadius": 0.9,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.413,
+            0.0,
+            -0.204
+          ],
+          "max": [
+            0.413,
+            0.35,
+            0.205
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "GothicCabinet_01",
+      "name": "Gothic Cabinet",
+      "category": "Props",
+      "file": "GothicCabinet_01.glb",
+      "clearRadius": 1.1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.86,
+            0.0,
+            -0.565
+          ],
+          "max": [
+            0.86,
+            2.362,
+            0.566
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "WoodenTable_01",
+      "name": "Tavern Table",
+      "category": "Props",
+      "file": "WoodenTable_01.glb",
+      "clearRadius": 1.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.9,
+            0.0,
+            -0.329
+          ],
+          "max": [
+            0.9,
+            0.549,
+            0.329
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "WoodenChair_01",
+      "name": "Tavern Chair",
+      "category": "Props",
+      "file": "WoodenChair_01.glb",
+      "clearRadius": 0.7,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.345,
+            0.0,
+            -0.329
+          ],
+          "max": [
+            0.344,
+            2.274,
+            0.328
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "wooden_bookshelf_worn",
+      "name": "Worn Bookshelf",
+      "category": "Props",
+      "file": "wooden_bookshelf_worn.glb",
+      "clearRadius": 1.1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.687,
+            0.0,
+            -0.291
+          ],
+          "max": [
+            0.687,
+            2.063,
+            0.291
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "vintage_grandfather_clock_01",
+      "name": "Grandfather Clock",
+      "category": "Props",
+      "file": "vintage_grandfather_clock_01.glb",
+      "clearRadius": 0.9,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.313,
+            0.0,
+            -0.213
+          ],
+          "max": [
+            0.313,
+            2.191,
+            0.213
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "brass_candleholders",
+      "name": "Ritual Candles",
+      "category": "Props",
+      "file": "brass_candleholders.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.53,
+            0.0,
+            -0.183
+          ],
+          "max": [
+            0.526,
+            0.835,
+            0.183
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16758876,
+        "intensity": 4,
+        "dist": 9,
+        "y": 0.35
+      }
+    },
+    {
+      "id": "dead_tree_trunk",
+      "name": "Dead Tree Trunk",
+      "category": "Props",
+      "file": "dead_tree_trunk.glb",
+      "clearRadius": 1.8,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -1.526,
+            0.001,
+            -0.138
+          ],
+          "max": [
+            1.524,
+            0.29,
+            0.139
+          ],
+          "walkable": true
+        }
+      ]
+    }
+  ]
+}

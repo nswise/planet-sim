@@ -56,6 +56,10 @@
    - Upgraded `readGlb` in `src/engine/rocks.js` to decode uint16/uint8 normalized `COLOR_0` as well as float32 so Blender's baked vertex AO always renders; `pack-rocks.mjs` now packs all 18 models into `build/rocks/rocks.js` (4.4 MB) and `#rockhud` confirms `18 Blender shapes`.
    - Built `tools/fetch-polyhaven-structures.mjs` and downloaded 4 CC0 **Poly Haven** 1K architectural PBR texture pairs (`medieval_blocks_03`, `dark_wood`, `roof_slates_02`, `plastered_wall_02`) into `assets/textures/structures/`, credited them in `CREDITS.md`, and wired them into `src/engine/worldobjects.js`.
 
+8. **Poly Haven 3D RPG Prop & Structure Pack (`assets/props/`, `props-v1`, 18 models — zero conflict with `claude/unigine-design-port`)**
+   - Built `tools/blender/fetch_polyhaven_props.mjs`, `tools/blender/build_props.py`, and `tools/pack-props.mjs` to download, ground (`Y = 0`), optimize (`<= 4.8k` tris, 512 px JPEG PBR), auto-hitbox, and lazy-pack **18 real CC0 Poly Haven 3D dark-fantasy/cosmic-horror RPG models** (`gothic_statue`, `large_castle_door`, `large_iron_gate`, `modular_wooden_pier`, `stone_fire_pit`, `street_lamp_01`, `Lantern_01`, `vintage_oil_lamp`, `brass_candleholders`, `treasure_chest`, `wine_barrel_01`, `wooden_crate_01`, `GothicCabinet_01`, `WoodenTable_01`, `WoodenChair_01`, `wooden_bookshelf_worn`, `vintage_grandfather_clock_01`, `dead_tree_trunk`) into `assets/props/` and `build/props/` (10.7 MB total, 0 KB startup cost — loaded on demand over `file://`).
+   - Wired lazy `<script>` loading (`__propPack`) and automatic warm `PointLight` emitters (fire pit, street lamp, lanterns, candles) into `src/engine/worldobjects.js` and credited all 18 models in `CREDITS.md`. Note: `node tools/pack-props.mjs` should be added to `package.json` `build:world` right after merging `claude/unigine-design-port`.
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender species & small plants**
