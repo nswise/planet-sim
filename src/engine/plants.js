@@ -121,27 +121,49 @@ function reedClump(seed, heads) {
   }
   return g.build();
 }
+// A lacy 3D pinnate woodland fern: arching fronds with pairs of tapered leaflets
+// (replaces the solid-paddle plants-v0 card so ferns look delicate up close).
 function fern(seed) {
   const rnd = mulberry32(seed), g = new Geo();
   const n = 7;
   for (let f = 0; f < n; f++) {
-    const a = (f / n) * 6.283 + rnd() * 0.5, ca = Math.cos(a), sa = Math.sin(a);
-    const L = 0.55 + rnd() * 0.3, W = 0.13;
-    // an arched frond card using the palm-frond tile of the leaf atlas (tile 2)
-    const u0 = 0, v0 = 0.5, ph = rnd() * 6;
-    const rows = [];
-    for (let k = 0; k <= 3; k++) {
-      const t = k / 3, d = L * t, y = 0.05 + 0.5 * L * Math.sin(t * 2.4) * 0.6;
-      const x = ca * d, z = sa * d;
-      const wnd = [0.1 * t, 0.05 * t, ph, 0.02 * t];
-      rows.push([
-        g.v(x - sa * W, y, z + ca * W, 0, 1, 0, u0 + t * 0.5, v0, wnd, gray(1)),
-        g.v(x + sa * W, y, z - ca * W, 0, 1, 0, u0 + t * 0.5, v0 + 0.5, wnd, gray(1)),
-      ]);
+    const a = (f / n) * 6.283 + (rnd() - 0.5) * 0.45, ca = Math.cos(a), sa = Math.sin(a);
+    const rx = -sa, rz = ca;
+    const L = 0.48 + rnd() * 0.30, lift = 0.22 + rnd() * 0.16, ph = rnd() * 6;
+    const pt = (t) => [ca * L * t, 0.03 + lift * Math.sin(t * 2.15) - 0.06 * t * t, sa * L * t];
+    // thin dark central rachis stem
+    const stW = 0.006, segs = 4;
+    const srows = [];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs, [x, y, z] = pt(t), w = stW * (1 - 0.7 * t);
+      const wnd = [0.08 * t * t, 0.04 * t, ph, 0.015 * t];
+      const tn = gray(0.32 + 0.35 * t);
+      srows.push([g.v(x - rx * w, y, z - rz * w, 0, 1, 0, 0, t, wnd, tn), g.v(x + rx * w, y, z + rz * w, 0, 1, 0, 1, t, wnd, tn)]);
     }
-    for (let k = 0; k < 3; k++) {
-      const [a0, a1] = rows[k], [b0, b1] = rows[k + 1];
+    for (let k = 0; k < segs; k++) {
+      const [a0, a1] = srows[k], [b0, b1] = srows[k + 1];
       g.i.push(a0, a1, b0, b0, a1, b1, a0, b0, a1, b0, b1, a1);
+    }
+    // pairs of angled tapered pinnae (leaflets) with air between each pair
+    const pairs = 7;
+    for (let k = 0; k < pairs; k++) {
+      const t = 0.16 + 0.78 * (k / (pairs - 1));
+      const [cx, cy, cz] = pt(t);
+      const prof = Math.sin(Math.PI * (0.12 + 0.84 * (k / (pairs - 1)))) ** 0.75;
+      const pLen = L * 0.23 * prof * (0.85 + 0.3 * rnd());
+      const pWid = Math.min(0.034, pLen * 0.34);
+      const wnd = [0.09 * t * t, 0.045 * t, ph + k * 0.4, 0.025 * t];
+      const cBase = gray(0.42 + 0.38 * t), cTip = gray(0.68 + 0.38 * t);
+      for (const sd of [-1, 1]) {
+        const dx = rx * sd * 0.86 + ca * 0.50, dz = rz * sd * 0.86 + sa * 0.50;
+        const bx = -dz * sd, bz = dx * sd;
+        const dy = 0.02 * (1 - t);
+        const v0 = g.v(cx, cy, cz, 0, 1, 0, 0, 0, wnd, cBase);
+        const v1 = g.v(cx + dx * pLen * 0.45 + bx * pWid, cy + dy * 0.5, cz + dz * pLen * 0.45 + bz * pWid, bx * 0.2, 0.96, bz * 0.2, 0.5, 0, wnd, cTip);
+        const v2 = g.v(cx + dx * pLen, cy + dy - 0.012, cz + dz * pLen, 0, 1, 0, 1, 0.5, wnd, cTip);
+        const v3 = g.v(cx + dx * pLen * 0.45 - bx * pWid, cy + dy * 0.5, cz + dz * pLen * 0.45 - bz * pWid, -bx * 0.2, 0.96, -bz * 0.2, 0.5, 1, wnd, cTip);
+        g.i.push(v0, v1, v2, v0, v2, v3, v0, v2, v1, v0, v3, v2);
+      }
     }
   }
   return g.build();
@@ -240,15 +262,18 @@ function kelp(seed) {
   return g.build();
 }
 
-// A cushion of moss (or lichen): a low lumpy mound about 0.6 m across.
+// A cushion of moss (or lichen): low organic overlapping patches hugging the floor.
 function moss(seed) {
   const rnd = mulberry32(seed), g = new Geo();
-  for (let b = 0; b < 2; b++) {
-    const ico = new THREE.IcosahedronGeometry(1, 0), pos = ico.attributes.position, base = g.p.length / 3;
-    const cx = (rnd() - 0.5) * 0.4, cz = (rnd() - 0.5) * 0.4, r = 0.16 + rnd() * 0.12, h = 0.05 + rnd() * 0.04;
+  for (let b = 0; b < 4; b++) {
+    const ico = new THREE.IcosahedronGeometry(1, 1), pos = ico.attributes.position, base = g.p.length / 3;
+    const cx = (rnd() - 0.5) * 0.42, cz = (rnd() - 0.5) * 0.42, r = 0.12 + rnd() * 0.12, h = 0.025 + rnd() * 0.032;
     for (let k = 0; k < pos.count; k++) {
-      const x = pos.getX(k), y = Math.max(-0.2, pos.getY(k)), z = pos.getZ(k);
-      g.v(cx + x * r, y * h, cz + z * r, x, y + 0.6, z, 0, 0, NOWIND, gray(0.75 + 0.35 * rnd()));
+      const x = pos.getX(k), y0 = pos.getY(k), z = pos.getZ(k);
+      const y = Math.max(-0.25, y0);
+      const bump = 0.85 + 0.3 * Math.sin(x * 5.3 + b) * Math.cos(z * 4.7 - b);
+      const ao = 0.45 + 0.55 * Math.max(0, y);
+      g.v(cx + x * r * bump, y * h, cz + z * r * bump, x * 0.35, 0.9, z * 0.35, 0, 0, NOWIND, gray(ao * (0.78 + 0.3 * rnd())));
     }
     for (let k = 0; k < pos.count; k += 3) g.i.push(base + k, base + k + 1, base + k + 2);
     ico.dispose();
@@ -289,7 +314,7 @@ function fallenLog(seed) {
   }
   for (let k = 0; k < segs; k++) for (let s = 0; s < sides; s++) {
     const a = k * (sides + 1) + s, b = a + sides + 1;
-    g.i.push(a, b, a + 1, b, b + 1, a + 1);
+    g.i.push(a, a + 1, b, b, a + 1, b + 1);
   }
   // the broken ends: jagged caps
   for (const [x, r] of [[-L / 2, R0], [L / 2, R0 * 0.75]]) {
@@ -570,11 +595,12 @@ export class Plants {
           : name === 'Water lily' ? lilyPads(4) : name === 'Lily flower' ? lilyFlower() : name === 'Seagrass' ? seagrass(8) : name === 'Moss' ? moss(12) : name === 'Bilberry' ? dwarfShrub(13)
             : name === 'Log' ? fallenLog(14) : kelp(6);
       // the Blender plant where there is one, at the size of the one above
-      const SMALL = { 'Cotton grass': 'grass', Wrack: 'seagrass', 'Glow kelp': 'kelp', Grass: 'grass', Fern: 'fern', Reeds: 'reeds', Cattails: 'reeds', 'Water lily': 'lily', Kelp: 'kelp', Seagrass: 'seagrass', Bilberry: 'bilberry' };
+      // (Fern uses our lacy 3D pinnate fern above instead of the solid-paddle v0 card)
+      const SMALL = { 'Cotton grass': 'grass', Wrack: 'seagrass', 'Glow kelp': 'kelp', Grass: 'grass', Reeds: 'reeds', Cattails: 'reeds', 'Water lily': 'lily', Kelp: 'kelp', Seagrass: 'seagrass', Bilberry: 'bilberry' };
       const glb = SMALL[name] && this.flora.smallGeometry(SMALL[name], geo, !!TYPES[type].water, ['grass', 'reeds', 'kelp', 'seagrass'].includes(SMALL[name]));
       const glow = !!TYPES[type].glow;
       if (glb) { b = new Batch(glb, glow ? this.glowMatFor(this.flora.small.mat) : this.flora.small.mat, this.group); this.small.set(type, b); return b; }
-      b = new Batch(geo, glow ? this.glowMat : name === 'Fern' || name === 'Bilberry' ? this.leafMat : name === 'Log' ? this.barkMat : this.smallMat, this.group, name === 'Log');
+      b = new Batch(geo, glow ? this.glowMat : name === 'Bilberry' ? this.leafMat : name === 'Log' ? this.barkMat : this.smallMat, this.group, name === 'Log');
       this.small.set(type, b);
     }
     return b;
@@ -670,8 +696,9 @@ export class Plants {
           // already coloured unless the model says otherwise (plants-v0 is tinted)
           const lo = m.bark1 && d2 > N02, own = m.glb && !m.glb.tinted;
           const bc = own ? WHITE : this.barkCol[t];
-          (lo ? m.bark1 : m.bark).push(M, o, tx, ty, tz, 1, bc[0], bc[1], bc[2]);
-          const lf = lo ? m.leaf1 : m.leaf;
+          const bk = lo ? m.bark1 : m.bark;
+          if (bk) bk.push(M, o, tx, ty, tz, 1, bc[0], bc[1], bc[2]);
+          const lf = lo ? (m.leaf1 || m.leaf) : m.leaf;
           if (lf) {
             if (own) { const L = this.leafLin3[t]; lf.push(M, o, tx, ty, tz, 1, C[c] / L[0], C[c + 1] / L[1], C[c + 2] / L[2]); }
             else lf.push(M, o, tx, ty, tz, 1, C[c], C[c + 1], C[c + 2]);

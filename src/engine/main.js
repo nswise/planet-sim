@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { R } from './planet.js';
 import { Terrain, LEVELS } from './lod.js';
+import { ModifyTerrain } from './edits.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { GRAVITY, WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
@@ -174,6 +175,35 @@ const GIANT_FULL = 3.0 * 1350 / 100000, DAY_LIGHT = 2.5;
 let exposure = 0;
 const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-grey from about 20 km
 const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
+// Walkable mesh raycaster: lets the player walk under overhangs, through arches,
+// inside caves and into dug holes (falls back to analytic height when no mesh is loaded).
+const walkRay = new THREE.Raycaster();
+const walkOrig = new THREE.Vector3(), walkDir = new THREE.Vector3(), walkNear = [];
+function meshFloorAndCeil(r, u) {
+  walkNear.length = 0;
+  for (const n of terrain.shown) {
+    if (n.l > 2 || !n.group || !n.group.visible) continue;
+    const g = n.group.position, s = n.size;
+    if (g.x > 4 || g.x + s < -4 || g.y > 4 || g.y + s < -4 || g.z > 4 || g.z + s < -4) continue;
+    for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) walkNear.push(c);
+  }
+  if (!walkNear.length) return null;
+  // Cast down from slightly above head/chest (+0.4 m) to find the real floor under feet
+  walkOrig.copy(u).multiplyScalar(0.4);
+  walkDir.copy(u).negate();
+  walkRay.set(walkOrig, walkDir);
+  walkRay.near = 0.5; walkRay.far = 30;
+  const down = walkRay.intersectObjects(walkNear, false);
+  let floorR = null;
+  if (down.length) floorR = r + 0.4 - down[0].distance + 1.7;
+  // Cast up from eye to detect a cave ceiling right overhead
+  walkOrig.set(0, 0, 0);
+  walkRay.set(walkOrig, u);
+  walkRay.near = 0.05; walkRay.far = 1.2;
+  const up = walkRay.intersectObjects(walkNear, false);
+  const ceilR = up.length ? r + up[0].distance - 0.35 : Infinity;
+  return { floorR, ceilR };
+}
 
 // What nature can throw at this place, from the world map.
 function hazards(u) {
@@ -210,10 +240,12 @@ function step() {
     if (keys.KeyD) mv.add(Rt); if (keys.KeyA) mv.sub(Rt);
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
     pos.setLength(r);
-    const floor = swim ? R + wl - 0.2 : R + gH + 1.7;
+    const hit = !swim ? meshFloorAndCeil(r, U) : null;
+    const floor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
     vUp -= GRAVITY * dt;
     if (swim && keys.Space) vUp = 1;
     let nr = pos.length() + vUp * dt;
+    if (hit && nr > hit.ceilR && vUp > 0) { nr = hit.ceilR; vUp = 0; }
     if (nr <= floor) { nr = floor; vUp = 0; onGround = true; } else onGround = false;
     pos.setLength(nr);
   } else if (!walking) {
@@ -364,4 +396,5 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, R, LEVELS };
+window.__moon = { terrain, pos, R, LEVELS, modifyTerrain: ModifyTerrain };
+window.__modifyTerrain = ModifyTerrain;

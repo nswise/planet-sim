@@ -44,8 +44,9 @@ const BLOB = {
   jungle: 'round', emergent: 'flat', acacia: 'flat', baobab: 'flat', mangrove: 'round',
   palm: 'palm', treefern: 'palm', cactus: 'cactus', shrub: 'bush', dwarf: 'bush',
 };
+const FALLBACK_GROW = { jungle: 'emergent', redwood: 'fir', cypress: 'spruce', olive: 'broadleaf', juniper: 'shrub', treefern: 'palm' };
 export const TYPES = [
-  ...BASE_SPECIES.map((s) => ({ name: s.name, kind: s.kind, H: s.H, bark: s.bark, leaf: s.leaf, tree: true, blob: BLOB[s.kind], sp: s })),
+  ...BASE_SPECIES.map((s) => ({ name: s.name, kind: s.kind, grow: FALLBACK_GROW[s.kind], H: s.H, bark: s.bark, leaf: s.leaf, tree: true, blob: BLOB[s.kind], sp: s })),
   // bank trees of the new engine (FRESHWATER.md): alders and poplars by rivers and lakes
   { name: 'Alder', kind: 'maple', H: 9, bark: 0x4a4440, leaf: 0x2e5a28, tree: true, blob: 'round', sp: { T: [-6, 18], M: [0.45, 1], density: 0.5 } },
   { name: 'Poplar', kind: 'poplar', grow: 'birch', H: 14, bark: 0xa49c8c, leaf: 0x5c9440, tree: true, blob: 'column', sp: { T: [-4, 27], M: [0.3, 1], density: 0.5 } },
@@ -588,12 +589,12 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
     const shade = Math.max(smooth(0.3, 0.85, cover), under ? 0.8 : 0);
     const desert = (1 - smooth(0.18, 0.32, M)) * smooth(12, 20, T);
     const tropicWet = T > 20 && M > 0.65, boreal = T < 4, dryland = M < 0.42 && T > 8 && desert < 0.5;
-    // dry to lush, and pale in the cold
+    // dry to lush, and pale in the cold (earthy natural olive/meadow tones, never neon)
     const lush = smooth(0.15, 0.65, M) * smooth(-4, 8, T), cold = 1 - smooth(-6, 4, T);
-    let cr = 0.62 - 0.36 * lush, cg = 0.56 - 0.08 * lush, cb = 0.28 - 0.14 * lush;
-    cr = cr * (1 - cold) + 0.5 * cold; cg = cg * (1 - cold) + 0.48 * cold; cb = cb * (1 - cold) + 0.34 * cold;
-    const tone = 0.85 + 0.3 * r3;
-    const tuft = (hMul) => out.push(T_ID.Grass, px, py, pz, 0.8 + 0.5 * r2, (0.6 + 0.7 * r3) * (0.6 + 0.6 * lush) * hMul, yaw, rgb(cr * tone, cg * tone, cb * tone));
+    let cr = 0.56 - 0.34 * lush, cg = 0.50 - 0.12 * lush, cb = 0.24 - 0.12 * lush;
+    cr = cr * (1 - cold) + 0.46 * cold; cg = cg * (1 - cold) + 0.44 * cold; cb = cb * (1 - cold) + 0.30 * cold;
+    const tone = 0.72 + 0.42 * r3;
+    const tuft = (hMul) => out.push(T_ID.Grass, px, py, pz, 0.75 + 0.55 * r2, (0.55 + 0.75 * r3) * (0.6 + 0.55 * lush) * hMul, yaw, rgb(cr * tone, cg * tone, cb * tone));
 
     // deserts: the tree is a nurse plant; its shade cools the soil and keeps
     // water in, so small shrubs, young cacti and grass live only under it
@@ -618,12 +619,14 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
         out.push(T_ID['Glow moss'], px, py, pz, 1.1 + 0.8 * r2, 0.6 + 0.5 * r3, yaw, tint(0x8ac09a, 0.3 + 0.7 * fs));
         return;
       }
-      // closed canopy; now and then a fallen trunk, grey with moss
-      if (rnd(h, 7) < 0.01) { out.push(T_ID.Log, px, py, pz, 0.7 + 0.6 * r2, 0.8 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0x6a5e4a : 0x5a6440, tone)); return; }
+      // closed canopy; now and then a fallen trunk, weathered or grey with moss
+      // (the bark texture is already brown, so a light tint keeps the wood grain visible)
+      if (rnd(h, 7) < 0.01) { out.push(T_ID.Log, px, py, pz, 0.7 + 0.6 * r2, 0.8 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0xd8ccb8 : 0xb8c49a, tone)); return; }
       if (tropicWet) {
-        // a dark floor of rotting leaf litter: life has moved up into the trees
-        if (r1 < 0.05) out.push(T_ID.Fern, px, py, pz, 0.8 + 0.6 * r2, 0.8 + 0.6 * r2, yaw, tint(0x3f7a30, tone));
-        else if (r1 < 0.08) out.push(T_ID.Bilberry, px, py, pz, 1.2 + 0.6 * r2, 1.3 + 0.8 * r3, yaw, tint(0x2f6a2a, tone));
+        // a dark floor of rotting leaf litter with ferns, mosses and shade shrubs
+        if (r1 < 0.14) out.push(T_ID.Fern, px, py, pz, 0.7 + 0.5 * r2, 0.65 + 0.55 * r3, yaw, tint(0x325e26, tone));
+        else if (r1 < 0.20) out.push(T_ID.Moss, px, py, pz, 0.8 + 0.7 * r2, 0.55 + 0.45 * r3, yaw, tint(0x3a5c22, tone));
+        else if (r1 < 0.24) out.push(T_ID.Bilberry, px, py, pz, 0.9 + 0.5 * r2, 0.9 + 0.6 * r3, yaw, tint(0x2b5624, tone));
         return;
       }
       if (boreal) {

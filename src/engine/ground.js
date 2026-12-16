@@ -319,8 +319,8 @@ const BODY = /* glsl */`
   float sDry = 1.0 - smoothstep(0.2, 0.42, M + (n256 - 0.5) * 0.15);
   float sCrack = smoothstep(0.24, 0.1, M) * smoothstep(10.0, 18.0, Tc) * smoothstep(0.9, 0.97, slope) * smoothstep(0.35, 0.65, n64 + nKm * 0.3);
   float sMud = smoothstep(0.35, 0.85, wetG + (n16 - 0.5) * 0.3);
-  float sMoss = smoothstep(0.5, 0.8, M + wetG * 0.3) * (1.0 - smoothstep(10.0, 20.0, Tc)) * smoothstep(0.0, 0.6, shade + hollow * 0.5 + (n16 - 0.5) * 0.6);
-  float sLit = forest * smoothstep(0.25, 0.6, n64 * 0.7 + n16 * 0.3);
+  float sMoss = smoothstep(0.45, 0.78, M + wetG * 0.35) * (1.0 - smoothstep(14.0, 27.0, Tc) * (1.0 - forest * 0.5)) * smoothstep(-0.1, 0.55, shade + hollow * 0.45 + forest * 0.3 + (n16 - 0.5) * 0.55 + (n4 - 0.5) * 0.3);
+  float sLit = forest * smoothstep(0.18, 0.58, n64 * 0.55 + n16 * 0.3 + n4 * 0.15) * 1.4;
   // peat bogs: cool, wet, flat or hollow ground; dark peat under green-ochre sphagnum
   float bog = smoothstep(0.5, 0.75, M + wetG * 0.25 + hollow * 0.2) * smoothstep(-6.0, 0.0, Tc) * (1.0 - smoothstep(9.0, 16.0, Tc))
             * smoothstep(0.94, 0.985, slope) * smoothstep(0.35, 0.6, nKm + n256 * 0.3) * (1.0 - forest * 0.6);
@@ -423,13 +423,20 @@ const BODY = /* glsl */`
     nAcc += mix(nW, Nn, nrmF) * w;
     rough += A.a * w;
   }
-  // fine detail of the main layer close to the eye (1 m size)
-  float detF = 1.0 - smoothstep(15.0, 45.0, vDist);
+  // fine detail of the main layer close to the eye (1 m and 0.5 m micro-scale)
+  float detF = 1.0 - smoothstep(18.0, 55.0, vDist);
   if (detF > 0.0 && topW > 0.0) {
     vec4 a3; vec3 m3;
-    triLayer(float(top), 1.0, false, bw, nW, NST[top], a3, m3);
-    col *= mix(1.0, clamp(gLum(a3.rgb) / max(gLum(AVG[top]), 1e-3), 0.4, 1.8), 0.45 * detF);
-    nAcc = mix(nAcc, normalize(m3), 0.35 * detF);
+    triLayer(float(top), 1.0, false, bw, nW, NST[top] * 1.25, a3, m3);
+    col *= mix(1.0, clamp(gLum(a3.rgb) / max(gLum(AVG[top]), 1e-3), 0.35, 1.85), 0.55 * detF);
+    nAcc = mix(nAcc, normalize(m3), 0.52 * detF);
+    float microF = 1.0 - smoothstep(5.0, 18.0, vDist);
+    if (microF > 0.0) {
+      vec4 a4; vec3 m4;
+      triLayer(float(top), 2.0, true, bw, nW, NST[top] * 1.15, a4, m4);
+      col *= mix(1.0, clamp(gLum(a4.rgb) / max(gLum(AVG[top]), 1e-3), 0.45, 1.65), 0.35 * microF);
+      nAcc = mix(nAcc, normalize(m4), 0.32 * microF);
+    }
   }
   // far away the trees are no longer drawn: forested ground takes the canopy's
   // dark green (rainforest deepest, dry woods and cold taiga duller), so
