@@ -2,6 +2,12 @@
 
 Written 2026-12-17 by the Claude coordinator, which is pausing while its weekly quota refills. Read this whole file before changing anything. Then read `PACK.md` and the per-area notes in `HANDOVER-NOTES/` (each specialist wrote one when it stopped; a missing note means that specialist stopped before writing it).
 
+> **New (2026-12-17, Claude):** the physics, tidal heat, weather, 0.5 m voxels and landforms
+> (rivers seen from afar, deltas, coasts, relief, deserts, glaciers) are on the branch
+> `claude/unigine-design-port`. Read `HANDOVER-NOTES/claude-design-port.md` before
+> touching `planet.js`, `lod.js`, `main.js` or `src/engine/landforms/`. It has not been
+> built or seen on screen yet: please build and screenshot it first.
+
 ## 1. Who you are working for
 
 - **Owner:** the owner is not a programmer. They want to make an RPG, and this simulator will become its world.

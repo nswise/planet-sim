@@ -13,35 +13,35 @@ Status:
 | Feature | How it forms | Status |
 |---|---|---|
 | Mountain range (fold mountains) | Plates collide; long ridges along the collision line | Done (new engine: plates, then erosion) |
-| Isolated peak, inselberg | Hard rock left standing after the land around it wore away | To do |
+| Isolated peak, inselberg | Hard rock left standing after the land around it wore away | Done (landforms/relief.js: granite domes on plains) |
 | Volcano: cone, shield, caldera, crater lake | Hotspots and plate edges | Done (new engine: cones on arcs and rifts, shields and island chains on hotspots, summit craters, calderas, crater lakes) |
 | Plateau, tableland | Uplifted flat rock layers | Done (new engine: layered uplands with flat benches on the hard beds) |
 | Mesa, butte | Plateau broken down by erosion, flat cap of hard rock | Done (new engine: hills in layered rock wear into flat-topped mesas and buttes) |
-| Escarpment | Long step between two levels, fault or erosion | Partial (cliffs of hard beds, tens of metres; big fault scarps to do) |
-| Ridge, arête, saddle, pass | Erosion between valleys; glaciers sharpen them | Partial |
-| Cirque, horn (glacial peaks) | Glaciers carving mountain heads | Partial (new engine: a cirque with a steep back wall at every glaciated river head, most with a tarn; horns where cirques meet to do) |
+| Escarpment | Long step between two levels, fault or erosion | Done (hard-bed cliffs; landforms/relief.js adds fault scarps along plate edges and tilted-block escarpments) |
+| Ridge, arête, saddle, pass | Erosion between valleys; glaciers sharpen them | Done (landforms/relief.js: knife-edge arêtes where glaciated heads meet) |
+| Cirque, horn (glacial peaks) | Glaciers carving mountain heads | Done (cirques with tarns; landforms/relief.js sharpens horns where cirques meet) |
 | Hills, rolling hills, foothills | Low-level noise, old worn mountains | Now |
 
 ## 2. Valleys and cuts
 | Feature | How it forms | Status |
 |---|---|---|
 | River valley (V-shaped) | Rivers cutting down | Done (new engine; steeper in mountains) |
-| Glacial valley (U-shaped), fjord | Glaciers, then flooded by the sea | Done (new engine: ice-age glaciers where the ground rose over the snowline; U-shaped, straighter valleys; fjords hundreds of metres deep where they reach the sea. Hanging side valleys to do) |
+| Glacial valley (U-shaped), fjord | Glaciers, then flooded by the sea | Done (U-shaped valleys and fjords. Hanging valleys partial: landforms/relief.js cuts dry notches 150 m up the trough walls; mapped tributaries don't hang yet) |
 | Canyon, gorge | River cutting through rising or layered rock | Done (new engine: canyons with stepped walls in layered rock; gorges below waterfalls) |
-| Ravine, gully | Small, steep stream cuts | To do |
+| Ravine, gully | Small, steep stream cuts | Done (landforms/relief.js; they don't yet follow the downslope direction) |
 | Rift valley, graben | Plates pulling apart | Done (new engine, on land where plates part) |
 | Basin, endorheic lake basin | Low ground with no outlet to the sea | Done (new engine: basins fill into lakes) |
-| Floodplain, river terraces | Rivers spreading sediment | Partial (flood plains done; terraces to do) |
+| Floodplain, river terraces | Rivers spreading sediment | Done (planet.js: flood plains, terraces, alluvial fans at mountain fronts) |
 
 ## 3. Cliffs and rock faces
 | Feature | How it forms | Status |
 |---|---|---|
 | Inland cliff, rock face | Hard rock layers, faults | Done (new engine: hard beds stand as cliffs) |
-| Sea cliff | Waves undercutting the coast | To do |
+| Sea cliff | Waves undercutting the coast | Done (landforms/coast.js: cliffs and wave-cut platforms; caves.js cuts notches and sea caves into them) |
 | Overhang | Soft rock eroded under hard rock (needs voxels: we have them) | To do (the rock hardness is already a 3D formula, ready for it) |
-| Natural arch, sea stack | Erosion through a thin rock wall | To do |
-| Hoodoo, rock pillar | Hard caps protecting soft columns | To do |
-| Boulder fields, scree and talus slopes | Rock falling from cliffs | Partial (loose gravel) |
+| Natural arch, sea stack | Erosion through a thin rock wall | Done (arches in caves.js; stacks in landforms/coast.js) |
+| Hoodoo, rock pillar | Hard caps protecting soft columns | Done (landforms/relief.js) |
+| Boulder fields, scree and talus slopes | Rock falling from cliffs | Done (landforms/relief.js: scree slopes at the foot of fault scarps and cirque walls; elsewhere gravel cover and boulder fields as cover only) |
 
 ## 4. Underground (voxels make all of these diggable)
 | Feature | How it forms | Status |
@@ -58,40 +58,40 @@ Status:
 | Feature | How it forms | Status |
 |---|---|---|
 | Spring | Groundwater meeting the surface, often at the foot of a slope or a cliff | Done (new engine: every river starts at a spring pool in a valley head) |
-| Stream, river, delta, meanders, oxbow lake | Rain running downhill to the sea | Partial (new engine: river networks, meanders and deltas; oxbows to do) |
+| Stream, river, delta, meanders, oxbow lake | Rain running downhill to the sea | Done (river networks drawn at every distance with far-field ribbons; 94 deltas; oxbow lakes, meander scars, braided reaches) |
 | Waterfall, cascade, rapids | River crossing a step of hard rock | Done (new engine: falls over hard beds with gorges and plunge pools; rapids on fairly steep rivers) |
-| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (new engine: basin lakes, crater and caldera lakes, tarns in cirques; ribbon lakes and oxbow lakes to do) |
+| Lake (mountain, glacial, crater, oxbow) | Water filling a basin | Partial (basin, crater, caldera, cirque and oxbow lakes; ribbon lakes to do) |
 | Marsh, swamp, bog, peat | Flat, wet, badly drained ground | To do |
-| Hot spring, geyser | Groundwater heated by volcanoes | To do |
-| Oasis | Spring in a desert | To do |
+| Hot spring, geyser | Groundwater heated by volcanoes | Partial (landforms/dry-thermal.js: hot-spring terraces, geyser cones, fumaroles on volcanic or tidally heated land; eruptions and steam to do) |
+| Oasis | Spring in a desert | Done (landforms/dry-desert.js) |
 
 ## 6. Coasts and the sea
 | Feature | How it forms | Status |
 |---|---|---|
 | Beach | Sand left by waves | Now |
-| Bay, cove, cape, headland, peninsula | Sea eroding soft and hard rock unevenly | Partial |
-| Lagoon, sandbar, spit, barrier island | Sand carried along the coast | To do |
-| Estuary, delta | River mouths | Partial (new engine: deltas with fans of channels; river mouths below sea level flood as estuaries) |
-| Coral reef, atoll | Warm shallow seas | To do |
+| Bay, cove, cape, headland, peninsula | Sea eroding soft and hard rock unevenly | Done (landforms/coast.js: hard headlands, soft bays, beaches with berms, mudflats) |
+| Lagoon, sandbar, spit, barrier island | Sand carried along the coast | Done (landforms/coast.js; spits partial, some ring drowned islets) |
+| Estuary, delta | River mouths | Done (94 deltas of 4–11 channels, 552 funnel estuaries with mudflats) |
+| Coral reef, atoll | Warm shallow seas | Done (landforms/coast-reef.js: fringing and barrier reefs, 145 atolls on tropical seamounts) |
 | Island, archipelago | Seafloor peaks, volcanoes | Done (new engine: volcanic island arcs, hotspot island chains, seamounts) |
 | Continental shelf, slope, ocean trench, mid-ocean ridge | Plates | Done (new engine; island arcs too) |
 
 ## 7. Ice and cold
 | Feature | How it forms | Status |
 |---|---|---|
-| Glacier, ice cap, ice sheet | Snow building up | Partial (snow cover only) |
-| Moraine, erratic boulders | Rock carried by glaciers | To do |
-| Sea ice, icebergs | Frozen sea | To do |
-| Permafrost, frost polygons | Freezing ground | To do |
+| Glacier, ice cap, ice sheet | Snow building up | Done (landforms/ice-glacier.js: ice sheets, valley glaciers, summit caps, crevasses; rivers stay open between valley glaciers) |
+| Moraine, erratic boulders | Rock carried by glaciers | Done (landforms/ice-glacier.js) |
+| Sea ice, icebergs | Frozen sea | To do (needs the water shader: polar seas below about -2 °C) |
+| Permafrost, frost polygons | Freezing ground | Done (landforms/ice-glacier.js) |
 
 ## 8. Dry lands
 | Feature | How it forms | Status |
 |---|---|---|
-| Sand dunes (crescent, linear, star) | Wind | To do |
-| Rocky desert, desert pavement | Wind blowing the sand away | Partial |
-| Salt flat, dry lake | A lake evaporating | To do |
-| Wadi, dry riverbed | Rare floods | To do |
-| Badlands | Soft layered rock with no plants | To do |
+| Sand dunes (crescent, linear, star) | Wind | Done (landforms/dry-desert.js: barchan, transverse, linear and star dunes, sand seas) |
+| Rocky desert, desert pavement | Wind blowing the sand away | Done (landforms/dry-desert.js) |
+| Salt flat, dry lake | A lake evaporating | Done (landforms/dry-desert.js; crust uses CLAY until a SALT mineral id is added) |
+| Wadi, dry riverbed | Rare floods | Done (landforms/dry-desert.js; the far river ribbons still draw water on them) |
+| Badlands | Soft layered rock with no plants | Done (landforms/dry-desert.js) |
 
 ## What this means for the engine review
 
