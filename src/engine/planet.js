@@ -7,6 +7,7 @@ import { hashString, mulberry32, makeNoise3 } from '../noise.js';
 import { MOON_RADIUS_KM } from '../environment.js';
 import { sampleMapCubic, sampleMap, sampleLast, nearRivers, LAST, VS, DS, RIVER_MIN } from './tectonics.js';
 import { mineralAt as queryMineral, MINERALS, MineralId } from './minerals.js';
+import { LANDFORMS, makeLandformCtx, applyLandforms } from './landforms/index.js'; // LANDFORMS
 import { makeGothic, makeFields, makeOut, ashSteppe, peatBog, slateTerraces, obsidianRidges, basaltColumns } from './gothic.js'; // GOTHIC
 
 export const R = MOON_RADIUS_KM * 1000;   // sea-level radius, metres
@@ -50,6 +51,9 @@ const GF = makeFields(), GO = makeOut();
 const GLAST = { x: NaN, y: NaN, z: NaN, h: 0, cover: -1, rock: -1, rockDepth: 0 };
 const GCOVER = new Set([1, 2, 3, 4, 18, 19]);            // soil, sand, gravel, clay, peat, ash (MineralId)
 const GROCK = new Set([5, 6, 7, 8, 9, 10, 11, 12, 20]);  // bedrock kinds (not ore, crystal or ice)
+// LANDFORMS: the shared context for landforms/index.js, and what it chose last for mineralAt
+const LC = makeLandformCtx();
+const LLAST = { x: NaN, y: NaN, z: NaN, h: 0, cover: -1, rock: -1, rockDepth: 0 };
 // (plain numbers: minerals.js imports this file, so MineralId may not exist yet while it loads)
 
 export class PlanetShape {
@@ -74,7 +78,15 @@ export class PlanetShape {
   // MineralId at (x, y, z) metres from the moon's centre (minerals.js, LANDFORMS.md).
   mineralAt(x, y, z) {
     const m = queryMineral(this, x, y, z);
-    if (!this.gothic || m === MineralId.AIR) return m;
+    if (m === MineralId.AIR) return m;
+    { // LANDFORMS: sand on dunes and spits, salt on salt flats, ice on glaciers...
+      const r = Math.hypot(x, y, z);
+      if (LLAST.x === x / r && LLAST.y === y / r && LLAST.z === z / r) {
+        if (LLAST.cover >= 0 && GCOVER.has(m)) return LLAST.cover;
+        if (LLAST.rock >= 0 && GROCK.has(m) && LLAST.h - (r - R) < LLAST.rockDepth) return LLAST.rock;
+      }
+    }
+    if (!this.gothic) return m;
     // GOTHIC: queryMineral's own heightWater call was for this column, so GLAST
     // holds its gothic materials: ash or peat for the loose cover, basalt or
     // obsidian for the rock near the top
@@ -433,6 +445,17 @@ export class PlanetShape {
         if (h < bank) h = bank - (bank - h) * smooth(rivEdge, rivEdge + 200, rivBd);
         if (rivBd < rivHw) h = Math.min(h, rivW - rivDepth * (1 - (rivBd / rivHw) ** 2));
       }
+    }
+    // LANDFORMS (landforms/index.js): coasts, relief, ice and dry lands
+    if (LANDFORMS) {
+      const c = LC;
+      c.shape = this; c.map = map; c.node = node; c.x = x; c.y = y; c.z = z; c.minWave = minWave; c.base = base;
+      c.mnt = mnt; c.glac = glacHere; c.layered = layered; c.chan = chan; c.floorLev = floorLev;
+      c.riv.bd = rivA >= 0 ? rivBd : 1e9; c.riv.hw = rivHw; c.riv.w = rivW; c.riv.depth = rivDepth; c.riv.edge = rivEdge;
+      c.h = h; c.wl = wl; c.cover = -1; c.rock = -1; c.rockDepth = 0;
+      applyLandforms(c);
+      h = c.h; wl = c.wl;
+      LLAST.x = x; LLAST.y = y; LLAST.z = z; LLAST.h = h; LLAST.cover = c.cover; LLAST.rock = c.rock; LLAST.rockDepth = c.rockDepth;
     }
     if (G) {
       // GOTHIC: basalt columns last, on dry ground only (never in a channel or under water)
