@@ -69,24 +69,39 @@ The game finds plant models only through this file. Swapping a model means editi
 - **Under a closed canopy.** Saplings, ferns, moss, bilberry and fallen logs. The tropical floor is dark leaf litter.
 - **Edges.** Banks and shores get reeds, cattails and lilies. The sea gets seagrass and kelp.
 - **No trees** on snow or above the tree line. Dwarf shrubs grow near the tree line.
-- **Still to come (PACK):**
-  - gnarled pine and oak mega-forests, and highland pine;
-  - peat bog: sphagnum, cotton grass, stunted birch;
-  - intertidal and sea-cave flora;
-  - vent communities;
-  - glowing fungi, moss and kelp.
+- **PACK flora (now in the game).** Until the Blender models exist, each borrows the model of the kind in brackets, drawn bigger (`TYPES[].grow`). Registry kinds the Blender side can fill:
+  - `gnarled-oak` (broadleaf), `gnarled-pine` (pine): old giants, about half of the trees inside the mega-forests. Mega-forests are seed patches tens of kilometres across, in temperate climates (about −4 to 20 °C, moist).
+  - Highland pine: from about 1,300 m and up to the tree line, pines stand apart, wind-shaped and open-grown.
+  - `date` (palm): date palms at desert oases warmer than 14 °C. `poplar` (birch): poplars along banks.
+  - Peat bog: cool, wet, flat (slope under about 13°), low ground (under 1,500 m), in seed patches. There are no trees except a few stunted birches and pines. Small plants: `Sphagnum` (moss, green, ochre or red), `Cotton grass` (grass with white heads), heather.
+  - Tide line: `Wrack` (brown seaweed) from about 2 m below to 1.6 m above mean sea level. Under water it stands up and sways. When the tide leaves it, it lies flat (plants.js follows the weather's `tideLevel`).
+  - Glowing life: `Glowcap` (small toadstools) and `Glow moss` on shaded forest floors, and `Glow kelp`. They are rare on the Watched side and common deep in the Far Side (`farSide(x)`: 0 for x > 0.15, 1 for x < −0.45, where x is the unit direction's X; the giant is over +X).
+    - The glow is a pale ghostly light (`uGlow`). It comes up from dusk (sunlight under about 1,600 lux) and in a blood-eclipse.
+    - Each plant's glow strength is the brightness of its colour.
+    - Blender `_e.png` masks can later say which parts glow (`leaf_e` / `bark_e` in `<sp>.json` textures; the packer already ships them).
+- **Wind.** Plants bend with the weather's wind at the viewer (`sampleLocalEnvironment(pos).wind`, read about twice a second, eased over seconds). Strength follows speed (capped for gales). Gusts follow the gust/speed ratio.
+- **Still to come:** sea-cave flora (it needs cave floors from caves.js); vent communities (once landforms adds vents).
 
-## 5. `HabitatQuery(pos)`: for fauna (planned, read-only)
+## 5. `HabitatQuery(pos)`: for fauna (read-only, now in the game)
 
-This will return, for a point:
-- `biome`
-- `cover` (0–1 canopy)
-- `food` (edible plant mass, 0–1)
-- `shelter` (0–1)
-- `hazard` (0–1)
-- `dominant` (species names)
+`import { HabitatQuery } from './plants.js'` or `window.__habitat(pos)`. `pos` is in metres from the moon's centre, `{x, y, z}`. It returns null until the world map is built. It is computed from the same rules as plant placement (`habitatAt` in placement.js), so there is no state to keep in step. It returns:
 
-It will be computed from the same rules as placement. There is no state to keep in step.
+```
+{ biome,        // 'temperate forest', 'taiga', 'rainforest', 'peat bog', 'old mega-forest',
+                // 'highland pine wood', 'tidal flats', 'kelp forest', 'cliff', 'desert', ...
+                // ('river bank: ...' near rivers and lakes)
+  cover,        // 0..1 share of ground under tree crowns
+  food,         // 0..1 plant food for grazers and browsers
+  shelter,      // 0..1 places to hide and den (canopy, giants, broken ground, banks)
+  hazard,       // 0..1 danger of the ground itself: cliffs, deep water, bog, tide, cold, heat, Far Side
+  dominant,     // commonest tree name, or null
+  flora,        // a few names of what grows there
+  water,        // 'none', 'sea', 'fresh', 'river or lake near', 'sea near'
+  depth,        // m of water (0 on land)
+  alt, slope,   // m above sea level; degrees
+  temperature, moisture, farSide, glow }   // °C mean; 0..1; 0..1; 0..1 glowing life there
+```
+Weather, time of day and creatures are not included; ask `sampleLocalEnvironment` for those.
 
 <!-- BLENDER CATALOGUE START -->
 ## Catalogue of the Blender-made models (written by tools/blender/catalogue.py)

@@ -11,10 +11,15 @@ import { buildWorldMap } from './tectonics.js';
 import { loadMap, saveMap } from './mapcache.js';
 import { placePlants } from './placement.js';
 import { Plants } from './plants.js';
+import { placeRocks } from './rockplace.js'; // ROCKS hook (rocks specialist): rocks.js, rockplace.js
+import { Rocks } from './rocks.js';          // ROCKS hook
 
 export const LEVELS = 20;                       // level 0: 1 m voxels
 const ROOT = CH * 2 ** (LEVELS - 1);            // 16,777 km: the whole moon
 const SPLIT = 1.5;                              // split when nearer than this many chunk sizes
+// (coordinator) big chunks split from farther away, so the moon seen from orbit
+// is drawn from pieces of about 30 km instead of 130 km squares
+const splitAt = (l) => (l <= 12 ? SPLIT : Math.min(10, SPLIT * 1.8 ** (l - 12)));
 const MAX_NODES = 5000;
 
 const sizeOf = (level) => CH * 2 ** level;
@@ -25,6 +30,7 @@ export class Terrain {
     this.scene = scene; this.groundMat = groundMat; this.waterMat = waterMat;
     this.root = new THREE.Group(); scene.add(this.root);
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
+    this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
     this.nodes = new Map();
     this.gen = 0;
     this.shown = [];
@@ -133,7 +139,7 @@ export class Terrain {
       n.used = frame;
       if (n.l < LEVELS - 3 && this.dist(n, cam) > horizon) return;
       if (n.state === 3 && n.empty) return;
-      const split = n.l > 0 && this.dist(n, cam) < SPLIT * n.size;
+      const split = n.l > 0 && this.dist(n, cam) < splitAt(n.l) * n.size;
       if (split) {
         const kids = [];
         let ready = true;
@@ -162,6 +168,7 @@ export class Terrain {
     }
     this.shown = show;
     this.plants.update(show, cam);
+    this.rocks.update(show, cam);      // ROCKS hook
 
     // build the most needed chunks first: coarse ones, then the nearest
     want.sort((a, b) => b.l - a.l || this.dist(a, cam) - this.dist(b, cam));
@@ -174,6 +181,7 @@ export class Terrain {
         const n = want.shift();
         const res = buildChunk(this.shape, n.ox, n.oy, n.oz, n.size / CH);
         if (res) res.plants = placePlants(this.shape, res, n.ox, n.oy, n.oz, n.size / CH);
+        if (res) res.rocks = placeRocks(this.shape, res, n.ox, n.oy, n.oz, n.size / CH); // ROCKS hook
         this.finish(n, res);
       }
     }
@@ -213,6 +221,7 @@ export class Terrain {
     n.state = 3;
     if (!res) { n.empty = true; return; }
     if (res.plants) this.plants.add(n, res.plants);
+    if (res.rocks) this.rocks.add(n, res.rocks);   // ROCKS hook
     n.group = new THREE.Group();
     n.group.visible = false;
     n.tris = 0;
@@ -246,6 +255,7 @@ export class Terrain {
 
   dispose(n) {
     this.plants.drop(n);
+    this.rocks.drop(n);                // ROCKS hook
     if (n.group) {
       for (const c of n.group.children) c.geometry.dispose();
       this.root.remove(n.group);

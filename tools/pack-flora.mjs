@@ -37,6 +37,9 @@ for (const [kind, e] of Object.entries(reg.trees || {})) {
   const f = { glb: file(join(e, e.glb)) };
   if (e.meta) f.meta = file(join(e, e.meta));
   if (!f.glb) continue;
+  // blender-v1 extras named in <sp>.json: the leaf shadow mask, glow masks
+  const tex = (f.meta && f.meta.textures) || {};
+  for (const k of ['leaf_s', 'leaf_e', 'bark_e']) if (tex[k] && fs.existsSync(path.join(root, join(e, tex[k])))) f[k] = file(join(e, tex[k]));
   pack('tree-' + kind, f);
 }
 if (reg.small && reg.small.glb) pack('small', { glb: file(join(reg.small, reg.small.glb)) });

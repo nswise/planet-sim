@@ -16,7 +16,8 @@ import * as THREE from 'three';
 import { Flora, FORM_NAMES } from './floraAssets.js';
 import { growPlant, barkMaterial, leafMaterial, leafDepthMaterial, createWind, addWind } from '../vegetation.js';
 import { mulberry32 } from '../noise.js';
-import { TYPES, T_ID, PER, BLOCK } from './placement.js';
+import { TYPES, T_ID, PER, BLOCK, habitatAt } from './placement.js';
+import { R } from './planet.js';
 import { needleTexture, needleShadowTexture, foliageLight, barkNormal } from './foliage.js';
 
 // conifers wear the dense needle fronds of foliage.js
@@ -28,11 +29,19 @@ const SMALL_FAR = 85;     // m: grass and small plants fade out by here
 const VARIANTS = 3;
 const MOVE = 6;           // m moved before the lists are rebuilt
 
-const TILE = 256, COLS = 16, ROWS = 5;  // the far trees' picture atlas: species x 3 growth forms
+const TILE = 256, COLS = 16, ROWS = 6;  // the far trees' picture atlas: species x 3 growth forms
 // trunks and leaf clusters for full-height trees (see model())
 const thickOf = (t) => Math.min(1, Math.max(0.42, 1.25 - t.H / 16));
 // (the old engine drew trees at 0.4 of this height with the same number of
 // leaf clusters: bigger trees need clusters up to 1/0.4 as big to look as full)
+// PACK types with no model of their own yet (TYPES[].grow, e.g. the gnarled
+// giants) borrow the model of the kind they grow like, drawn bigger
+const growOf = (t) => t.grow || t.kind;
+const GROW_SCALE = TYPES.map((t) => {
+  if (!t.grow) return 1;
+  const base = TYPES.find((x) => x.kind === t.grow && !x.special);
+  return base ? t.H / base.H : 1;
+});
 const leafMulOf = (t) => 1 + 1.5 * Math.min(1, Math.max(0, (t.H - 2) / 6));
 
 // sRGB byte to linear, for instance colours
@@ -182,6 +191,34 @@ function seagrass(seed) {
   }
   return g.build();
 }
+// Glowcaps: a cluster of small toadstools, 5-15 cm (PACK: glowing life of the dark).
+function mushrooms(seed) {
+  const rnd = mulberry32(seed), g = new Geo(), S = 6;
+  const n = 3 + Math.floor(rnd() * 4);
+  for (let m = 0; m < n; m++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.14, x0 = Math.cos(a) * r, z0 = Math.sin(a) * r;
+    const h = 0.04 + rnd() * 0.09, cr = 0.022 + rnd() * 0.035, sr = 0.006 + cr * 0.15;
+    const lx = (rnd() - 0.5) * 0.3 * h, lz = (rnd() - 0.5) * 0.3 * h;          // leaning a little
+    const ring = (y, rad, ox, oz, ny, tone) => {
+      const ids = [];
+      for (let k = 0; k < S; k++) {
+        const q = (k / S) * 6.283, cx = Math.cos(q), cz = Math.sin(q);
+        ids.push(g.v(x0 + ox + cx * rad, y, z0 + oz + cz * rad, cx, ny, cz, k / S, y, NOWIND, gray(tone)));
+      }
+      return ids;
+    };
+    const strip = (A, B) => { for (let k = 0; k < S; k++) { const k1 = (k + 1) % S; g.i.push(A[k], B[k], B[k1], A[k], B[k1], A[k1]); } };
+    const s0 = ring(0, sr * 1.3, 0, 0, 0, 0.75), s1 = ring(h, sr, lx, lz, 0, 0.85);
+    strip(s0, s1);
+    const c0 = ring(h - 0.1 * cr, cr * 0.35, lx, lz, -1, 0.6);                  // the gills' shadow
+    const c1 = ring(h, cr, lx, lz, -0.2, 0.95), c2 = ring(h + 0.4 * cr, cr * 0.75, lx, lz, 0.6, 1);
+    strip(c0, c1); strip(c1, c2);
+    const top = g.v(x0 + lx, h + 0.6 * cr, z0 + lz, 0, 1, 0, 0.5, 1, NOWIND, gray(1));
+    for (let k = 0; k < S; k++) g.i.push(c2[k], top, c2[(k + 1) % S]);
+  }
+  return g.build();
+}
+
 // Kelp: one metre tall here, stretched to the water's depth.
 function kelp(seed) {
   const rnd = mulberry32(seed), g = new Geo();
@@ -332,6 +369,17 @@ class Batch {
 const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 
+// PACK: HabitatQuery(pos) for the fauna. pos: metres from the moon's centre
+// ({x, y, z}). Read-only; null until the world map is built. Fields: see
+// habitatAt in placement.js and ASSETS.md. Also window.__habitat(pos).
+export function HabitatQuery(pos) {
+  const shape = globalThis.__moon && globalThis.__moon.terrain && globalThis.__moon.terrain.shape;
+  if (!shape || !shape.map) return null;
+  const l = Math.hypot(pos.x, pos.y, pos.z) || 1;
+  return habitatAt(shape, pos.x / l, pos.y / l, pos.z / l);
+}
+globalThis.__habitat = HabitatQuery;
+
 export class Plants {
   constructor(scene) {
     this.group = new THREE.Group();
@@ -352,6 +400,13 @@ export class Plants {
     // shadows from the frond's filled outline, never from single needles
     this.needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: needleShadowTexture(), alphaTest: 0.5 });
     this.smallMat = addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), this.wind, 'small-plants');
+    // PACK: bioluminescence. A pale ghostly light of its own on glowcaps, glow
+    // moss and glow kelp, up at night and in a blood-eclipse; its strength per
+    // plant (the Far Side glows most) is the plant's colour, set in placement.js
+    this.glowU = { uGlow: { value: 0 }, uGlowCol: { value: new THREE.Color(0.55, 0.95, 0.85) } };
+    this.glowMat = this.glowMatFor(this.smallMat);
+    // PACK: the weather's wind and tide here (sampleLocalEnvironment, WEATHER.md)
+    this.env = null; this.envT = -1e9; this.tide = 0; this.tideBuilt = 0;
 
     this.leafDepth = leafDepthMaterial();
     this.models = new Map();          // 'type/tier/variant' -> { bark, leaf } batches
@@ -387,7 +442,7 @@ export class Plants {
       this.small.clear();
     } else {
       for (const [key, m] of this.models) {
-        if (TYPES[+key.split('/')[0]].kind !== kind) continue;
+        if (this.meshKind(TYPES[+key.split('/')[0]]) !== kind) continue;
         for (const b of [m.bark, m.leaf, m.bark1, m.leaf1]) drop(b);
         this.models.delete(key);
       }
@@ -395,6 +450,65 @@ export class Plants {
     }
     this.sig = -1;
   }
+
+  // A glowing copy of a plant material (bioluminescence, see glowU).
+  glowMatFor(base) {
+    this.glowMats = this.glowMats || new Map();
+    let m = this.glowMats.get(base);
+    if (m) return m;
+    m = base.clone();
+    const prev = base.onBeforeCompile, key = base.customProgramCacheKey ? base.customProgramCacheKey() : 'x';
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev(sh, r);
+      Object.assign(sh.uniforms, this.glowU);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlow;\nuniform vec3 uGlowCol;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  #ifdef USE_COLOR
+    { float k = dot(vColor.rgb, vec3(0.3, 0.5, 0.2)); totalEmissiveRadiance += mix(vColor.rgb / max(k, 1e-3), uGlowCol, 0.75) * k * uGlow; }
+  #else
+    totalEmissiveRadiance += uGlowCol * uGlow * 0.4;
+  #endif`);
+    };
+    m.customProgramCacheKey = () => key + '-glow';
+    this.glowMats.set(base, m);
+    return m;
+  }
+
+  // The weather where the camera is, a few times a second: the plants' wind,
+  // the glow of the dark (night, blood-eclipse), the tide on the shore.
+  weatherHere(cam, now) {
+    if (now - this.envT < 400) return;
+    this.envT = now;
+    const q = globalThis.__env;
+    let e = null;
+    try { e = q ? q(cam) : null; } catch (err) { e = null; }
+    this.env = e;
+    // wind: u east, v north (m/s), as a world vector along the ground
+    const ul = Math.hypot(cam.x, cam.y, cam.z) || 1, ux = cam.x / ul, uy = cam.y / ul, uz = cam.z / ul;
+    const el = Math.hypot(uz, ux) || 1;
+    const ex = -uz / el, ez = ux / el;                                 // east
+    const nx = -uy * ux / el, ny = el, nz = -uy * uz / el;            // north
+    let u = 4, v = 0, speed = 4, gust = 6;                             // until the weather is known: a breeze from the west
+    if (e && e.wind && e.temperature !== null) { u = e.wind.u; v = e.wind.v; speed = e.wind.speed; gust = e.wind.gust; }
+    // a light air barely stirs the leaves; a gale bends whole trees (capped: no tree lies flat)
+    const amp = 0.35 * Math.min(2.6, Math.pow(Math.max(speed, 0.3) / 5, 0.8));
+    const sl = Math.hypot(u, v) || 1;
+    this.windTarget = [(ex * u + nx * v) / sl * amp, ny * v / sl * amp, (ez * u + nz * v) / sl * amp];
+    this.gustTarget = Math.min(1, Math.max(0.1, (gust / Math.max(speed, 0.5) - 1) * 1.2));
+    // glow: from dusk on, and in the red dark of a blood-eclipse
+    const lux = e ? e.sunLux : 50000, ecl = e ? e.eclipse : 0;
+    const dark = 1 - Math.min(1, Math.max(0, (Math.log10(Math.max(lux, 1)) - 1) / 2.2));   // 10 lux .. 1,600 lux
+    this.glowTarget = Math.max(dark, Math.min(1, ecl * 1.4));
+    // tide: the seaweed on the shore floats when covered, lies flat when the water goes
+    const tl = e ? e.tideLevel || 0 : 0;
+    if (Math.abs(tl - this.tideBuilt) > 0.2) { this.tide = tl; this.tideBuilt = tl; this.sig = -1; }
+  }
+
+  // The registry kind whose model a type uses: its own, or the one it grows like.
+  meshKind(T) { return T.grow && !this.flora.has(T.kind) ? T.grow : T.kind; }
+  // how much bigger than its model a type is drawn
+  meshScale(type) { const T = TYPES[type]; return T.grow && !this.flora.has(T.kind) ? GROW_SCALE[type] : 1; }
 
   // Batches for a Blender tree: its full model (lod 0) and its lighter one (lod 1).
   glbModel(T, form, v) {
@@ -412,7 +526,7 @@ export class Plants {
   // Full tree models, grown on first use, in blocks.
   // form: -1 forest-grown, 0 between, +1 open-grown (see growPlant).
   model(type, v, form) {
-    const glb = this.flora.tree(TYPES[type].kind);
+    const glb = this.flora.tree(this.meshKind(TYPES[type]));
     const key = glb ? `${type}/g${v}/${form}` : `${type}/${v}/${form}`;
     let m = this.models.get(key);
     if (!m && glb) { m = this.glbModel(glb, form, v); if (m) this.models.set(key, m); }
@@ -422,28 +536,45 @@ export class Plants {
       const thick = thickOf(t);
       // and bigger leaf clusters, so their crowns stay as full
       const leafMul = leafMulOf(t);
-      const g = growPlant(t.kind, t.H, 1000 + type * 97 + v * 13 + form * 7, false, thick, form, leafMul);
+      const g = growPlant(growOf(t), t.H, 1000 + type * 97 + v * 13 + form * 7, false, thick, form, leafMul);
       // the full models (within 50 m) cast shadows; the pictures and grass do not
-      const nd = NEEDLE_KINDS.has(t.kind);
+      const nd = NEEDLE_KINDS.has(growOf(t));
       m = { bark: new Batch(g.bark, this.barkMat, this.group, true), leaf: g.leaf ? new Batch(g.leaf, nd ? this.needleMat : this.leafMat, this.group, true, nd ? this.needleDepth : this.leafDepth) : null };
       this.models.set(key, m);
     }
     return m;
   }
 
+  // Wrack left by the tide: the same seaweed, lying flat and spread on the shore.
+  wrackFlat() {
+    let b = this.small.get('wrack-flat');
+    if (!b) {
+      const g = seagrass(21);
+      const p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) { const y = p.getY(k); p.setXYZ(k, p.getX(k) * 1.5 + y * 0.9, y * 0.1 + 0.01, p.getZ(k) * 1.5); }
+      g.computeVertexNormals();
+      if (g.attributes.aWind) g.attributes.aWind.array.fill(0);
+      b = new Batch(g, this.smallMat, this.group);
+      this.small.set('wrack-flat', b);
+    }
+    return b;
+  }
+
   smallBatch(type) {
     let b = this.small.get(type);
     if (!b) {
       const name = TYPES[type].name;
-      const geo = name === 'Grass' ? grassTuft(5) : name === 'Fern' ? fern(9) : name === 'Flowers' ? flowers(3)
+      const geo = name === 'Glowcap' ? mushrooms(17) : name === 'Sphagnum' || name === 'Glow moss' ? moss(name === 'Sphagnum' ? 18 : 19)
+        : name === 'Cotton grass' ? grassTuft(20) : name === 'Wrack' ? seagrass(21) : name === 'Grass' ? grassTuft(5) : name === 'Fern' ? fern(9) : name === 'Flowers' ? flowers(3)
         : name === 'Reeds' || name === 'Cattails' ? reedClump(11, false) : name === 'Cattail heads' ? reedClump(11, true)
           : name === 'Water lily' ? lilyPads(4) : name === 'Lily flower' ? lilyFlower() : name === 'Seagrass' ? seagrass(8) : name === 'Moss' ? moss(12) : name === 'Bilberry' ? dwarfShrub(13)
             : name === 'Log' ? fallenLog(14) : kelp(6);
       // the Blender plant where there is one, at the size of the one above
-      const SMALL = { Grass: 'grass', Fern: 'fern', Reeds: 'reeds', Cattails: 'reeds', 'Water lily': 'lily', Kelp: 'kelp', Seagrass: 'seagrass', Bilberry: 'bilberry' };
+      const SMALL = { 'Cotton grass': 'grass', Wrack: 'seagrass', 'Glow kelp': 'kelp', Grass: 'grass', Fern: 'fern', Reeds: 'reeds', Cattails: 'reeds', 'Water lily': 'lily', Kelp: 'kelp', Seagrass: 'seagrass', Bilberry: 'bilberry' };
       const glb = SMALL[name] && this.flora.smallGeometry(SMALL[name], geo, !!TYPES[type].water, ['grass', 'reeds', 'kelp', 'seagrass'].includes(SMALL[name]));
-      if (glb) { b = new Batch(glb, this.flora.small.mat, this.group); this.small.set(type, b); return b; }
-      b = new Batch(geo, name === 'Fern' || name === 'Bilberry' ? this.leafMat : name === 'Log' ? this.barkMat : this.smallMat, this.group, name === 'Log');
+      const glow = !!TYPES[type].glow;
+      if (glb) { b = new Batch(glb, glow ? this.glowMatFor(this.flora.small.mat) : this.flora.small.mat, this.group); this.small.set(type, b); return b; }
+      b = new Batch(geo, glow ? this.glowMat : name === 'Fern' || name === 'Bilberry' ? this.leafMat : name === 'Log' ? this.barkMat : this.smallMat, this.group, name === 'Log');
       this.small.set(type, b);
     }
     return b;
@@ -465,7 +596,8 @@ export class Plants {
       let sink = 0;
       if (T.tree) {
         const Hm = T.H * BLOCK;
-        _s.set(BLOCK * sw, BLOCK * sh, BLOCK * sw);
+        const gs = this.meshScale(t);
+        _s.set(BLOCK * sw * gs, BLOCK * sh * gs, BLOCK * sw * gs);
         sink = Math.min(0.6, 0.03 * Hm * sh);
       } else _s.set(sw, sh, sw);
       _p.set(lx - _up.x * sink, ly - _up.y * sink, lz - _up.z * sink);
@@ -483,12 +615,15 @@ export class Plants {
   update(show, cam) {
     const now = performance.now();
     this.wind.uTime.value = (now - this.t0) / 1000;
-    // the wind blows along the ground, from the west, gusting
-    const ul = Math.hypot(cam.x, cam.y, cam.z) || 1;
-    const ux = cam.x / ul, uz = cam.z / ul;
-    const el = Math.hypot(uz, ux) || 1;
-    this.wind.uWindW.value.set(-uz / el * 0.35, 0, ux / el * 0.35);
-    this.wind.uGust.value = 0.35 + 0.25 * Math.sin(now / 7000);
+    // the wind blows along the ground with the weather's local wind, gusting
+    this.weatherHere(cam, now);
+    const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
+    const ease = 1 - Math.exp(-dt / 3);                                // the wind turns and rises over seconds
+    const W = this.wind.uWindW.value, wt = this.windTarget || [0.35, 0, 0];
+    W.set(W.x + (wt[0] - W.x) * ease, W.y + (wt[1] - W.y) * ease, W.z + (wt[2] - W.z) * ease);
+    this.wind.uGust.value = (this.gustTarget ?? 0.35) * (0.7 + 0.3 * Math.sin(now / 7000));
+    const gl = this.glowU.uGlow.value;
+    this.glowU.uGlow.value = gl + ((this.glowTarget || 0) - gl) * ease;
 
     if (!this.cards && this.renderer && this.texturesReady()) { this.bakeCards(this.renderer); this.sig = -1; }
     if (this.renderer && this.bakeQueue.length) { this.bakeGlb(this.renderer, this.bakeQueue.shift()); this.sig = -1; }
@@ -524,7 +659,8 @@ export class Plants {
         if (T.tree) {
           if (d2 >= N2) {
             // beyond 50 m: the picture of the tree
-            if (!this.flora.trees.has(T.kind)) this.flora.tree(T.kind);   // start loading what is in sight
+            const mk = this.meshKind(T);
+            if (!this.flora.trees.has(mk)) this.flora.tree(mk);   // start loading what is in sight
             const b = this.glbCards.get(t * 3 + d.form[i] + 1) || (this.cards && this.cards[t * 3 + d.form[i] + 1]);
             if (b) { const k = C[c + 1] / this.leafLin[t]; b.push(M, o, tx, ty, tz, 1, k, k, k); far++; }
             continue;
@@ -545,7 +681,13 @@ export class Plants {
           if (d2 > S2 && !T.water) continue;
           // small plants shrink away near the edge of their range
           const s = d2 < F0 || T.water ? 1 : Math.max(0.05, (SMALL_FAR - Math.sqrt(d2)) / 20);
-          this.smallBatch(t).push(M, o, tx, ty, tz, s, C[c], C[c + 1], C[c + 2]);
+          let b = this.smallBatch(t);
+          if (T.tidal) {
+            // the tide's edge: under water the wrack floats up; left by the tide it lies flat on the shore
+            const wx = node.ox + M[o + 12], wy = node.oy + M[o + 13], wz = node.oz + M[o + 14];
+            if (Math.hypot(wx, wy, wz) - R > this.tide - 0.15) b = this.wrackFlat();
+          }
+          b.push(M, o, tx, ty, tz, s, C[c], C[c + 1], C[c + 2]);
           small++;
         }
       }
@@ -587,9 +729,9 @@ export class Plants {
       if (!t.tree || tile >= COLS * ROWS) return;
       // a little more foliage than the near model: a picture's thin leaf edges
       // fade when it is drawn small
-      const g = growPlant(t.kind, t.H, 1000 + id * 97 + form * 7, false, thickOf(t), form, leafMulOf(t) * 1.35);
+      const g = growPlant(growOf(t), t.H, 1000 + id * 97 + form * 7, false, thickOf(t), form, leafMulOf(t) * 1.35);
       const bark = new THREE.Mesh(g.bark, new THREE.MeshLambertMaterial({ map: this.barkMat.map, color: t.bark }));
-      const nd = NEEDLE_KINDS.has(t.kind);
+      const nd = NEEDLE_KINDS.has(growOf(t));
       const leaf = g.leaf ? new THREE.Mesh(g.leaf, new THREE.MeshLambertMaterial({ map: nd ? this.needleMat.map : this.leafMat.map, alphaTest: nd ? 0.38 : 0.42, color: t.leaf })) : null;
       scene.add(bark); if (leaf) scene.add(leaf);
       const box = new THREE.Box3().setFromObject(bark);
@@ -643,7 +785,7 @@ export class Plants {
     const prev = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
     renderer.autoClear = false;
     TYPES.forEach((t, id) => {
-      if (!t.tree || t.kind !== kind) return;
+      if (!t.tree || this.meshKind(t) !== kind) return;
       [-1, 0, 1].forEach((form) => {
         if (this.glbTile >= cap) return;
         const list = T.forms[FORM_NAMES[form + 1]] || T.forms.open, F = list && list[0];

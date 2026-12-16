@@ -32,6 +32,72 @@ The statuses below marked "new engine" are for world.html. Its weather is in `sr
 - The low cloud layer sits about 1.3 km above the broad lie of the land, the middle one at 5 km (higher over the great ranges), the high one at 9.5 km. On a high mountain you can stand above the low clouds or inside the middle ones: the HUD then counts only the clouds over your head, says "clouds below", and rain falls only from layers above you.
 - Known limits: the cloud shapes from orbit are soft; there is no thunder cloud drawn as a tall tower yet (thunderheads are dark low cloud with lightning); fog patches are only a thickening of the air near the camera.
 
+### SKY + WEATHER handoff contract (the pack's Agent 05)
+
+This is written before the code, as the pack asks. Other specialists may rely on everything here. Units: hours of game time (`t`, counted from year 1, day 1, 0:00), metres, °C, m/s, mm/h, lux. "pos" is a position from the moon's centre in metres (doubles), the same frame as `main.js`'s `pos`.
+
+**Frame and orbit (`src/engine/sky.js`, pure functions, no three.js).**
+- Moon frame: +Y is the spin axis (north). +X points at the giant (the Watched Hemisphere's centre, longitude 0). Longitude = atan2(z, x).
+- The moon is tidally locked and orbits in its own equator plane, so the giant hangs fixed in every Watched sky. It never rises or sets, and it is never seen from the Far Side.
+- Seasons (`TILT_DEG` 26.7, a declared departure) come from the giant's own lean against its path round the star, as with a ringed giant of our own system. The sun's declination swings ±26.7° over the 145-day year.
+- One day is `DAY_HOURS` = 60.35 h. At hour h, the sun's hour angle puts it overhead at longitude 0 at h = DAY_HOURS / 2 (the same as `sunAt()` in main.js).
+- `sunDir(t, out)`: a unit vector to the sun, season included.
+- `giantDir(pos, out)`: a unit vector to the giant's centre, as seen from pos (topocentric).
+- `giantAngRadius(pos)`: the giant's angular radius in radians (0.165 rad = 9.45°).
+- `sunAngRadius`: 0.00466 rad.
+- `giantPhase(t)`: the lit fraction of the giant's face seen from the moon, 0..1. It is full at Watched midnight and new at Watched noon.
+- `eclipseAt(pos, t)`: the fraction of the sun's disc hidden by the giant, 0..1. This is the true overlap of two discs as seen from pos.
+  - Eclipses fall at Watched-side local noon, when the giant stands between the sun and the moon (not at midnight).
+  - Each lasts about 3.1 h, with smooth ingress and egress.
+  - With the 26.7° tilt they only happen while the sun is within about 9.7° of the moon's equator plane: two "eclipse seasons" of about 17 days around each equinox, one eclipse per cycle. With `TILT_DEG = 0` there is one every cycle, as the pack says.
+- `eclipseGlobal(t)`: the same, seen from the moon's centre. The weather model uses it.
+- `ringState(t)`: `{ n: [x, y, z], open }`. The ring plane's normal, and its opening angle in radians (±12° once per orbit, `ORBIT_HOURS` = 59.94 h).
+- `lightAt(pos, t)`: `{ sunLux, giantLux, sunUp, giantUp, watched }`.
+  - `giantLux` is about 1,350 at full phase, overhead.
+  - `watched` is 0..1: how high the giant stands in this sky.
+
+**Weather and environment queries (`src/engine/weatherhook.js`).**
+- `sampleLocalEnvironment(pos)` (also `window.__env(pos)`). It has no side effects and returns:
+  ```
+  { t, lat, lon,
+    temperature,                 // °C, air near the ground at that height
+    wind: { u, v, speed, gust, fromDeg },   // m/s, u east, v north
+    precip: { type: 'none'|'rain'|'snow'|'sleet'|'ash', rate },   // mm/h; ash in mm/h of fall
+    visibility,                  // m
+    cloud: { low, cumulus, mid, high },     // 0..1
+    pressure,                    // hPa
+    waveHeight,                  // m, significant wave height on open water (0 on land)
+    tideLevel,                   // m, water level offset from mean sea level: tide + storm surge
+    aurora,                      // 0..1
+    eclipse,                     // 0..1 of the sun hidden
+    giantPhase, watched, sunLux, giantLux }
+  ```
+- `onEnvironmentEvent(type, fn)` returns an unsubscribe function. Each `fn(ev)` gets `{ type, phase, t, lat, lon, ... }`:
+  - `'eclipse'`: phases `start`, `total`, `end`;
+  - `'cyclone'`: phases `born`, `landfall`, `died`, with `name` and `v` (m/s);
+  - `'seismic'`: phase `quake`, with magnitude `mag`;
+  - `'volcanic'`: phases `erupt` and `end`, with `vei`, and ash while it erupts.
+  - Events are driven by the seed's map (quake and volcano belts) and the clock. The same seed and time give the same events.
+
+**Tides (`src/engine/tides.js`).**
+- `class Tides(map, R)`: built once per world map (about 0.3 s, in slices).
+- `tides.level(x, y, z, t)`: metres, at a unit direction. It is the open-ocean tide times the local amplification, with its phase lag.
+  - Open ocean: ±1.5 m (3 m range). The giant's fixed bulge breathes once per orbit (the orbit is slightly eccentric) and rocks east-west.
+  - Amplification: shoaling over the shelf (Green's law), funnelling in bays, and quarter-wave resonance of each gulf, from its length and depth.
+- `tides.surge(x, y, z, weather)`: storm surge in metres. It is the inverse barometer (1 cm per hPa) plus wind set-up across the shelf from the onshore wind.
+- **For the voxel specialist's water displacement hook:** call `waterOffset(x, y, z)` (exported from weatherhook.js). It gives tide + surge in metres, for a unit direction, at the current game time. It returns 0 before the map is ready.
+
+**Drawing (sky.js, giant.js, aurora.js, clouds.js, precip.js).**
+- All of these are camera-centred domes or shells. Nothing in float32 lies more than 100 km from the camera, except the cloud shells, which are positioned relative to the camera like the terrain.
+- Render orders:
+  - sky dome (look's) −1000;
+  - giant −999 (opaque pass, blended, no depth test: terrain covers it);
+  - aurora 10 (transparent pass, depth-tested against terrain near the ground);
+  - clouds 20–22;
+  - rain and snow after.
+- Exposure: the look specialist owns it (`atmosphere.d[0]`). The giant and aurora domes apply the same grade as the sky dome. Their light levels are physical, on the "sun = 3.0" scale.
+- The look block in main.js already lights the giant and the eclipse from `sunDir` near +X. That matches this geometry to within 0.6° of parallax. For the exact disc overlap, read `window.__sky().eclipse`.
+
 ## 1. The air itself
 | Element | How it arises | Status |
 |---|---|---|

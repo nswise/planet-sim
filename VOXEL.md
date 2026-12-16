@@ -1,0 +1,267 @@
+# VOXEL.md: the voxel engine's handoff contract
+
+Owner: the voxel specialist (Agent 04 of the design pack). Files: `src/engine/mesher.js`,
+`src/engine/field.js`, `src/engine/edits.js`, `src/engine/cubesphere.js`,
+`src/engine/water.js`, the streaming parts of `src/engine/lod.js`, and the marked
+VOXEL hooks in `chunkgen.js`, `worker.js` and `main.js`.
+
+This file is written before the code (the pack's "data first" rule). Where the code and
+this file disagree, the file is the reference: fix the code, or update this file and say so.
+
+---
+
+## 1. Chunk addressing
+
+### 1.1 The 3D chunk octree (terrain meshes)
+- A cartesian octree over the cube `[-ROOT/2, ROOT/2)³` around the moon's centre.
+  `ROOT = 2^24 m = 16,777,216 m`, which covers the 3,390 km moon with room to spare.
+- **Level `l` = 0 … 20.** At level `l`:
+  - the voxel is `v(l) = 0.5 · 2^l` m: 0.5 m at level 0, 1 m at level 1, … 524 km at level 20;
+  - a chunk is 32 voxels on a side: `L(l) = 32 · v(l) = 16 · 2^l` m;
+  - the chunk at integer address `(x, y, z)` has its lowest corner at
+    `-ROOT/2 + (x, y, z) · L(l)`.
+- **3D key:** the string `"l:x:y:z"`, as `keyOf()` in `lod.js` builds it. The key is stable
+  across sessions, and edits and caches may use it.
+- **Numeric 3D key** (`cubesphere.js` `chunkKey3`):
+  `((l · 2^21 + x) · 2^21 + y) · 2^21 + z` does not fit in a double at the top levels, so
+  the numeric form is a BigInt. Use the string form unless you need sorting.
+- **Region** (the unit of the save files): a 256 m cube, the same as a level-4 chunk.
+  Region key: `"rx,ry,rz"`, with `rx = floor((x + ROOT/2) / 256)`.
+
+### 1.2 The 2D cube-sphere grid (map layers, tiles)
+- **Faces** 0–5 = +X, −X, +Y, −Y, +Z, −Z. Each face holds gnomonic coordinates `(s, t)` in
+  `[-1, 1]`. For a direction `d` on face `f` with main axis `a` and sign `σ`:
+  - `s = d[b] / |d[a]|` and `t = d[c] / |d[a]|`;
+  - `(a, b, c)` is `(0,1,2)`, `(1,2,0)` or `(2,0,1)`, the same rotation as `chunkgen.js`
+    and `caves.js`.
+- **2D tile key:** `"f/l/i/j"`. At tile level `l` a face is `2^l × 2^l` tiles, and tile
+  `(i, j)` covers `s ∈ [-1 + 2i/2^l, -1 + 2(i+1)/2^l)`, and the same for `t`.
+- **Map grid node** `(f, i, j)` at resolution `N` nodes a side: `s = -1 + 2(i + 0.5)/N`
+  (cell centres).
+- **Seam-free neighbours:**
+  - `cubesphere.js` `neighbour2D(f, i, j, di, dj, N)` steps across face edges and returns
+    the node on the neighbouring face with its index orientation fixed up;
+  - `wrapDir(f, s, t)` maps any `(s, t)` outside `[-1, 1]` back onto the right face.
+  - A walk across a cube edge is the same in both directions: neighbour2D of the result,
+    stepping back, gives the starting node.
+  - Corners (3 faces meet) give the 3 real neighbours; the 4th diagonal does not exist and
+    comes back as `null`.
+- **The height lattice** (section 2.2) uses the same faces and coordinates.
+
+---
+
+## 2. The SDF pipeline (the order the field is built in)
+
+**Sign convention:** the field `f(p)` is the **fullness**: metres inside the solid ground,
+positive in rock and negative in air or water. It is the negated SDF. Water has its own
+field `fw(p)`, which is positive under the water surface.
+
+### 2.1 Detail
+Every lattice sample point `p` has a **detail** `d(p)` in metres: the size of the smallest
+dual cell that has `p` as a corner (section 3.2). The field at `p` is always evaluated at
+that detail, so every chunk that asks for `p` gets the same number. This is what makes the
+seams exact.
+
+### 2.2 Pipeline, in order
+1. **Height and water level, from the planet-fixed lattice** (`field.js`):
+   - `H(p, d)` and `W(p, d)` are bilinear on the gnomonic lattice of the cube face that
+     holds `p`;
+   - the lattice spacing in face units is `Δ = 2^-k`, with `k = floor(log2(R / d)) + 1`,
+     about `d/2 … d` m on the ground;
+   - each lattice node is `PlanetShape.heightWater(dir, minWave = 2d)`, cached per chunk;
+   - the lattice is fixed to the planet, not to the chunk, so neighbours interpolate the
+     same nodes.
+2. **Base fullness:** `f0 = R + H − |p|`.
+3. **Landforms' 3D terms** (`caves.js` `caveFull`): these may only lower `f` (they take rock
+   away). Called as now, from `chunkgen.js`.
+4. **Edits** (`edits.js`), applied in the order they were made (op id):
+   - subtract: `f = min(f, sdfShape(p))`;
+   - add: `f = max(f, −sdfShape(p))`;
+   - an op is applied at a sample only if the shape is at least half the sample's detail
+     (`size ≥ d/2`) and `|p − c| < size + 8d`, so a 1 m hole never moves a 16 km vertex;
+   - edits never change `H`: the "original ground" stays known, for minerals and for
+     regrowth later.
+5. **Water:** `fw = R + W − |p|`. It is meshed only where the ground is below the water
+   (the dual cell's centre has `H < W`). Water vertices are then moved radially onto the
+   exact level sphere `R + W`, so the sea is a true sphere.
+
+### 2.3 MineralId
+`MineralId` is a small integer:
+
+| Id | Mineral |
+|---|---|
+| 0 | air |
+| 1 | soil |
+| 2 | sand |
+| 3 | gravel |
+| 4 | rock (generic) |
+| 5–255 | reserved for landforms (basalt, obsidian, slate, schist, iron, copper, sulfides, tidal crystals …) |
+
+- `field.js` `mineralAt(shape, x, y, z)` returns `shape.mineralAt(x, y, z)` if landforms has
+  added that method.
+- Until then it uses the default rule, by depth below the *original* ground and the
+  surface type:
+  - sand: beach, desert or seabed, the first 3 m;
+  - soil: the first 0.8 m;
+  - gravel: 0.8–2.5 m, or right at the surface on scree;
+  - rock: below that, or right at the surface on cliffs.
+- `MINERAL_NAMES` in `edits.js` holds the names, and landforms extends it.
+
+---
+
+## 3. Meshing (`mesher.js`)
+
+### 3.1 Method
+- **Octree dual contouring (surface-nets vertex placement) with a restricted 2:1 octree.**
+  - Every chunk is 32³ voxels.
+  - Leaves that touch, by face, edge or corner, differ by at most one level.
+  - `lod.js` enforces this by its split rule: split when `dist < k(l) · L(l)`, with `k ≥ √3`
+    and `k` never shrinking with level. With that rule the balance is a theorem, not a pass.
+- **No skirts.**
+
+### 3.2 Dual cells
+- A chunk's base cell is one voxel (`2h`, where `h` is half a voxel).
+- A base cell is **split** into 8 half-voxel cells if its closed box touches a finer leaf
+  chunk.
+- Chunks finer than this one are already at half a voxel. Across a level change, the cells
+  on both sides of the boundary are therefore the same size.
+- This is the coarse side doing the transition, as in Transvoxel: the coarse chunk refines
+  its boundary layer.
+
+### 3.3 Which chunk emits which polygon
+- Every *minimal edge* with a sign change gives one polygon, joining the vertices of the
+  leaf cells around it: a quad, or a triangle where one coarse cell fills two quadrants.
+- The edge is emitted only by the chunk whose half-open box holds
+  `edge midpoint + ε(1,1,1)`.
+- Every chunk works out the same cells and the same samples, so the union of all chunks is
+  one closed surface. There are no cracks by construction.
+
+### 3.4 What a mesh depends on
+A chunk's mesh depends on its own field and on **26 bits**: which of its 26 neighbours
+(by face, edge or corner) is finer. The mask is a 26-character string of `0`/`1`, in the
+order `dz, dy, dx` from −1 to 1, skipping the centre. When the mask changes, `lod.js`
+rebuilds that chunk, keeping the old mesh on screen until the new one is ready, and switches
+to a new set of chunks only when every chunk in it is ready.
+
+### 3.5 Vertex layout
+Positions are float32, in metres from the chunk's lowest corner, so they stay small for
+the floating origin.
+
+**Ground mesh** (`res.ground`):
+
+| attribute | type | meaning |
+|---|---|---|
+| `pos` | f32×3 | position |
+| `nrm` | f32×3 | normal |
+| `col` | f32×3 | climate ground colour (linear) |
+| `mat` → `aMat` | f32×4 | soil, sand, gravel, rock weights. On dug faces, the dug mineral |
+| `bio` → `aBio` | f32×4 | grass, snow, moisture, temperature. Grass and snow are 0 on dug faces |
+| `tex` → `aTex` | f32×3 | world position mod 4096 m, for textures |
+| `geo` → `aGeo` | f32×4 | LOOK's: volcanic, layered, wet, 1 − hollow |
+| `idx` | u32 | triangles |
+
+**Water mesh** (`res.water`):
+
+| attribute | type | meaning |
+|---|---|---|
+| `pos` | f32×3 | position, exactly on the level sphere |
+| `nrm` | f32×3 | normal = local up |
+| `wat` → `aWater` | f32×4 | kind (0 sea, 1 lake, 2 river), depth to the bed in m (capped at 500), water level in m, how far a sea vertex lies from the coast in m (capped at 5000; 0 for lakes and rivers) |
+| `tex` → `aTex` | f32×3 | world position mod 4096 m, for wave phase |
+| `idx` | u32 | triangles |
+
+### 3.6 The water displacement hook (`water.js`)
+```js
+import { setWaterDisplacement } from './water.js';
+setWaterDisplacement({
+  glsl: `float waterDisplace(vec3 up, vec3 wp, vec4 w) { return uTide * step(w.x, 0.5); }`,
+  uniforms: { uTide: { value: 0 } },
+});
+```
+- `up` is the unit local up, `wp` is `aTex` (world position mod 4096 m), and `w` is `aWater`.
+- The function returns metres along `up`. The water shader moves each vertex by
+  `up · waterDisplace(...)`.
+- The default returns 0.
+- The coordinator's distance-opacity block in `materials.js` is kept: this hook chains onto
+  the material's `onBeforeCompile`.
+
+---
+
+## 4. Edits and the save format
+
+### 4.1 Op record
+Each op is one `Float64Array(12)`:
+
+| index | field |
+|---|---|
+| 0 | id (increasing; the order ops apply in) |
+| 1 | time (ms since 1970) |
+| 2 | shape: 0 sphere, 1 box |
+| 3 | op: 0 subtract, 1 add |
+| 4–6 | centre `cx, cy, cz` (m from the moon's centre) |
+| 7–9 | sphere: radius, 0, 0 · box: half-sizes east, up, north (m), in the local frame at the centre |
+| 10 | fill MineralId (for add) |
+| 11 | reserved (0) |
+
+The local frame at the centre `c`:
+- `U = c/|c|`;
+- `N = normalize(Y − U·U.y)`, or `X − U·U.x` at the poles;
+- `E = U × N`.
+
+This is the same frame as `main.js`.
+
+### 4.2 Region files (IndexedDB)
+- Database `moon-edits`, version 1, object store `regions`.
+- Key: `"<fingerprint>|<rx>,<ry>,<rz>"`.
+  - The fingerprint is `"<seed>|m<MAP_VERSION>|r<R in m>"`.
+  - A new map version or a new radius therefore starts a clean set of edits, and the old
+    one stays on disk.
+- Value: `{ v: 1, ops: Float64Array(12·n) }`, the ops that touch that region.
+  - An op that crosses region borders is stored in every region it touches.
+  - The loader keeps one copy per id.
+- Loading: when a seed is set, every region with that fingerprint is read. That is
+  fine for thousands of ops; paging by distance comes later.
+
+### 4.3 Public API
+Main thread, `lod.js` `Terrain` and `edits.js`:
+```js
+// Dig (subtract) or build (add) a sphere or a box. Returns when the volume is measured;
+// the affected chunks at every level of detail where the change shows are rebuilt at once,
+// at the front of the queue.
+terrain.modifyTerrain(center, radius, op = 'subtract', fill = 0, shape = 'sphere')
+  // center: {x,y,z} m from the moon's centre; radius: m (sphere), or {x,y,z} half-sizes (box)
+  // → Promise<{ id, removed: { [MineralId]: m³ }, removedByName: { soil: m³, … }, added: m³ }>
+ModifyTerrain(center, radius, op, fill)   // the same, on the active terrain (edits.js)
+
+terrain.groundHeight(x, y, z)             // now takes digging into account (top of the solid)
+terrain.edits.ops                         // Float64Array of all ops, read-only
+```
+
+Workers, `worker.js` messages:
+
+| message | effect |
+|---|---|
+| `{ type: 'edits', gen, ops }` | the full list, sent when a seed is set |
+| `{ type: 'edit', gen, op }` | one more op |
+| `{ type: 'measure', id, op }` | replies `{ type: 'measured', id, removed: Float64Array(256), added }`, in m³ per MineralId |
+| `{ type: 'build', key, gen, ox, oy, oz, s, mask, place }` | `mask` is the 26-bit finer-neighbour string. `place: false` skips plant and rock placement (a rebuild for a new mask) |
+
+### 4.4 Volume measure
+- The removed volume is integrated over the op's box on a grid of `min(0.1 m, size/8)`
+  steps (at most 64³ samples).
+- Each sample uses the finest-detail field.
+- Occupancy is `clamp(0.5 + f/step, 0, 1)`, and the same smooth edge is used for the op's
+  shape.
+- The result agrees with the rebuilt mesh to about 1 %.
+
+---
+
+## 5. Budgets and flagged limits
+- Main thread: LOD selection and mask building take under 1.5 ms a frame. All field
+  sampling and meshing runs in the workers.
+- Seams are exact wherever the field is a pure function of position. Landforms'
+  `caveFull` is still worked out per chunk (corner blends, per-chunk face grid), so small
+  seams can remain inside cave areas, in chunks of 4 m voxels or less. This is flagged to
+  landforms.
+- Ground height for walking (`groundHeight`) reads the analytic height plus the edits, not
+  caves.

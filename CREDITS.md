@@ -38,6 +38,17 @@ The full-size moon's ground (colour, relief and roughness maps of each):
 | Limestone | marble_cliff_05 |
 | Lichen on rock | lichen_rock |
 
+Rocks, pebbles and boulders (`assets/textures/rocks/`, colour and normal map each, scaled to 512 px), from **Poly Haven**, CC0:
+
+| Use in the game | Poly Haven texture |
+|---|---|
+| Granite rocks | rock_boulder_dry |
+| Basalt and lava rocks | dark_rock |
+| Sandstone rocks | rock_boulder_cracked |
+| Limestone rocks | marble_rock_01 |
+| River cobbles, beach pebbles | rock_surface |
+| Moss on rocks | mossy_rock |
+
 From **ambientCG** (https://ambientcg.com), CC0:
 - Leaves: LeafSet009, photographed leaves, arranged into the game's leaf sheet
 

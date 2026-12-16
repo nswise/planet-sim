@@ -48,16 +48,27 @@ export const TYPES = [
   ...BASE_SPECIES.map((s) => ({ name: s.name, kind: s.kind, H: s.H, bark: s.bark, leaf: s.leaf, tree: true, blob: BLOB[s.kind], sp: s })),
   // bank trees of the new engine (FRESHWATER.md): alders and poplars by rivers and lakes
   { name: 'Alder', kind: 'maple', H: 9, bark: 0x4a4440, leaf: 0x2e5a28, tree: true, blob: 'round', sp: { T: [-6, 18], M: [0.45, 1], density: 0.5 } },
-  { name: 'Poplar', kind: 'birch', H: 14, bark: 0xa49c8c, leaf: 0x5c9440, tree: true, blob: 'column', sp: { T: [-4, 27], M: [0.3, 1], density: 0.5 } },
+  { name: 'Poplar', kind: 'poplar', grow: 'birch', H: 14, bark: 0xa49c8c, leaf: 0x5c9440, tree: true, blob: 'column', sp: { T: [-4, 27], M: [0.3, 1], density: 0.5 } },
+  // date palms of the desert oases (a Blender model; grown as a palm until it loads)
+  { name: 'Date palm', kind: 'date', grow: 'palm', H: 9, bark: 0x8a7a62, leaf: 0x5a8a4a, tree: true, special: true, blob: 'palm', sp: { T: [14, 40], M: [0, 1], density: 0.4 } },
+  // PACK: the old, gnarled giants of the mega-forests (placed only there, see megaForest).
+  // `grow`: the kind grown in code until a Blender model for `kind` is in the registry
+  { name: 'Gnarled oak', kind: 'gnarled-oak', grow: 'broadleaf', H: 15, bark: 0x4e4036, leaf: 0x35652a, tree: true, special: true, blob: 'round', sp: { T: [3, 19], M: [0.45, 1], density: 0.7 } },
+  { name: 'Gnarled pine', kind: 'gnarled-pine', grow: 'pine', H: 19, bark: 0x6a4a34, leaf: 0x2e5434, tree: true, special: true, blob: 'flat', sp: { T: [-5, 17], M: [0.35, 1], density: 0.6 } },
   // small plants
   { name: 'Grass' }, { name: 'Fern' }, { name: 'Flowers' }, { name: 'Reeds' }, { name: 'Cattails' },
   { name: 'Water lily' }, { name: 'Seagrass' }, { name: 'Cattail heads' }, { name: 'Lily flower' }, { name: 'Moss' }, { name: 'Bilberry' },
   { name: 'Log' },                     // a fallen trunk on the forest floor
+  // PACK: peat bogs, glowing life of the dark, and the shore the tide uncovers
+  { name: 'Sphagnum' }, { name: 'Cotton grass' },
+  { name: 'Glowcap', glow: 1 }, { name: 'Glow moss', glow: 0.6 },
+  { name: 'Wrack', tidal: true },      // brown seaweed: floats up when the tide covers it, lies flat when it drains
   // kelp stands on the tree lattice: it grows up to the surface, up to 25 m
   { name: 'Kelp', water: true },
+  { name: 'Glow kelp', water: true, glow: 0.8 },   // PACK: the Far Side's glowing kelp
 ];
 export const T_ID = Object.fromEntries(TYPES.map((t, i) => [t.name, i]));
-const TREES = TYPES.map((t, i) => i).filter((i) => TYPES[i].tree && !['Mangrove', 'Palm', 'Cactus', 'Shrub', 'Dwarf willow'].includes(TYPES[i].name));
+const TREES = TYPES.map((t, i) => i).filter((i) => TYPES[i].tree && !TYPES[i].special && !['Mangrove', 'Palm', 'Cactus', 'Shrub', 'Dwarf willow'].includes(TYPES[i].name));
 const BANK = ['Willow', 'Alder', 'Poplar', 'Birch'].map((n) => T_ID[n]);
 const TROPIC_BANK = ['Jungle tree', 'Palm', 'Tree fern', 'Emergent'].map((n) => T_ID[n]);
 
@@ -88,6 +99,22 @@ function clearing(sd, x, y, z) {
   const v = sd.nA(x * a, y * a, z * a) + 0.6 * sd.nB(x * b, y * b, z * b) + 0.25 * sd.nC(x * c, y * c, z * c);
   return smooth(0.3, 0.62, v);
 }
+
+// PACK: peat bog (0..1): cool, wet, flat, low ground where the water cannot
+// drain; patches from the seed. Sphagnum, cotton grass, stunted birch.
+function peatBog(sd, x, y, z, T, M, up, alt) {
+  if (M < 0.68 || T < -9 || T > 15 || up < 0.975 || alt > 1500) return 0;
+  const a = R / 600, v = sd.nC(x * a + 7.3, y * a - 2.1, z * a + 4.4) + 0.4 * sd.nA(x * a * 4, y * a * 4, z * a * 4);
+  return smooth(0.25, 0.55, v) * smooth(0.68, 0.85, M) * smooth(-9, -4, T) * (1 - smooth(10, 15, T)) * smooth(0.975, 0.995, up) * (1 - smooth(900, 1500, alt));
+}
+// PACK: the old mega-forests of gnarled oak and pine (0..1), from the seed.
+function megaForest(sd, x, y, z, T, M) {
+  const a = R / 30000, v = sd.nB(x * a - 3.7, y * a + 9.2, z * a + 1.3);
+  return smooth(0.35, 0.55, v) * smooth(0.42, 0.6, M) * smooth(-4, 2, T) * (1 - smooth(17, 21, T));
+}
+// PACK: how far into the Far Side a direction lies (0 Watched .. 1 deep Far
+// Side, where the giant never lights the long nights). The giant is over +X.
+const farSide = (dx) => smooth(0.15, -0.45, dx);
 
 // Share of the ground under tree crowns, from the climate alone (0..1).
 function climateCover(T, M) {
@@ -289,7 +316,10 @@ export function placePlants(shape, res, ox, oy, oz, s) {
       if (Ts > 21 && M > 0.45 && depth < 1.4 && r1 < 0.55) {
         out.push(T_ID.Mangrove, px, py, pz, 0.8 + r2 * 0.4, 0.8 + r2 * 0.4, yaw, tint(TYPES[T_ID.Mangrove].leaf, 0.85 + r3 * 0.3));
       } else if (Ts < 20 && Ts > -1 && depth > 4 && depth < 26 && r1 < 0.7 * smooth(4, 7, depth)) {
-        out.push(T_ID.Kelp, px, py, pz, 0.8 + r2 * 0.5, depth * (0.75 + 0.25 * r3), yaw, tint(0x7a6a2a, 0.8 + r3 * 0.35));
+        // on the Far Side, under the long dark nights, much of the kelp glows
+        const fs = farSide(dx);
+        if (fs > 0 && rnd(h, 15) < 0.7 * fs) out.push(T_ID['Glow kelp'], px, py, pz, 0.8 + r2 * 0.5, depth * (0.75 + 0.25 * r3), yaw, tint(0x9ab48a, 0.45 + 0.55 * fs));
+        else out.push(T_ID.Kelp, px, py, pz, 0.8 + r2 * 0.5, depth * (0.75 + 0.25 * r3), yaw, tint(0x7a6a2a, 0.8 + r3 * 0.35));
       }
       return;
     }
@@ -336,14 +366,37 @@ export function placePlants(shape, res, ox, oy, oz, s) {
       cover = Math.max(cover, 0.78 * smooth(-12, -4, T));
       oasis = desert > 0.5 || M < 0.25;
     }
+    // peat bog: open, wet moss; only a few stunted birches and pines
+    const bog = bank ? 0 : peatBog(sd, dx, dy, dz, T, M, up, alt);
+    if (bog > 0.5) {
+      if (r1 < 0.05 * k * k) {
+        const sid = r2 < 0.8 ? T_ID.Birch : T_ID.Pine;
+        const cr = pushTree(out, sid, px, py, pz, r3, rnd(h, 7), yaw, level, k, 0.05 * k * k, 0.05, 0.22 + 0.2 * rnd(h, 11));
+        if (crowns) crowns.push(px, py, pz, cr);
+      }
+      return;
+    }
+    cover *= 1 - 0.8 * bog;
     let id = -1;
-    if (oasis && tropic) id = r2 < 0.75 ? T_ID.Palm : T_ID.Acacia;
+    if (oasis && T > 14) id = r2 < 0.75 ? T_ID['Date palm'] : T_ID.Acacia;
     else id = chooseTree(T, M, ground, bank, tropic, r2);
+    // highlands: wind-shaped pines, standing apart, above the closed forest
+    const high = smooth(1300, 1900, alt) * smooth(-7, -2, T);
+    let crowd = cover;
+    if (id >= 0 && high > 0 && !tropic && rnd(h, 13) < high) { id = T_ID.Pine; cover *= 0.65; crowd = cover * 0.5; }
+    // the mega-forests: old gnarled giants among the ordinary trees
+    const mega = id >= 0 && !bank && !tropic ? megaForest(sd, dx, dy, dz, T, M) : 0;
+    if (mega > 0 && rnd(h, 14) < 0.55 * mega) {
+      const kind = TYPES[id].kind;
+      if (['broadleaf', 'beech', 'maple', 'birch'].includes(kind)) id = T_ID['Gnarled oak'];
+      else if (['pine', 'spruce', 'fir', 'larch'].includes(kind)) id = T_ID['Gnarled pine'];
+    }
     let p = id >= 0 ? cover * (0.42 + 0.33 * Math.min(1, TYPES[id].sp.density * 1.6)) : 0;
     if (id === T_ID.Baobab) p *= 0.5;
+    if (TYPES[id] && TYPES[id].special) p *= 0.75;                  // giants take more room
     if (id >= 0 && (k === 1 ? r1 < p : r1 < Math.min(1, p * k * k))) {
       const exp = p * k * k;                                         // trees this one stands for
-      const cr = pushTree(out, id, px, py, pz, r3, rnd(h, 7), yaw, level, k, exp, cover);
+      const cr = pushTree(out, id, px, py, pz, r3, rnd(h, 7), yaw, level, k, exp, crowd);
       if (crowns) crowns.push(px, py, pz, cr);
       return;
     }
@@ -454,8 +507,13 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
     if (H < WL - 0.05) {
       const depth = WL - H;
       if (sea) {
-        // seagrass meadows: shallow, sandy, not frozen
         const Ts = shape.temperature(dy, 0);
+        // PACK: the tide's band (about +-2 m round mean sea level): wrack
+        if (depth < 2 && Ts > -2 && r1 < 0.4 * (1 - smooth(1.4, 2, depth))) {
+          out.push(T_ID.Wrack, px, py, pz, 0.9 + 0.6 * r2, 0.7 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0x5a4a1e : 0x6a5a24, 0.85 + 0.3 * r2));
+          return;
+        }
+        // seagrass meadows: shallow, sandy, not frozen
         const p = 0.6 * smooth(0.4, 1.5, depth) * (1 - smooth(10, 16, depth)) * smooth(4, 10, Ts);
         if (r1 < p) out.push(T_ID.Seagrass, px, py, pz, 0.8 + r2 * 0.6, 0.6 + r3 * 0.8, yaw, tint(0x4e7a32, 0.8 + 0.35 * r2));
         return;
@@ -489,6 +547,15 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
     if (upc < 0.72) return;
     const snow = g.bio ? atHit(m, g.bio, 4, 1) : 0;
     if (snow > 0.45) return;
+    // PACK: the shore the tide uncovers (up to about 1.6 m above mean sea level): wrack on
+    // rock and mud, lying flat when the water has gone (plants.js follows the tide)
+    if (Wg[q] === 0 && H < 1.6 && T > -2) {
+      const sandy = g.mat ? atHit(m, g.mat, 4, 1) : 0;
+      if (r1 < (sandy > 0.5 ? 0.08 : 0.4) * (1 - smooth(0.9, 1.6, H))) {
+        out.push(T_ID.Wrack, px, py, pz, 0.9 + 0.6 * r2, 0.7 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0x5a4a1e : 0x6a5a24, 0.85 + 0.3 * r2));
+        return;
+      }
+    }
 
     // at the water's edge: reeds
     const fresh = WL > 0 && H - WL < 1.2;
@@ -501,6 +568,18 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
     }
     const grass = g.bio ? atHit(m, g.bio, 4, 0) : 0;
     const sand = g.mat ? atHit(m, g.mat, 4, 1) : 0;
+    const tone0 = 0.85 + 0.3 * r3;
+    // PACK: peat bog: a carpet of sphagnum (green, ochre and red), white
+    // tufts of cotton grass, heather on the drier hummocks
+    if (peatBog(sd, dx, dy, dz, T, M, upc, H) > 0.5) {
+      if (r1 < 0.6) out.push(T_ID.Sphagnum, px, py, pz, 1.3 + 0.9 * r2, 0.45 + 0.35 * r3, yaw, tint(r3 < 0.25 ? 0x9a5040 : r3 < 0.55 ? 0xa0a048 : 0x7a9a3a, tone0));
+      else if (r1 < 0.8) {
+        const sh = 0.8 + 0.4 * r3;
+        out.push(T_ID['Cotton grass'], px, py, pz, 0.7 + 0.4 * r2, sh, yaw, tint(0x8a8a4a, tone0));
+        if (r2 < 0.75) out.push(T_ID.Flowers, px, py, pz, 0.6 + 0.3 * r2, sh * 1.05, yaw, 0xf6f4ee);
+      } else if (r1 < 0.88) out.push(T_ID.Bilberry, px, py, pz, 0.8 + 0.5 * r2, 0.6 + 0.4 * r3, yaw, tint(0x6a4a5a, tone0));
+      return;
+    }
     // Light: the canopy is a filter. Closed canopy (70-100% cover) shades out
     // grass, leaving the floor to shade-lovers; an open one lets grass and
     // flowers fill the sunny gaps. The tree crowns right here add their shade.
@@ -527,6 +606,18 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
       return;
     }
     if (shade > 0.65) {
+      // PACK: glowing life of the dark: glowcaps and glow moss on the shaded
+      // floor, rare on the Watched side, common deep in the Far Side
+      const fs = farSide(dx), wet = smooth(0.35, 0.7, M);
+      const rg = rnd(h, 16);
+      if (T > -4 && rg < (0.004 + 0.03 * fs) * (0.4 + 0.6 * wet)) {
+        out.push(T_ID.Glowcap, px, py, pz, 0.8 + 0.6 * r2, 0.7 + 0.6 * r3, yaw, tint(0xd8e4c8, 0.3 + 0.7 * fs));
+        return;
+      }
+      if (rg > 1 - (0.002 + 0.05 * fs) * wet) {
+        out.push(T_ID['Glow moss'], px, py, pz, 1.1 + 0.8 * r2, 0.6 + 0.5 * r3, yaw, tint(0x8ac09a, 0.3 + 0.7 * fs));
+        return;
+      }
       // closed canopy; now and then a fallen trunk, grey with moss
       if (rnd(h, 7) < 0.01) { out.push(T_ID.Log, px, py, pz, 0.7 + 0.6 * r2, 0.8 + 0.5 * r3, yaw, tint(r3 < 0.5 ? 0x6a5e4a : 0x5a6440, tone)); return; }
       if (tropicWet) {
@@ -561,4 +652,93 @@ function smallPlants(shape, sd, m, ox, oy, oz, size, out, crowns) {
     const pg = sand > 0.5 ? 0.12 * smooth(0.1, 0.3, M) : 0.95 * smooth(0.1, 0.45, grass) + 0.3 * smooth(0.08, 0.25, M) * (1 - smooth(0.1, 0.45, grass));
     if (r1 < pg * (1 - 0.6 * shade)) tuft(dryland ? 1.9 : 1);
   });
+}
+
+// ---------------------------------------------------------------- habitat (PACK: HabitatQuery)
+// What a place offers an animal, from the same rules that place the plants.
+// Read-only. (dx, dy, dz): a unit direction from the moon's centre.
+// Returns { biome, cover, food, shelter, hazard, dominant, water, depth,
+//           alt, slope, temperature, moisture, farSide, glow, flora }.
+// cover: share of ground under tree crowns (0..1); food: plant food for
+// grazers and browsers (0..1); shelter: places to hide and den (0..1);
+// hazard: how dangerous the ground itself is (0..1: cliffs, deep water, bog,
+// tide, cold, heat; weather and creatures are not counted).
+export function habitatAt(shape, dx, dy, dz) {
+  const sd = seedData(shape);
+  shape.heightWater(dx, dy, dz, 4, HW);
+  const H = HW[0], WL = HW[1];
+  const T = shape.temperature(dy, H), M = shape.moisture(dx, dy, dz);
+  const fs = farSide(dx);
+  const base = { alt: H, temperature: T, moisture: M, farSide: fs, water: 'none', depth: 0, slope: 0, glow: 0, flora: [] };
+  if (H < WL - 0.05) {
+    const depth = WL - H, sea = WL === 0;
+    const Ts = shape.temperature(dy, 0);
+    const kelp = sea && Ts < 20 && Ts > -1 && depth > 4 && depth < 26;
+    const flora = depth < 2 ? ['Wrack'] : kelp ? [fs > 0.3 ? 'Glow kelp' : 'Kelp'] : depth < 16 && Ts > 4 ? ['Seagrass'] : [];
+    return { ...base, biome: sea ? (depth < 2 ? 'tidal shallows' : kelp ? 'kelp forest' : depth < 200 ? 'shelf sea' : 'open ocean') : 'lake',
+      water: sea ? 'sea' : 'fresh', depth, cover: kelp ? 0.6 : 0, food: kelp ? 0.7 : flora.length ? 0.4 : 0.1,
+      shelter: kelp ? 0.7 : 0.15, hazard: Math.min(1, 0.3 + depth / 4), dominant: flora[0] || null,
+      glow: kelp && fs > 0.3 ? fs : 0, flora };
+  }
+  // slope from the same height formula as the plants
+  const e = 6 / R;
+  let ex = -dz, ez = dx;
+  const el = Math.hypot(ex, ez);
+  if (el < 1e-6) { ex = 1; ez = 0; } else { ex /= el; ez /= el; }
+  const nx2 = dy * ez, ny2 = dz * ex - dx * ez, nz2 = -dy * ex;
+  const h1 = shape.height(dx + ex * e, dy, dz + ez * e, 4), h2 = shape.height(dx + nx2 * e, dy + ny2 * e, dz + nz2 * e, 4);
+  const gx = (h1 - H) / 6, gy = (h2 - H) / 6, up = 1 / Math.sqrt(1 + gx * gx + gy * gy);
+  const slope = Math.acos(Math.min(1, up)) * 180 / Math.PI;
+  const desert = (1 - smooth(0.18, 0.32, M)) * smooth(12, 20, T);
+  const snow = 1 - smooth(-14, -9, T);
+  const bank = WL > 0 && H - WL < 3.5, shore = WL === 0 && H < 1.6;
+  const bog = bank ? 0 : peatBog(sd, dx, dy, dz, T, M, up, H);
+  const open = clearing(sd, dx, dy, dz);
+  let cover = climateCover(T, M) * (1 - open);
+  cover *= 1 - 0.7 * smooth(0.3, 0.8, smooth(1800, 3200, H) * 0.5 + (1 - smooth(0.75, 0.9, up)));
+  if (bank) cover = Math.max(cover, 0.78 * smooth(-12, -4, T));
+  cover *= 1 - 0.8 * bog;
+  if (up < 0.74 || snow > 0.6) cover = 0;
+  const mega = cover > 0.2 && T < 21 ? megaForest(sd, dx, dy, dz, T, M) : 0;
+  const high = smooth(1300, 1900, H) * smooth(-7, -2, T);
+  // the commonest tree here
+  let dominant = null, best = 0;
+  for (const id of TREES) {
+    const t = TYPES[id];
+    if (!bank && (t.name === 'Alder' || t.name === 'Poplar')) continue;
+    const w = fitness(t.sp, T, bank ? Math.max(M, 0.86) : M) * t.sp.density;
+    if (w > best) { best = w; dominant = t.name; }
+  }
+  if (cover < 0.05) dominant = null;
+  if (high > 0.5 && dominant) dominant = 'Pine';
+  if (mega > 0.5 && dominant) dominant = ['Pine', 'Spruce', 'Fir', 'Larch'].some((n) => dominant.includes(n)) ? 'Gnarled pine' : 'Gnarled oak';
+  // the biome's name
+  let biome;
+  if (up < 0.74) biome = 'cliff';
+  else if (snow > 0.6) biome = 'ice and snow';
+  else if (shore) biome = 'tidal flats';
+  else if (bog > 0.5) biome = 'peat bog';
+  else if (desert > 0.5) biome = 'desert';
+  else if (T < -9) biome = 'tundra';
+  else if (mega > 0.5) biome = 'old mega-forest';
+  else if (high > 0.5) biome = cover > 0.2 ? 'highland pine wood' : 'highland heath';
+  else if (cover > 0.55) biome = T > 20 ? (M > 0.65 ? 'rainforest' : 'dry tropical forest') : T < 4 ? 'taiga' : 'temperate forest';
+  else if (cover > 0.2) biome = T > 18 ? 'savanna woodland' : 'open woodland';
+  else biome = T > 18 ? (M < 0.35 ? 'dry savanna' : 'savanna') : M < 0.3 ? 'steppe' : 'meadow';
+  if (bank && biome !== 'cliff') biome = 'river bank: ' + biome;
+  // what an animal finds
+  const lush = smooth(0.15, 0.65, M) * smooth(-6, 10, T);
+  const food = Math.min(1, (desert > 0.5 ? 0.1 : 0.25 + 0.55 * lush) * (1 - 0.5 * snow) + (bank ? 0.15 : 0) + (biome === 'old mega-forest' ? 0.1 : 0));
+  const shelter = Math.min(1, 0.15 + 0.7 * cover + (mega > 0.5 ? 0.15 : 0) + (up < 0.85 ? 0.2 : 0) + (bank ? 0.1 : 0));
+  const hazard = Math.min(1, smooth(25, 55, slope) * 0.8 + (bog > 0.5 ? 0.35 : 0) + (shore ? 0.2 : 0)
+    + 0.4 * (1 - smooth(-25, -10, T)) + 0.4 * smooth(32, 45, T) + (desert > 0.5 ? 0.15 : 0) + 0.1 * fs);
+  const flora = [];
+  if (dominant) flora.push(dominant);
+  if (bog > 0.5) flora.push('Sphagnum', 'Cotton grass', 'Birch');
+  else if (shore) flora.push('Wrack');
+  else if (cover > 0.55) flora.push(T < 4 ? 'Moss' : 'Fern', fs > 0.3 ? 'Glowcap' : 'Bilberry');
+  else if (desert > 0.5) flora.push('Cactus', 'Shrub');
+  else flora.push('Grass', 'Flowers');
+  return { ...base, biome, cover, food, shelter, hazard, dominant, slope, water: bank ? 'river or lake near' : shore ? 'sea near' : 'none',
+    glow: cover > 0.55 ? Math.min(1, 0.1 + 0.9 * fs) : 0, flora };
 }

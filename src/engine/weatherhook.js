@@ -8,8 +8,14 @@
 //   clouds.js  - the three cloud layers, seen from the ground and from orbit
 //   precip.js  - rain, snow, lightning and thunder round the camera
 //
-// The date comes from the address: #day=30 (day 1 to 81 of the year) and
-// optionally year=2. weather=off turns all of this off.
+//   sky.js     - the clockwork: sun, giant, phases, blood-eclipses, rings, light
+//   giant.js   - the ringed giant in the Watched sky;  aurora.js - the auroras
+//   tides.js   - tides, storm surge, waves;  events.js - eclipse, cyclone, quake, eruption events
+//
+// The date comes from the address: #day=30 (day 1 to 145 of the year) and
+// optionally year=2. weather=off turns the weather off (the sky stays).
+// Queries for other code: sampleLocalEnvironment(pos), waterOffset(x, y, z),
+// onEnvironmentEvent(type, fn); see WEATHER.md (SKY + WEATHER handoff contract).
 //
 // Our effects go ON TOP of the look code's light, sky and fog: just before
 // the picture is drawn we dim the sun under clouds, grey the sky and thicken
@@ -26,6 +32,11 @@ import { sampleMap } from './tectonics.js';
 import * as looks from './materials.js';   // reads the look code's haze colour, if it has one
 const HAZE0 = [0.5, 0.62, 0.8];
 import { DAY_HOURS, YEAR_DAYS } from '../environment.js';
+import { giantDir, giantDistance, giantPhase, eclipseAt, ringState, lightAt, nextEclipse } from './sky.js';
+import { Giant } from './giant.js';
+import { Aurora, intensityAt as auroraAt, activity as auroraActivity } from './aurora.js';
+import { Tides } from './tides.js';
+import { EnvEvents } from './events.js';
 
 const D2R = Math.PI / 180;
 const hp = new URLSearchParams(location.hash.slice(1));
@@ -39,7 +50,12 @@ let clock = null;      // game time in hours since year 1, day 1, 0:00
 let W = null;          // { model, clouds, precip, map, gen, busy, tA, tB }
 let here = null;       // the weather right here, for the HUD and effects
 let camLat = 0;
-let fx = { shade: 0, sky: 0, fog: 0, flash: 0, near: 0, light: 1 };
+let fx = { shade: 0, sky: 0, fog: 0, flash: 0, near: 0, light: 1, aurora: 0 };
+let SKY = null;        // the giant and the aurora drawings
+const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun: [1, 0, 0], giant: [1, 0, 0], giantDist: 0, ring: { n: [0, 1, 0], open: 0 },
+  eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
+let TERRAIN = null, SEED = 'Talveno';
+const pendingListeners = [];
 const saved = { sun: 0, hemi: 0, fogD: 0, fogC: new THREE.Color(), bg: new THREE.Color(), hasBg: false };
 const gray = new THREE.Color();
 const tmpV = new THREE.Vector3();
@@ -60,6 +76,9 @@ export function weatherFrame(ctx) {
   const dec = declination(clock.t) * D2R;
   const cd = Math.cos(dec), len = Math.hypot(sunDir.x, sunDir.z) || 1;
   sunDir.set((sunDir.x / len) * cd, Math.sin(dec), (sunDir.z / len) * cd);
+  TERRAIN = terrain; SEED = terrain.seed || hp.get('seed') || 'Talveno';
+  installEffects(scene, sun, hemi);
+  skyFrame(scene, pos, U, sunDir, gH, wl);
   if (OFF || !terrain.ready || !terrain.map) return;
 
   // ---------- start (again, for a new seed) ----------
@@ -68,7 +87,9 @@ export function weatherFrame(ctx) {
     const map = terrain.map;
     const heightAt = (x, y, z) => { const l = Math.hypot(x, y, z); return sampleMap(map, map.height, x / l, y / l, z / l); };
     const model = new WeatherModel(map, terrain.shape, R, terrain.seed || hp.get('seed') || 'Talveno', W ? clock.t : clock.t0);
-    W = { model, map, heightAt, clouds: new Clouds(scene, R, heightAt), precip: W ? W.precip : new Precip(scene), busy: model.spinUp(), spinning: true, tA: clock.t, tB: clock.t };
+    const tides = new Tides(map, R), events = new EnvEvents(map, SEED);
+    for (const [ty, fn] of pendingListeners) events.on(ty, fn);
+    W = { model, map, heightAt, clouds: new Clouds(scene, R, heightAt), precip: W ? W.precip : new Precip(scene), busy: model.spinUp(), spinning: true, tA: clock.t, tB: clock.t, tides, tideBusy: tides.build(), events };
     installEffects(scene, sun, hemi);
   }
   const { model, clouds, precip } = W;
@@ -89,8 +110,11 @@ export function weatherFrame(ctx) {
     }
     if (performance.now() - t0 > budget) break;
   }
+  // the tides' coast survey, in slices, once the weather has spun up
+  while (!W.spinning && W.tideBusy && performance.now() - t0 < budget + 2) if (W.tideBusy.next().done) W.tideBusy = null;
   for (const m of clouds.meshes) m.visible = !W.spinning;
   if (W.spinning) return;
+  W.events.update(clock.t, model);
 
   // ---------- clouds ----------
   const blend = W.tB > W.tA ? clamp((clock.t - W.tB) / Math.max(1, W.tB - W.tA), 0, 1) : 1;
@@ -113,7 +137,7 @@ export function weatherFrame(ctx) {
   const alt = camR - R - Math.max(gH, wl);
   const sea = wl > gH + 0.5;
   if (!here || ctx.frameNo % 6 === 0) {
-    const L = model.local(lat, lon, Math.max(0, gH), sea);
+    const L = model.local(lat, lon, Math.max(0, gH), sea, clock.t);
     const low = clouds.density(0, U.x, U.y, U.z), mid = clouds.density(1, U.x, U.y, U.z);
     // which layers are over our head (on a high mountain the low clouds lie below us)
     const camH = camR - R;
@@ -129,8 +153,15 @@ export function weatherFrame(ctx) {
     // the sky as seen from here: only the layers above count; those below are a sea of cloud
     L.sLow = L.cLow * up[0]; L.sCu = L.cCu * upCu; L.sMid = L.cMid * up[1]; L.sHigh = L.cHigh * up[2];
     L.under = Math.max(L.cLow * (1 - up[0]), L.cMid * (1 - up[1]));
-    L.gust = 1.3 + 0.3 * Math.min(1, L.cCu + L.speed / 25);
+    L.gust = 1.3 + 0.3 * Math.min(1, L.cCu + L.speed / 25) + L.eclipseGust;
     L.lat = lat; L.lon = lon; L.alt = alt;
+    // the sea here: tide, surge, waves; ash from eruptions; the aurora
+    L.tide = W.tides.level(U.x, U.y, U.z, clock.t); L.surge = W.tides.surge(U.x, U.y, U.z, L);
+    L.tideAmp = W.tides.ready ? W.tides.at(W.tides.amp, U.x, U.y, U.z) : 0;
+    L.tideRising = W.tides.level(U.x, U.y, U.z, clock.t + 0.25) > L.tide;
+    L.waves = W.tides.waves(U.x, U.y, U.z, L);
+    L.ash = W.events.ashAt(U.x, U.y, U.z, (la, lo) => [model.sample(model.um, la, lo), model.sample(model.vm, la, lo)]);
+    L.aurora = skyState.aurora;
     here = L;
   }
   // cloud shadows: is there cloud where the sunbeam crosses the layers?
@@ -153,7 +184,8 @@ export function weatherFrame(ctx) {
   // ---------- rain, snow, lightning ----------
   const light = sstep(-0.1, 0.2, U.dot(sunDir));
   const groundNear = alt < 2500 && below;
-  fx.flash = precip.update(dt, realT, here.rate, here.snow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
+  const ashy = here.ash > 0.05 && here.ash > here.rate;
+  fx.flash = precip.update(dt, realT, ashy ? here.ash : here.rate, ashy ? 1 : here.snow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
 
   // ---------- what the look code's light and fog get from us ----------
   const near = 1 - sstep(3000, 25000, alt);
@@ -164,6 +196,7 @@ export function weatherFrame(ctx) {
   let vis = 60000;
   if (groundNear) {
     if (here.rate > 0.03) vis = Math.min(vis, here.snow > 0.5 ? 9000 / (1 + here.rate * 2.5) : 25000 / (1 + here.rate * 0.6));
+    if (here.ash > 0.05) vis = Math.min(vis, 3000 / (1 + here.ash * 2));
     const mist = here.fog * (1 - sstep(300, 1500, alt));
     if (mist > 0.05) vis = Math.min(vis, 200 + 3000 * (1 - mist));
   }
@@ -173,6 +206,30 @@ export function weatherFrame(ctx) {
   fx.near = near;
   fx.light = light;
   fx.thunder = here.thunderHere;
+}
+
+// ---------- the sky: giant, rings, eclipse, aurora (also with weather=off) ----------
+function skyFrame(scene, pos, U, sunDir, gH, wl) {
+  if (!SKY) SKY = { giant: new Giant(scene), aurora: new Aurora(scene, SEED) };
+  const s = skyState, t = clock.t;
+  s.t = t; s.pos.x = pos.x; s.pos.y = pos.y; s.pos.z = pos.z; s.up.copy(U);
+  s.sun[0] = sunDir.x; s.sun[1] = sunDir.y; s.sun[2] = sunDir.z;
+  giantDir(pos, s.giant); s.giantDist = giantDistance(pos);
+  ringState(t, s.ring);
+  s.eclipse = eclipseAt(pos, t);
+  s.phase = giantPhase(t, s.sun);
+  s.light = lightAt(pos, t);
+  s.watched = s.light.watched;
+  const camR = pos.length(), alt = camR - R - Math.max(gH, wl);
+  s.day = sstep(-0.12, 0.15, U.dot(sunDir)) * (1 - s.eclipse);
+  s.air = 1 - sstep(2e4, 1.2e5, alt);
+  s.realT = performance.now() / 1000;
+  s.giantVisible = camR - R > 60e3 || s.watched > 0;
+  s.aurora = auroraAt(U.x, U.y, U.z, t, U.dot(sunDir), s.eclipse, SEED);
+  fx.aurora = s.aurora;
+  if (!s.next || t > s.next.end) s.next = nextEclipse(t);
+  SKY.giant.update(s);
+  SKY.aurora.update(s, R);
 }
 
 function dirV(latD, lonD, angR) {
@@ -191,6 +248,8 @@ function installEffects(scene, sun, hemi) {
     if (scene.fog) { saved.fogD = scene.fog.density; saved.fogC.copy(scene.fog.color); }
     saved.hasBg = !!(scene.background && scene.background.isColor);
     if (saved.hasBg) saved.bg.copy(scene.background);
+    // the aurora's own faint light on the land (its colour is in the sky itself)
+    hemi.intensity += 0.0025 * fx.aurora;
     if (!W || W.spinning) return;
     const n = fx.near;
     sun.intensity *= 1 - n * 0.85 * fx.shade;
@@ -222,7 +281,7 @@ export function weatherHud() {
   if (!clock) return '';
   const lat = camLat;
   const date = dateWords(clock.t, lat).text;
-  if (OFF) return `<span class="dim">${date} · weather off</span><br>`;
+  if (OFF) return `<span class="dim">${date} · weather off</span><br>` + skyHud();
   if (!W || W.spinning || !here) return `${date}<br><span class="dim">weather: working out the skies…</span><br>`;
   const L = here, sg = lat >= 0 ? 1 : -1;
   const season = [];
@@ -258,14 +317,86 @@ export function weatherHud() {
   }
   if (L.thunderHere > 0.15) fall += ' · thunder';
   if (L.ice) fall += ' · sea ice';
+  if (L.ash > 0.05) fall = `ash fall ${L.ash.toFixed(1)} mm/h` + (r > 0.03 ? ' · ' + fall : '');
   const where = L.alt > 30000 ? 'Below: ' : '';
+  let seaW = '';
+  if (L.tideAmp > 0 && L.alt < 30000) seaW = ` · tide ${L.tide + L.surge >= 0 ? '+' : ''}${(L.tide + L.surge).toFixed(1)} m ${L.tideRising ? 'rising' : 'falling'}${L.surge > 0.3 ? ` (storm surge ${L.surge.toFixed(1)} m)` : ''}${L.waves > 0.2 ? `, waves ${L.waves.toFixed(1)} m` : ''}`;
   return `${date}${season.length ? ' · ' + season.join(' · ') : ''}<br>` +
-    `${where}${L.T.toFixed(0)} °C · ${wind} · ${sky} · ${fall} · ${L.p.toFixed(0)} hPa<br>`;
+    `${where}${L.T.toFixed(0)} °C · ${wind} · ${sky} · ${fall} · ${L.p.toFixed(0)} hPa${seaW}<br>` + skyHud();
 }
 function bearing(la1, lo1, la2, lo2) {
   const a = la1 * D2R, b = la2 * D2R, dl = (lo2 - lo1) * D2R;
   return (Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl)) / D2R + 360) % 360;
 }
+// one line about the sky: the giant, the rings, the next blood-eclipse, the aurora
+function skyHud() {
+  const s = skyState;
+  if (!s.light) return '';
+  const parts = [];
+  if (s.watched > 0) {
+    parts.push(`the giant ${Math.round(s.phase * 100)}% lit, rings ${Math.abs(s.ring.open / D2R).toFixed(0)}° open`);
+  } else parts.push('Far Side: the giant is never seen here');
+  if (s.eclipse > 0) parts.push(`<b>blood-eclipse</b> ${s.eclipse >= 0.999 ? 'total' : Math.round(s.eclipse * 100) + '%'}`);
+  else if (s.next) { const h = s.next.start - s.t; parts.push(`next blood-eclipse in ${h < 1 ? Math.round(h * 60) + ' min' : h < 72 ? h.toFixed(1) + ' h' : (h / DAY_HOURS).toFixed(0) + ' days'}`); }
+  else parts.push('no blood-eclipses this season');
+  if (s.aurora > 0.08) parts.push(`aurora ${s.aurora > 0.6 ? 'blazing' : s.aurora > 0.3 ? 'bright' : 'faint'}`);
+  const lux = s.light.sunLux + s.light.giantLux;
+  parts.push(`${lux < 1 ? lux.toFixed(2) : lux < 100 ? lux.toFixed(0) : Math.round(lux / 100) * 100} lux`);
+  return `<span class="dim">${parts.join(' · ')}</span><br>`;
+}
+
+// ---------- queries for other code (WEATHER.md, SKY + WEATHER handoff contract) ----------
+// Everything about the air, sea and sky at a place (pos: metres from the moon's
+// centre). No side effects; before the weather is ready it answers from the sky alone.
+export function sampleLocalEnvironment(pos, t = clock ? clock.t : 0) {
+  const r = Math.hypot(pos.x, pos.y, pos.z) || 1, x = pos.x / r, y = pos.y / r, z = pos.z / r;
+  const lat = Math.asin(clamp(y, -1, 1)) / D2R, lon = Math.atan2(z, x) / D2R;
+  const light = lightAt(pos, t);
+  const sd = light.sunUp;
+  const out = { t, lat, lon, temperature: null, wind: { u: 0, v: 0, speed: 0, gust: 0, fromDeg: 0 }, precip: { type: 'none', rate: 0 },
+    visibility: 60000, cloud: { low: 0, cumulus: 0, mid: 0, high: 0 }, pressure: 1013, waveHeight: 0, tideLevel: 0,
+    aurora: auroraAt(x, y, z, t, sd, light.eclipse, SEED), eclipse: light.eclipse, giantPhase: giantPhase(t),
+    watched: light.watched, sunLux: light.sunLux, giantLux: light.giantLux };
+  if (!W || W.spinning) return out;
+  const m = W.model;
+  let gH = 0, wl = 0;
+  if (TERRAIN && TERRAIN.groundWater) { const g = [0, 0]; TERRAIN.groundWater(x, y, z, g); gH = g[0]; wl = g[1]; }
+  const sea = wl > gH + 0.5, alt = Math.max(0, r - R - Math.max(gH, wl));
+  const L = m.local(lat, lon, Math.max(0, gH) + alt, sea, t);
+  const gust = (1.3 + 0.3 * Math.min(1, L.cCu + L.speed / 25) + L.eclipseGust) * L.speed;
+  out.temperature = L.T;
+  out.wind = { u: L.u, v: L.v, speed: L.speed, gust, fromDeg: (Math.atan2(-L.u, -L.v) / D2R + 360) % 360 };
+  out.cloud = { low: L.cLow, cumulus: L.cCu, mid: L.cMid, high: L.cHigh };
+  out.pressure = L.p;
+  const rain = L.prS + L.prC, ash = W.events.ashAt(x, y, z, (la, lo) => [m.sample(m.um, la, lo), m.sample(m.vm, la, lo)]);
+  out.precip = ash > 0.05 && ash > rain ? { type: 'ash', rate: ash } : rain > 0.03 ? { type: L.snow > 0.7 ? 'snow' : L.snow > 0.3 ? 'sleet' : 'rain', rate: rain } : { type: 'none', rate: 0 };
+  let vis = 60000;
+  if (rain > 0.03) vis = Math.min(vis, L.snow > 0.5 ? 9000 / (1 + rain * 2.5) : 25000 / (1 + rain * 0.6));
+  if (L.fog > 0.05 && alt < 1500) vis = Math.min(vis, 200 + 3000 * (1 - L.fog));
+  if (ash > 0.05) vis = Math.min(vis, 3000 / (1 + ash * 2));
+  out.visibility = vis;
+  out.waveHeight = sea ? W.tides.waves(x, y, z, L) : 0;
+  out.tideLevel = W.tides.level(x, y, z, t) + W.tides.surge(x, y, z, L);
+  return out;
+}
+// The water level's offset from mean sea level (m: tide + storm surge) at a unit
+// direction, now. Cheap enough for many calls a frame (the water meshes' hook).
+export function waterOffset(x, y, z) {
+  if (!W || !clock) return 0;
+  const m = W.model, la = Math.asin(clamp(y, -1, 1)) / D2R, lo = Math.atan2(z, x) / D2R;
+  const w = { p: 1013 + m.sample(m.p, la, lo) + m.sample(m.pTy, la, lo), u: m.sample(m.u, la, lo), v: m.sample(m.v, la, lo) };
+  return W.tides.level(x, y, z, clock.t) + W.tides.surge(x, y, z, w);
+}
+// Listen for 'eclipse', 'cyclone', 'seismic', 'volcanic' (or '*'). Returns a function that stops listening.
+export function onEnvironmentEvent(type, fn) {
+  if (W && W.events) return W.events.on(type, fn);
+  const entry = [type, fn]; pendingListeners.push(entry);
+  return () => { const i = pendingListeners.indexOf(entry); if (i >= 0) pendingListeners.splice(i, 1); };
+}
+window.__env = sampleLocalEnvironment;
+window.__sky = () => ({ ...skyState, light: skyState.light && { ...skyState.light }, auroraActivity: auroraActivity(skyState.t, SEED), events: W && W.events ? W.events.recent.slice() : [], eruptions: W && W.events ? W.events.eruptions.length : 0 });
+window.__onEnvironmentEvent = onEnvironmentEvent;
+
 // for tests and later code (the game can ask what the weather is anywhere)
 export function weatherState() { return { clock: clock && clock.t, model: W && W.model, here, W, fx }; }
 window.__weather = weatherState;

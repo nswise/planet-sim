@@ -2,12 +2,12 @@
 //
 // The moon is locked to the gas giant and orbits over the giant's equator, so
 // its seasons come from the giant's own tilt (26.7°, like Saturn): over one
-// year of about 81 local days (of 108 hours) the sun's noon height swings
+// year of about 145 local days (of 60.35 hours) the sun's noon height swings
 // 26.7° north and south of the equator.
 //
-// Day 1 (the HUD's numbering, hours 0-108) is the northern spring equinox.
-// Northern summer peaks on day 21, the autumn equinox is on day 41,
-// northern winter peaks on day 62.
+// Day 1 (the HUD's numbering) is the northern spring equinox. Northern summer
+// peaks on day 37, the autumn equinox is on day 73, northern winter peaks on
+// day 110. (Numbers from environment.js: DAY_HOURS, YEAR_DAYS, TILT_DEG.)
 //
 // Temperature: the yearly average by latitude is the same formula the planet
 // uses for its biomes (28 °C at the equator, -20 °C at the poles), plus the
@@ -109,7 +109,7 @@ export function warmSeason(tHours, sign, sea = false) {
   return Math.sin(ph) * sign;
 }
 
-// The date, as words: "day 30 of 81, late summer".
+// The date, as words: "day 30 of 145, early summer".
 export function dateWords(tHours, latD) {
   const day = Math.floor(tHours / DAY_HOURS);
   const dy = ((day % Math.round(YEAR_DAYS)) + Math.round(YEAR_DAYS)) % Math.round(YEAR_DAYS);

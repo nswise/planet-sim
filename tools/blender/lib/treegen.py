@@ -417,6 +417,11 @@ def broadleaf(P, rng):
         else:
             hi = e
     r = radii((lo + hi) / 2)
+    if P.get('force_dbh') and r[i13] < want * 0.95:
+        # very thick stems (baobab): the pipe model cannot reach them; swell the stem itself
+        f = want / r[i13]
+        for i in stem_nodes:
+            r[i] *= f
     # root flare and optional bottle profile on the stems
     for i in stem_nodes:
         z = pos[i][2]
@@ -466,10 +471,11 @@ def broadleaf(P, rng):
         cn = np.array([np.linalg.norm((pos[i] - cc) / cax) for i in cand])
         w = np.clip(cn, 0.2, 1.2) ** P.get('card_shell', 2.0)
         w = w / w.sum()
-        picks = rng.choice(len(cand), size=target, replace=True, p=w)
+        clump = P.get('clump', 2)
+        picks = np.repeat(rng.choice(len(cand), size=max(1, target // clump), replace=True, p=w), clump)
         for k in picks:
             i = cand[k]
-            p = pos[i] + rng.normal(0, step * 0.25, 3)
+            p = pos[i] + rng.normal(0, step * 0.3, 3)
             g = norm(pos[i] - pos[par[i]]) if par[i] >= 0 else UP
             out = norm((p - cc) / np.maximum(cax, 1e-3))
             d = norm(g * 0.5 + out * 0.5 + rng.normal(0, 0.35, 3) + np.array([0, 0, -P.get('card_droop', 0.0)]))

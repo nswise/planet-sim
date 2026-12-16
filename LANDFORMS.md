@@ -110,3 +110,67 @@ The current globe is one solid block of voxels, 160 blocks across. Most of the l
 
    The stages decide where every feature in this list goes.
 3. **Shape.** Keep the smooth surface (no cubes) everywhere, with finer voxels near the player so cliffs, overhangs and caves look natural instead of blocky.
+
+## Handoff contract (landforms → voxel, look, plants, weather)
+
+Written first, as the pack asks. Every function here is **pure**: it takes a direction or a
+position, reads only the seed's world map (immutable once built), and returns the same
+answer in any worker, on any run. Positions are metres from the planet's centre, in
+doubles; directions are unit vectors. `R` = 3,390,000 m (`planet.js`).
+
+### Fields the voxel engine calls (thread-safe; one `PlanetShape` per worker)
+| Call | Returns | File |
+|---|---|---|
+| `shape.heightWater(ux, uy, uz, minWave, out)` | `out[0]` ground altitude (m), `out[1]` water level (m; 0 = sea) | `planet.js` (now) |
+| `prepareCaves(shape, ox, oy, oz, s, size, HG, WG, G, grid, hMin, hMax)` | `null` (most chunks) or a context for the chunk | `caves.js` (now) |
+| `caveFull(C, px, py, pz, v)` | the fullness `v` (m under the ground; negative = air) with caves, overhangs, notches and arches cut in | `caves.js` (now) |
+| `riverSDF(shape, x, y, z)` | signed distance (m) to the river channel's carved volume: negative inside (water or air the river cut) | `rivers.js` (to do) |
+| `mineralAt(shape, x, y, z)` | a `MineralId` (small integer, table below) | `minerals.js` (to do) |
+| `landProfileAt(shape, ux, uy, uz, alt)` | `{ id: ProfileId, w: 0..1 }`: which gothic profile shapes the ground here, and how strongly | `profiles.js` (to do) |
+
+The world map is built once per seed (`buildWorldMap` in `tectonics.js`), cached in
+IndexedDB under `MAP_VERSION` (`mapcache.js`), and shared read-only by all workers.
+
+### `MineralId` (`minerals.js`)
+`0 AIR, 1 SOIL, 2 SAND, 3 GRAVEL, 4 CLAY, 5 LIMESTONE, 6 SANDSTONE, 7 SHALE, 8 GRANITE,
+9 BASALT, 10 OBSIDIAN, 11 SLATE, 12 SCHIST, 13 IRON_ORE, 14 COPPER_ORE, 15 SULFIDES,
+16 TIDAL_CRYSTAL, 17 ICE, 18 PEAT, 19 ASH, 20 TUFF`.
+
+A table, `MINERALS[id] = { name, hardness (0..1, for digging), density (kg/m³) }`, sits
+beside it. Ores follow the geology: iron in old banded beds, copper and sulfides around
+volcanic roots and vents, tidal crystals in the heat corridors, obsidian on young
+silica-rich lava, basalt on shields and in the vent fields, slate and schist where plates
+collided.
+
+### Map layers added (`tectonics.js`; per map node, cube-sphere grid)
+| Layer | Type | Meaning |
+|---|---|---|
+| `tidal` | Float32 | tidal heat flow, W/m² (mean about 2; strongest on the equator and the +X / −X bulge corridors) |
+| `quakeRate` | Float32 | quakes of magnitude ≥ 4 per year per 10,000 km² (plate edges plus tidal flexing) |
+| `quakeMax` | Float32 | the largest magnitude expected in 1,000 years |
+| `vents` | Float64 records | deep-sea hydrothermal vents: `x, y, z, heat (MW), depth (m), chimneys` |
+| `geotherm` | Float32 | 0..1, hot ground: steaming valleys (weather reads it for mist) |
+| `ash` | Float32 | 0..1, ash fall downwind of volcanoes |
+The existing `quake` (plate edges, 0..1) stays; `quakeRate`/`quakeMax` add the tidal part to it.
+
+### Gothic profiles (`ProfileId`)
+`0 NONE, 1 BASALT_COLUMNS, 2 OBSIDIAN_RIDGE, 3 SLATE_CLIFF, 4 ASH_STEPPE, 5 PEAT_BOG,
+6 GEOTHERMAL_VALLEY`. The shapes are in the height and fullness fields. The look specialist
+gets them per vertex through one block in `chunkgen.js` marked `LANDFORMS`: an attribute
+**`aLand`** = `(ProfileId, weight, MineralId, 0)`.
+
+### Vector rivers (`rivers.js`)
+`riverGraph(map)` returns:
+- `nodes`, a Float64Array of records: `x, y, z` (unit direction), `bed` (m), `level` (m),
+  `width` (m), `depth` (m), `canyonHalfWidth` (m), `canyonDepth` (m), `flow`;
+- `edges`, an Int32Array of `(from, to)` pairs, pointing downstream;
+- `splines(edgeIndex)`: the centreline as a Catmull-Rom curve through the meander points,
+  the same curve that `heightWater` carves.
+
+`level` never rises downstream, along any edge (proved by the water scan, `ENGINE.md`).
+
+### Map resolution
+- Elevation goes to **1024² per face**, built by a worker pool: `map.hiN = 1024`,
+  `map.hiHeight` (Float32, 6 × 1024²).
+- The other layers stay at 256².
+- First build budget: about 30 s. It is cached as now.

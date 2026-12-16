@@ -43,7 +43,18 @@
 import { hashString, mulberry32 } from '../noise.js';
 import { sampleMap } from './tectonics.js';
 import { declination, lagged, dailySun, meanTemp, seaTemp, seaAirTemp, seaFrozen, swing, SWING_LAG, LAPSE, warmSeason, landAnom, seaAnom } from './seasons.js';
-import { DAY_HOURS } from '../environment.js';
+import { DAY_HOURS, TIDAL_HEAT_W_M2 } from '../environment.js';
+import { eclipseGlobal, sunDir } from './sky.js';
+
+// Blood-eclipses (sky.js): the giant hides the sun from the whole lit Watched side
+// for about 3 h. The ground there cools fast (dry land most, the sea hardly),
+// the cooled air sinks and spreads, and the wind rises. The ground answers within
+// about an hour, so the darkness is averaged over the last 1.2 h.
+export function eclipseDark(t) { return (eclipseGlobal(t) + eclipseGlobal(t - 0.4) + eclipseGlobal(t - 0.8) + eclipseGlobal(t - 1.2)) / 4; }
+// how much an eclipse cools a place (degrees C at full darkness, the sun overhead)
+export function eclipseCooling(land, wet, cloud) { return (land * (2.5 + 6 * (1 - wet)) + (1 - land) * 0.4) * (1 - 0.6 * cloud); }
+// heat from below (tidal heating, W/m2) warms the ground air by about this much per W/m2
+const GEO_C_PER_W = 0.25;
 
 export const NX = 128, NY = 64, NC = NX * NY;
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
@@ -79,6 +90,7 @@ export class WeatherModel {
     this.cLow = F(); this.cCu = F(); this.cMid = F(); this.cHigh = F();
     this.prS = F(); this.prC = F(); this.thunder = F(); this.fog = F();
     this.tmp = F(); this.contrast = F();
+    this.eCool = F(); this.geo = F();   // eclipse cooling now (C); heat from below (C)
     this.dx = new Float32Array(NC); this.dy = new Float32Array(NC); // departure points
     this.lows = []; this.typhoons = [];
     this.version = 0;
@@ -103,6 +115,12 @@ export class WeatherModel {
         cy += sampleMap(map, fCyc, x, y, z);
       }
       this.land[c] = 1 - sea / 9; this.hgt[c] = h / 9; this.wet[c] = w / 9; this.mon[c] = mo / 9; this.cyc[c] = cy / 9;
+    }
+    // heat from below: the landforms specialist's tidal-heating layer (W/m2), when the map has it
+    this.heatField = map.tidalHeat || map.heat || null;
+    if (this.heatField) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const la = LAT[j] * D2R, lo = LON[i] * D2R;
+      this.geo[j * NX + i] = GEO_C_PER_W * Math.max(0, sampleMap(map, this.heatField, Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)) - TIDAL_HEAT_W_M2);
     }
     // how far inland: land fraction averaged over about 1,200 km
     this.blur(this.land, this.inland, 1200e3);
@@ -191,6 +209,8 @@ export class WeatherModel {
     const hour = ((t % DAY_HOURS) + DAY_HOURS) % DAY_HOURS;
     const lonSun = -((hour / DAY_HOURS) * TAU - Math.PI);
     this.dec = dec; this.lag = lag; this.lonSun = lonSun;
+    const E = eclipseDark(t), sd = sunDir(t);
+    this.eclipse = E;
     for (let j = 0; j < NY; j++) {
       const la = LAT[j];
       const Tm = meanTemp(la), Tsea = seaAirTemp(la, lag), sA = seaAnom(la, lag), frozen = seaFrozen(la, lag) ? 1 : 0;
@@ -198,12 +218,17 @@ export class WeatherModel {
       for (let i = 0; i < NX; i++) {
         const c = j * NX + i, L = this.land[c];
         const lA = landAnom(la, lag, this.inland[c]);
-        const Ts = L * (Tm + lA) + (1 - L) * Tsea - LAPSE * this.hgt[c];
+        const Ts = L * (Tm + lA) + (1 - L) * Tsea - LAPSE * this.hgt[c] + this.geo[c];
         this.Ts[c] = Ts;
         this.ice[c] = frozen * (1 - L);
         const cloud = Math.min(1, this.cLow[c] + 0.5 * this.cMid[c] + this.cCu[c]);
         const cosH = Math.cos(LON[i] * D2R - lonSun - SWING_LAG);
         this.Tnow[c] = Ts + swing(1 - this.wet[c], (1 - L) * (1 - frozen), cloud) * cosH * sunUp;
+        if (E > 0) {
+          const cz = CL[j] * Math.cos(LON[i] * D2R) * sd[0] + SL[j] * sd[1] + CL[j] * Math.sin(LON[i] * D2R) * sd[2];
+          const cool = cz > 0 ? E * Math.sqrt(cz) * eclipseCooling(L, this.wet[c], cloud) : 0;
+          this.Tnow[c] -= cool; this.eCool[c] = cool;
+        } else this.eCool[c] = 0;
         this.contrast[c] = lA - sA; // seasonal land-sea contrast, for the monsoon lows and highs
       }
     }
@@ -218,7 +243,7 @@ export class WeatherModel {
       const base = -6 * ex(-((ls / 9) ** 2)) + 9 * ex(-(((al - 36) / 10) ** 2)) - 11 * ex(-(((al - 63) / 9) ** 2)) + 4 * ex(-(((al - 90) / 12) ** 2));
       for (let i = 0; i < NX; i++) {
         const c = j * NX + i;
-        this.p[c] = base - 0.5 * this.landS[c] * this.contrast[c];
+        this.p[c] = base - 0.5 * this.landS[c] * this.contrast[c] + 0.35 * this.eCool[c];   // eclipse-cooled air: higher pressure, winds out of it
       }
     }
     this.pTy.fill(0);
@@ -569,7 +594,8 @@ export class WeatherModel {
 
   // ---------- the weather at one place, for the HUD and the effects ----------
   // latD, lonD: where; groundH: ground height (m); seaHere: open water here
-  local(latD, lonD, groundH, seaHere) {
+  // tNow: the exact game time (hours) for the eclipse; the rest is the model's last hour
+  local(latD, lonD, groundH, seaHere, tNow = this.t) {
     const S = (f) => this.sample(f, latD, lonD);
     const lag = this.lag;
     const Tbase = seaHere ? seaAirTemp(latD, lag) : meanTemp(latD) + landAnom(latD, lag, S(this.inland));
@@ -577,8 +603,21 @@ export class WeatherModel {
     const cloud = Math.min(1, S(this.cLow) + 0.5 * S(this.cMid) + S(this.cCu));
     const cosH = Math.cos(lonD * D2R - this.lonSun - SWING_LAG);
     const sunUp = dailySun(latD, this.dec) > 1 ? 1 : 0.3;
-    const T = Tbase + anom - LAPSE * Math.max(0, groundH) + swing(1 - S(this.wet), seaHere ? 1 : 0, cloud) * cosH * sunUp;
+    let T = Tbase + anom - LAPSE * Math.max(0, groundH) + swing(1 - S(this.wet), seaHere ? 1 : 0, cloud) * cosH * sunUp + S(this.geo);
     let u = S(this.u), v = S(this.v);
+    // a blood-eclipse: sharp cooling, and the wind rising as the chilled air spills out
+    const E = eclipseDark(tNow);
+    let eGust = 0;
+    if (E > 0) {
+      const sd = sunDir(tNow), la = latD * D2R, lo = lonD * D2R;
+      const cz = Math.cos(la) * Math.cos(lo) * sd[0] + Math.sin(la) * sd[1] + Math.cos(la) * Math.sin(lo) * sd[2];
+      if (cz > 0) {
+        T -= E * Math.sqrt(cz) * eclipseCooling(seaHere ? 0 : 1, S(this.wet), cloud);
+        const k = 1 + 0.6 * E * Math.sqrt(cz);
+        u *= k; v *= k; eGust = 0.5 * E;
+        if (Math.hypot(u, v) < 4 * E) { u += 4 * E * Math.sin(lo); v += 4 * E * Math.sin(la - Math.asin(sd[1])); }   // outflow even in a calm
+      }
+    }
     let ty = null, tyD = Infinity;
     for (const s of this.typhoons) { const d = this.dist(latD, lonD, s.lat, s.lon); if (d < tyD) { tyD = d; ty = s; } }
     if (ty && tyD < 900e3) {
@@ -596,7 +635,7 @@ export class WeatherModel {
       cLow: S(this.cLow), cCu: S(this.cCu), cMid: S(this.cMid), cHigh: S(this.cHigh),
       prS: S(this.prS), prC: S(this.prC), snow: 1 - sstep(-1, 2, T), thunder: S(this.thunder), fog: S(this.fog),
       p: 1013 + S(this.p) + S(this.pTy), mon: S(this.mon), cyc: S(this.cyc), ice: seaHere && seaFrozen(latD, lag),
-      typhoon: ty, typhoonDist: tyD,
+      typhoon: ty, typhoonDist: tyD, eclipse: E, eclipseGust: eGust,
     };
   }
   dist(la1, lo1, la2, lo2) {

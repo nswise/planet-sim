@@ -4,6 +4,7 @@ import { PlanetShape, R } from './planet.js';
 import { buildChunk } from './chunkgen.js';
 import { buildWorldMap } from './tectonics.js';
 import { placePlants } from './placement.js';
+import { placeRocks } from './rockplace.js'; // ROCKS hook
 
 let shape = null;
 self.onmessage = (e) => {
@@ -24,6 +25,8 @@ self.onmessage = (e) => {
     const tr = [];
     // the plants growing on this chunk (placement.js)
     if (res) { res.plants = placePlants(shape, res, m.ox, m.oy, m.oz, m.s); if (res.plants) tr.push(res.plants.buffer); }
+    // ROCKS hook (rocks specialist): the rocks lying on this chunk (rockplace.js)
+    if (res) { res.rocks = placeRocks(shape, res, m.ox, m.oy, m.oz, m.s); if (res.rocks) tr.push(res.rocks.buffer); }
     if (res) for (const part of [res.ground, res.water]) if (part) for (const k in part) tr.push(part[k].buffer);
     self.postMessage({ type: 'done', key: m.key, gen: m.gen, res }, tr);
   }

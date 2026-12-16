@@ -131,8 +131,9 @@ function leafMat(wind, map, normal) {
   return m;
 }
 // shadows from each twig's filled outline where there is one, never from single needles
-function leafDepth(shadowMap) {
-  return new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: shadowMap, alphaTest: 0.5, side: THREE.DoubleSide });
+// grey: the mask's shape is in its grey level, not its alpha (blender-v1 <sp>_leaf_s.png)
+function leafDepth(shadowMap, grey = false) {
+  return new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: grey ? null : shadowMap, alphaMap: grey ? shadowMap : null, alphaTest: 0.5, side: THREE.DoubleSide });
 }
 
 // ---------------------------------------------------------------- the registry
@@ -219,6 +220,9 @@ export class Flora {
     }
     if (e.format === 'blender-v1') {
       const meta = p.files.meta || {};
+      // the Blender agent's shadow mask: the leaf cards' filled outline, so
+      // shadows are dappled patches, never single needles
+      const shadowMask = p.files.leaf_s ? await texture(p.files.leaf_s, false) : null;
       const forms = { forest: [], open: [] };
       let barkM = null, leafM = null, depthM = null, leafMap = null, H = 0;
       const nodes = new Map();
@@ -234,7 +238,7 @@ export class Flora {
           prep.m = o.matrixWorld;
           const g = prep(o.geometry, box.max.y / B, leaf);
           if (!g.attributes.color) setColor(g, 1, 1, 1);
-          if (leaf && !leafM) { leafMap = mat.map; leafM = leafMat(this.wind, mat.map, mat.normalMap); depthM = leafDepth(mat.map); }
+          if (leaf && !leafM) { leafMap = mat.map; leafM = leafMat(this.wind, mat.map, mat.normalMap); depthM = shadowMask ? leafDepth(shadowMask, true) : leafDepth(mat.map); }
           if (!leaf && !barkM) {
             if (mat.map) mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
             if (mat.normalMap) mat.normalMap.wrapS = mat.normalMap.wrapT = THREE.RepeatWrapping;
