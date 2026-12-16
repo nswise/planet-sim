@@ -142,16 +142,24 @@ volcanic roots and vents, tidal crystals in the heat corridors, obsidian on youn
 silica-rich lava, basalt on shields and in the vent fields, slate and schist where plates
 collided.
 
-### Map layers added (`tectonics.js`; per map node, cube-sphere grid)
+### Map layers added (`tectonics.js`; per map node, cube-sphere grid; `MAP_VERSION` 8)
 | Layer | Type | Meaning |
 |---|---|---|
-| `tidal` | Float32 | tidal heat flow, W/m² (mean about 2; strongest on the equator and the +X / −X bulge corridors) |
-| `quakeRate` | Float32 | quakes of magnitude ≥ 4 per year per 10,000 km² (plate edges plus tidal flexing) |
-| `quakeMax` | Float32 | the largest magnitude expected in 1,000 years |
-| `vents` | Float64 records | deep-sea hydrothermal vents: `x, y, z, heat (MW), depth (m), chimneys` |
-| `geotherm` | Float32 | 0..1, hot ground: steaming valleys (weather reads it for mist) |
-| `ash` | Float32 | 0..1, ash fall downwind of volcanoes |
-The existing `quake` (plate edges, 0..1) stays; `quakeRate`/`quakeMax` add the tidal part to it.
+| `tidal` | Float32 | time-averaged tidal heat flux, W/m². Equatorial corridor (e-folding 16° of latitude) plus bulges round the sub-giant (+X) and anti-giant (−X) points (e-folding 32°), blended with 25% of an eccentricity tide ((1 + 3x²)/2), up to ×2 on weak plate boundaries (rifts, ridges, transforms); area mean exactly 2.0 (`TIDAL_HEAT_W_M2`). About 7 at the bulges, 3.6 on the far equator, 0.6 at the poles, ~10 where a rift crosses a bulge |
+| `tidalHeat` | — | the same array as `tidal`, under the name `weather.js` reads for ground warmth |
+| `tidalActivity` | number | A = clamp(√(mean / 0.3), 0.25, 4) ≈ 2.58 |
+| `vent` | Float32 | 0..1 hydrothermal vent likelihood; only sea floor deeper than 200 m; ridges and volcanic ground, stronger with tidal heat and A |
+| `quakeRate` | Float32 | expected quakes of M ≥ 5 per year per 10⁴ km²: plate edges (0.6 × `quake`²) plus a tidal term (0.012 · A · heat / mean). About 1,100 a year over the moon |
+| `quakeMax` | Float32 | maximum credible magnitude (Mw): subduction up to 9, continental collision 8.5, transforms 7.5, rifts 7, ridges 6.5 (falling to 5.5 away from the edge), or the tidal term 6.2 + 0.5 log₂ A (≤ 6.88), whichever is larger |
+The existing `quake` (plate edges, 0..1) and `volc` (0..1) stay. Volcanism now follows the
+tides: `volc` rises where the heat is above the mean (a tidal term up to 0.6 on the hot
+bulges, most on weak boundaries) and volcanoes are placed min(A, 2.5) times as often (about
+twice as many as before). The pure maths is in `tidal.js` (`tidalHeatAt`, `tidalField`,
+`tidalActivity`, `tidalMaxMagnitude`, `sampleGR`, `rateAbove`, `poissonCount`).
+`events.js` draws quakes as a Poisson process from `quakeRate`, sizes by Gutenberg-Richter
+(b = 1) truncated at `quakeMax`: M ≥ 4.5 over the whole moon, and M ≥ 3 within 150 km of
+the player once `events.setObserver(x, y, z)` (or `update(t, model, [x, y, z])`) is called.
+Not done yet: discrete `vents` records, `geotherm`, `ash`.
 
 ### Gothic profiles (`ProfileId`)
 `0 NONE, 1 BASALT_COLUMNS, 2 OBSIDIAN_RIDGE, 3 SLATE_CLIFF, 4 ASH_STEPPE, 5 PEAT_BOG,
@@ -160,14 +168,18 @@ gets them per vertex through one block in `chunkgen.js` marked `LANDFORMS`: an a
 **`aLand`** = `(ProfileId, weight, MineralId, 0)`.
 
 ### Vector rivers (`rivers.js`)
-`riverGraph(map)` returns:
-- `nodes`, a Float64Array of records: `x, y, z` (unit direction), `bed` (m), `level` (m),
-  `width` (m), `depth` (m), `canyonHalfWidth` (m), `canyonDepth` (m), `flow`;
-- `edges`, an Int32Array of `(from, to)` pairs, pointing downstream;
-- `splines(edgeIndex)`: the centreline as a Catmull-Rom curve through the meander points,
-  the same curve that `heightWater` carves.
+`new RiverNetwork(map)` is a read-only query over the map's rivers (`flow`, `rec`, `wlev`, `rfloor`):
+- `nearest(dir)` → `{ distanceM, widthM, depthM, bedAltM, canyonDepthM, canyonHalfWidthM, levelM, flow }`
+  or `null`. Width = 3.0 Q^0.5, depth = 0.35 Q^0.4 (Q in m³/s); the canyon depth is how far the
+  lower side, 8 km across, stands above the banks (≤ 1,500 m).
+- `carveAltitude(dir)`: the carved profile's altitude (m), `+Infinity` more than 2 km past the rim.
+- `riverProfile(attrs, d)`: hc = width/2, bank = bed + depth, rim = bank + canyonDepth,
+  hf = hc + 0.3 (hw − hc): parabolic channel to hc, flat floor to hf, cosine S-curve wall to the
+  rim at hw, then slope 2. Continuous and never decreasing in d.
 
-`level` never rises downstream, along any edge (proved by the water scan, `ENGINE.md`).
+`planet.js` does not call it yet; the plan is `h = min(h, carveAltitude(dir))` on land, with the
+meandered direction it already uses. `level` never rises downstream (`ENGINE.md`). The
+`riverGraph` / spline export is still to do.
 
 ### Map resolution
 - Elevation goes to **1024² per face**, built by a worker pool: `map.hiN = 1024`,

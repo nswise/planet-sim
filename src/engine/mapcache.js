@@ -3,7 +3,12 @@
 // If the browser refuses storage, everything still works, just slower.
 
 const DB = 'moon-world-maps', STORE = 'maps';
-export const MAP_VERSION = 7; // bump when tectonics.js changes its output
+// bump when tectonics.js changes its output. The whole map object is stored
+// (structured clone), so new typed-array layers are cached with no field list.
+// 8: tidal heating layers (tidal, tidalHeat, vent, quakeRate, quakeMax, tidalActivity).
+export const MAP_VERSION = 8;
+// layers a cached map of this version must have; a map missing one is rebuilt
+export const MAP_FIELDS = ['height', 'flow', 'quake', 'volc', 'tidal', 'vent', 'quakeRate', 'quakeMax'];
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -19,7 +24,7 @@ export async function loadMap(seed) {
     const db = await open();
     return await new Promise((resolve) => {
       const r = db.transaction(STORE).objectStore(STORE).get(`${MAP_VERSION}:${seed}`);
-      r.onsuccess = () => resolve(r.result || null);
+      r.onsuccess = () => { const m = r.result; resolve(m && MAP_FIELDS.every((k) => m[k]) ? m : null); };
       r.onerror = () => resolve(null);
     });
   } catch { return null; }
