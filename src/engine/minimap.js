@@ -143,7 +143,7 @@ export class Minimap {
     this.vents = terrain.map ? findThermalVents(terrain.map, terrain.seed, pos, range * 1.1) : [];
   }
 
-  update({ terrain, pos, U, N, E, headingYaw, worldObjects, fallingTrees }) {
+  update({ terrain, pos, U, N, E, headingYaw, worldObjects, fallingTrees, livingWorld }) {
     if (!this.visible || !this.ctx || !terrain || !terrain.ready) return;
     const range = this.range;
     const moved = this.anchor.distanceTo(pos);
@@ -211,6 +211,20 @@ export class Minimap {
         const mx = cx + (dx * E.x + dy * E.y + dz * E.z) * pxPerM;
         const my = cy - (dx * N.x + dy * N.y + dz * N.z) * pxPerM;
         ctx.beginPath(); ctx.arc(mx, my, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Living wildlife, human pilgrims & Choir Stalkers
+    if (livingWorld && livingWorld.agents.length) {
+      for (let i = 0; i < livingWorld.agents.length; i++) {
+        const ag = livingWorld.agents[i];
+        if (ag.id === 'raven') continue; // keep airborne birds from cluttering ground radar
+        const dx = ag.pos.x - pos.x, dy = ag.pos.y - pos.y, dz = ag.pos.z - pos.z;
+        if (dx * dx + dy * dy + dz * dz > range * range) continue;
+        const mx = cx + (dx * E.x + dy * E.y + dz * E.z) * pxPerM;
+        const my = cy - (dx * N.x + dy * N.y + dz * N.z) * pxPerM;
+        ctx.fillStyle = ag.id === 'choir_stalker' ? '#c084fc' : ag.id === 'wolf' ? '#fbbf24' : ag.id === 'pilgrim' ? '#f8fafc' : ag.id === 'trout' ? '#7dd3fc' : '#86efac';
+        ctx.beginPath(); ctx.arc(mx, my, ag.id === 'choir_stalker' ? 3.2 : 2.3, 0, Math.PI * 2); ctx.fill();
       }
     }
 

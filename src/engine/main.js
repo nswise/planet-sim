@@ -20,6 +20,7 @@ import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
 import { WorldMap } from './worldmap.js';
 import { Soundscape } from './audio.js';
+import { LivingWorld } from './creatures.js';
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -77,9 +78,11 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 const worldObjects = new WorldObjects(scene, terrain);
 const footprints = new Footprints(scene);
 const fallingTrees = new FallingTrees(scene, terrain);
+const livingWorld = new LivingWorld(scene, terrain);
 const soundscape = new Soundscape();
 footprints.onStep = (surf) => soundscape.playFootstep(surf);
 fallingTrees.onImpact = (d) => soundscape.playTreeCrash(d);
+livingWorld.onCall = (id, d) => soundscape.playCreatureCall(id, d);
 soundscape.onMuteChange = (muted) => {
   if ($('muteBtn')) {
     $('muteBtn').classList.toggle('active', !muted);
@@ -183,6 +186,7 @@ terrain.onReady = () => {
     worldMap.loadForPlanet(terrain.fp);
   }
   footprints.clear();
+  livingWorld.clear();
 };
 if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walking ? 2 : 9e6));
 let vUp = 0, onGround = false, speedMul = 1;
@@ -285,7 +289,7 @@ function stepDig(dt) { dig.step(dt, { pos, F, H, keys, held: digHeld }); }
 function renderBuilderPalette() {
   const catsEl = $('buildCats'), palEl = $('buildPalette');
   if (!catsEl || !palEl) return;
-  const cats = ['Buildings', 'Modular', 'Props'];
+  const cats = ['Buildings', 'Modular', 'Props', 'Living'];
   catsEl.innerHTML = '';
   for (const c of cats) {
     const b = document.createElement('button');
@@ -295,6 +299,24 @@ function renderBuilderPalette() {
     catsEl.appendChild(b);
   }
   palEl.innerHTML = '';
+  if (buildCat === 'Living') {
+    const list = [
+      ['living:pilgrim', 'Hooded Pilgrim'],
+      ['living:stag', 'Woodland Stag'],
+      ['living:wolf', 'Timber Wolf'],
+      ['living:raven', 'Raven (Sky)'],
+      ['living:trout', 'River Trout'],
+      ['living:choir_stalker', 'Choir Stalker'],
+    ];
+    for (const [id, label] of list) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (id === buildPrefab) b.className = 'active';
+      b.onclick = () => { buildPrefab = id; worldObjects.setGhost(null, null, 0); renderBuilderPalette(); };
+      palEl.appendChild(b);
+    }
+    return;
+  }
   for (const def of Object.values(PREFABS)) {
     if ((def.category || 'Props') !== buildCat) continue;
     const b = document.createElement('button');
@@ -351,7 +373,17 @@ function aimBuildTarget() {
   return { pos: buildAim, hitObjId: null };
 }
 function placeAimedBuild() {
-  if (!buildMode || !worldObjects.ghostPose) return;
+  if (!buildMode) return;
+  if (buildPrefab && buildPrefab.startsWith('living:')) {
+    const id = buildPrefab.slice(7);
+    const t = aimBuildTarget();
+    const p = t.pos.clone();
+    if (id === 'raven') p.addScaledVector(p.clone().normalize(), 12);
+    livingWorld.spawn(id, p, H.clone().negate(), { persistent: true });
+    if ($('buildStatus')) $('buildStatus').textContent = `Summoned living ${id.replace('_', ' ')}!`;
+    return;
+  }
+  if (!worldObjects.ghostPose) return;
   const gp = worldObjects.ghostPose;
   const inst = worldObjects.place(gp.prefab, gp.pos, gp.yaw);
   // Optional ground-pad flattening: carve a gentle flat terrace around buildings/foundations!
@@ -650,7 +682,7 @@ function step() {
   camera.lookAt(F);
 
   terrain.update(pos, frameNo);
-  if (buildMode && terrain.ready) {
+  if (buildMode && terrain.ready && !buildPrefab.startsWith('living:')) {
     const t = aimBuildTarget();
     const sn = worldObjects.findSnap(buildPrefab, t.pos, headingYaw() + buildYaw, buildSnap);
     worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
@@ -673,7 +705,7 @@ function step() {
   }
   // Full-sphere compass minimap refresh
   if (frameNo % 3 === 0 && terrain.ready) {
-    minimap.update({ terrain, pos, U, N, E, headingYaw: headingYaw(), worldObjects, fallingTrees });
+    minimap.update({ terrain, pos, U, N, E, headingYaw: headingYaw(), worldObjects, fallingTrees, livingWorld });
   }
   if (fallingTrees.impactShake > 0.002) {
     const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
@@ -861,6 +893,13 @@ function step() {
 
   // GLOAM hook (see gloamfx.js): the field here, its motes, ribbons and tint, the Earth Rite, the meter
   gloamFx.update({ pos, U, N, E, dt, sunDir, alt, cave: caveShade, digHeld, keys, frameNo });
+  // LIVING WORLD hook (creatures.js): biome wildlife, fantasy human pilgrims & cosmic-horror Choir Stalkers
+  livingWorld.update({
+    pos, U, N, E, F, dt, alt, gH, wl, sunDot: sd, eclipseRed: eclRed,
+    gloam: gloamFx && gloamFx.last ? gloamFx.last.value : 0,
+    heard: gloamFx && gloamFx.last ? gloamFx.last.heard : 0,
+    walking, running: !!(keys.ShiftLeft || keys.ShiftRight), worldObjects, fire,
+  });
   // lazy=1 (for test pictures on machines without a graphics card): draw rarely while chunks load
   if (!LAZY || frameNo % 60 === 0 || (terrain.ready && !terrain.stats.queued && !terrain.stats.building)) renderer.render(scene, camera);
 
@@ -877,12 +916,13 @@ function step() {
       hazards(U) + weatherHud() + // WEATHER hook: date, season, weather here
       `<span class="dim">${s.shown} chunks shown · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k triangles</span>` +
       // plants hook (plants specialist, src/engine/plants.js): one HUD line with the plants drawn
-      (terrain.plants ? `<br><span class="dim">${terrain.plants.hudLine()}</span>` : '');
+      (terrain.plants ? `<br><span class="dim">${terrain.plants.hudLine()}</span>` : '') +
+      (livingWorld.agents.length ? `<br><span class="dim">${livingWorld.hudSummary()}</span>` : '');
   }
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, livingWorld, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

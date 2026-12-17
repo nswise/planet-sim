@@ -298,4 +298,58 @@ export class Soundscape {
       osc.start(t); osc.stop(t + 0.12);
     }
   }
+
+  playCreatureCall(id, distM = 40) {
+    if (!this.ensureActive()) return;
+    const atten = Math.max(0.05, Math.min(1, 1 - distM / 95));
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (id === 'raven') {
+      // Raspy double raven caw
+      for (let k = 0; k < 2; k++) {
+        const st = t + k * 0.34;
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(520 + Math.random() * 60, st);
+        osc.frequency.exponentialRampToValueAtTime(340, st + 0.22);
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass'; flt.frequency.value = 1150; flt.Q.value = 3.5;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, st);
+        g.gain.linearRampToValueAtTime(0.055 * atten, st + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.24);
+        osc.connect(flt); flt.connect(g); g.connect(this.muffle);
+        osc.start(st); osc.stop(st + 0.26);
+      }
+    } else if (id === 'wolf') {
+      // Distant lonely timber wolf howl
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, t);
+      osc.frequency.exponentialRampToValueAtTime(420, t + 0.55);
+      osc.frequency.exponentialRampToValueAtTime(360, t + 1.45);
+      osc.frequency.exponentialRampToValueAtTime(210, t + 2.1);
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass'; flt.frequency.value = 460; flt.Q.value = 4.0;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075 * atten, t + 0.4);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2.15);
+      osc.connect(flt); flt.connect(g); g.connect(this.muffle);
+      osc.start(t); osc.stop(t + 2.2);
+    } else if (id === 'choir_stalker') {
+      // Uncanny dissonant harmonic Choir whisper
+      for (const hz of [118, 124.5, 177]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz, t);
+        osc.frequency.exponentialRampToValueAtTime(hz * 0.94, t + 1.8);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.038 * atten, t + 0.5);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 1.85);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t); osc.stop(t + 1.9);
+      }
+    }
+  }
 }

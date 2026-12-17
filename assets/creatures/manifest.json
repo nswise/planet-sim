@@ -1,0 +1,44 @@
+[
+  {
+    "id": "raven",
+    "name": "Raven",
+    "kind": "air",
+    "height": 0.25,
+    "radius": 0.55
+  },
+  {
+    "id": "stag",
+    "name": "Woodland Stag",
+    "kind": "land",
+    "height": 1.85,
+    "radius": 0.65
+  },
+  {
+    "id": "wolf",
+    "name": "Timber Wolf",
+    "kind": "land",
+    "height": 0.92,
+    "radius": 0.48
+  },
+  {
+    "id": "trout",
+    "name": "River Trout",
+    "kind": "water",
+    "height": 0.18,
+    "radius": 0.3
+  },
+  {
+    "id": "pilgrim",
+    "name": "Hooded Pilgrim",
+    "kind": "npc",
+    "height": 1.78,
+    "radius": 0.42
+  },
+  {
+    "id": "choir_stalker",
+    "name": "Choir Stalker",
+    "kind": "horror",
+    "height": 2.75,
+    "radius": 0.55
+  }
+]

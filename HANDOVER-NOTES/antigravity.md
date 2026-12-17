@@ -120,11 +120,28 @@
    - **Snow Accumulation & Rain Wetness on Modular Structures (`src/engine/worldobjects.js`):** Added `addStructureWeather(mat)` shader hook using `atmosphere.weather` (`uWeather.z` fresh snow, `uWeather.x` rain wetness) and `atmosphere.a` (local planet up `U`) right after `#include <map_fragment>` across stone, dark stone, obsidian, timber, planks, plaster, and slate — so cottage roofs, porch stairs, stone bridges, and ruin arches blanket naturally in snow and darken with wet sheen during rain.
    - Verified live on RTX GPU (`verify_iter7_roof_snow.png`, `verify_iter7_worldmap.png`): zero WebGL/console errors, snow blankets roofs/bridges cleanly, fast travel jumped 1,821.5 km cleanly, and **167/167 `npm test`** tests pass.
 
-## Handover Brief for Claude Duet (2026-12-17, post-Iteration 7)
+18. **Iteration 8 (The Living Moon — Blender 5.3 Rigged & Animated Wildlife, Fantasy Humans & Cosmic-Horror Creatures):**
+   - **6 Seamless Voxel-Sculpted Skeletal-Rigged GLBs (`tools/blender/build_creatures.py`, `assets/creatures/*.glb`, `tools/pack-creatures.mjs`, `package.json`):**
+     - Built in Blender 5.3 via anatomical blockout -> Voxel Remesh fusion -> Smooth -> Decimate -> deterministic 4-influence capsule Armature skinning + cyclic NLA animations (`build/creatures/*.js`, 663 KB total, 0 KB startup cost — lazy-loaded over `file://`):
+       1. **`raven.glb`** (1.12 m wingspan, `Fly` + `Glide` clips).
+       2. **`stag.glb`** (branching antlers, `Idle` + `Walk` + `Run` clips).
+       3. **`wolf.glb`** (thick furred ruff, amber eyes, bushy tail, `Idle` + `Walk` + `Run` clips).
+       4. **`trout.glb`** (silvery river/coastal fish, 3-bone sinusoidal `Swim` clip).
+       5. **`pilgrim.glb`** (1.78 m hooded dark-fantasy human NPC with wool cloak, leather pack & wooden staff, `Idle` + `Walk` clips).
+       6. **`choir_stalker.glb`** (2.75 m tall gaunt cosmic-horror entity with bleached-bone skull, tuning-fork horns & tattered shroud, `Idle` + `Walk` clips).
+   - **Full-Sphere Living World Engine (`src/engine/creaturemath.js`, `src/engine/creatures.js`, `tests/creatures.test.mjs`):**
+     - Pole-safe parallel-transported tangent heading (`transportHeading`, floating origin) with smooth terrain/slope/water grounding and `SkeletonUtils.clone` + `THREE.AnimationMixer` crossfade.
+     - Biome, time-of-day, settlement & Gloam-aware spawning: ravens overhead, stags in temperate woods (bolting if crowded), timber wolves in boreal/highland zones (shy of campfires, circling cautiously), trout in rivers & shallow coasts, hooded pilgrims drawn to villages/cottages (stopping & turning to greet when approached), and **Choir Stalkers** emerging at night, in high Gloam, on the Far Side, during blood eclipses, or when the Choir hears magic — freezing uncannily when watched and creeping closer when unwatched!
+   - **World Builder `Living` Tab, Audio Calls & Minimap (`main.js`, `audio.js`, `minimap.js`):**
+     - Added a `Living` category to World Builder (`B`) to place persistent living Pilgrims, Stags, Wolves, Ravens, Trout, or Choir Stalkers directly into towns/scenes.
+     - Added procedural creature audio calls (`playCreatureCall`: double raven caw, distant wolf howl, eerie harmonic Choir whisper) and subtle live creature radar dots on the circular minimap.
+   - Verified live on RTX GPU (`verify_iter8_day_wildlife.png`, `verify_iter8_night_horror.png`): zero WebGL/console errors, all **169/169 `npm test`** tests pass.
+
+## Handover Brief for Claude Duet (2026-12-17, post-Iteration 8)
 
 ### Baseline & Invariants to Preserve
-- **Branch:** `origin/main` (clean working tree, `npm test` = **167/167 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
-- **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, and **32 lazy-loaded Poly Haven 3D RPG props** in `build/props/`). Remember `build/` is gitignored.
+- **Branch:** `origin/main` (clean working tree, `npm test` = **169/169 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, and **6 lazy-loaded skeletal-rigged creatures** in `build/creatures/`). Remember `build/` is gitignored.
 - **Key architectural gotchas:**
   1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.
   2. **`NEAR_LEVEL` (`lod.js`):** Always import `NEAR_LEVEL` (3 at `0.5 m`, 2 at `1 m`) instead of hardcoding `n.l <= 2`.
