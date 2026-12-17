@@ -7,7 +7,7 @@ import { hashString, mulberry32, makeNoise3 } from '../noise.js';
 import { MOON_RADIUS_KM } from '../environment.js';
 import { sampleMapCubic, sampleMap, sampleLast, nearRivers, LAST, VS, DS, FS, RIVER_MIN } from './tectonics.js';
 import { channelWidth, channelDepth } from './rivers.js'; // RIVERS: the locked channel size
-import { mineralAt as queryMineral, MINERALS, MineralId } from './minerals.js';
+import { mineralAt as queryMineral, MINERALS, MineralId, placerAfterQuery } from './minerals.js'; // DIG: placerAfterQuery
 import { LANDFORMS, makeLandformCtx, applyLandforms } from './landforms/index.js'; // LANDFORMS
 import { makeGothic, makeFields, makeOut, ashSteppe, peatBog, slateTerraces, obsidianRidges, basaltColumns } from './gothic.js'; // GOTHIC
 
@@ -88,7 +88,11 @@ export class PlanetShape {
     if (m === MineralId.AIR) return m;
     { // RIVERS: gravel bars and fans, sand and mud in estuaries and oxbows
       const r = Math.hypot(x, y, z);
-      if (RLAST.x === x / r && RLAST.y === y / r && RLAST.z === z / r && RLAST.cover >= 0 && GCOVER.has(m)) return RLAST.cover;
+      if (RLAST.x === x / r && RLAST.y === y / r && RLAST.z === z / r && RLAST.cover >= 0 && GCOVER.has(m)) {
+        // DIG hook (see minerals.js placerAfterQuery): placer gold at the bottom of gravel bars
+        if (RLAST.cover === MineralId.GRAVEL && placerAfterQuery(this, x, y, z)) return MineralId.PLACER_GOLD;
+        return RLAST.cover;
+      }
     }
     { // LANDFORMS: sand on dunes and spits, salt on salt flats, ice on glaciers...
       const r = Math.hypot(x, y, z);

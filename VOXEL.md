@@ -134,6 +134,10 @@ seams exact.
   - gravel: 0.8–2.5 m, or right at the surface on scree;
   - rock: below that, or right at the surface on cliffs.
 - `MINERAL_NAMES` in `edits.js` holds the names, and landforms extends it.
+- DIG (current state): the live table is `minerals.js` `MineralId`/`MINERALS` (ids 0–21 from
+  landforms, 22–28 the resources in `RESOURCES.md`: coal, gold-bearing quartz, placer gold
+  gravel, silver-lead ore, sulphur, jet, cinnabar). It is append-only: never renumber. Every id
+  has a dug-face look in `minerals.js` `DUG_LOOK` (`dugLook(id)` falls back to plain rock).
 
 ---
 
@@ -296,6 +300,34 @@ Workers, `worker.js` messages:
 - Occupancy is `clamp(0.5 + f/step, 0, 1)`, and the same smooth edge is used for the op's
   shape.
 - The result agrees with the rebuilt mesh to about 1 %.
+- DIG: the mineral of each block of samples comes from `shape.mineralAt` when the shape has
+  it (river bars, placer gold, salt flats, gothic covers), else from `minerals.js` `mineralAt`.
+
+### 4.5 Interactive digging in real time (DIG: `digging2.js`, `digrates.js`, `pack.js`)
+Dig mode (V) in `main.js` is a thin hook into `digging2.js` `DigController`:
+- **Rates are real** (`digrates.js`, m³/h for one average adult, from ILO labour-based works
+  norms and construction handbooks, ported from the old engine's `src/digging.js`): bare hands
+  sand/ash 0.25, peat 0.15, soil 0.06, clay and gravel 0.03, rock 0; iron shovel sand 0.85,
+  soil 0.6, clay 0.45, gravel 0.35, crumbly rock only; stone pickaxe rock at
+  `0.2 × (1 − hardness)` (granite 0.03, coal and shale 0.14). Tool 5, the Earth Rite, is a
+  placeholder for spells: the best mundane rate × 40. `setDigSpeedMultiplier(x)` and
+  `addDigBuff(id, { dig, fell, seconds })` scale every rate (spells, potions, better tools).
+- **The hole grows continuously**: holding F or the left mouse adds the rate × time as work
+  (m³). Under the spot first aimed at, the hole is a chain of nested spheres, radius
+  `0.3 + 0.5 d` (at most 0.75 m) with the bottom at depth `d`; each time the work covers the
+  next step (at least 4 cm deeper, at most 25 cm, never more often than every 0.35 s), one
+  subtract op is sent. The worker's measure (4.4) says what really came out: that volume is
+  paid for (the pace follows it, also on slopes) and goes into the pack. A 1 m pit is about 20
+  ops, not hundreds. Holes past 25 cm go through `modifyTerrainWithPhysics`, so digging under
+  roots still topples trees.
+- **Packing earth** (R / right mouse) builds a mound the same way (upward spheres, up to 1.2 m),
+  at the shovelling-sand rate, using soil, sand, gravel, clay, peat or ash from the pack; the
+  op's `fill` is that earth's MineralId.
+- **Felling** needs an axe (or the Earth Rite): 10 min for a 30 cm trunk, scaled by the cut
+  area (diameter²); trunk diameter from the tree's height and scale (the stump rule of
+  `fallingtrees.js`). Work on each tree is kept while you look away (not saved).
+- The first ~15 cm of a hole barely shows: the ground is meshed from 0.5 m voxels. The HUD shows
+  the tool, the mineral, the real rate (L/min), the depth and the time to the next scoop.
 
 ---
 
