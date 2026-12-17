@@ -101,13 +101,42 @@
    - **Exact 1:1 Cut Stump Sizing & Bark/Growth-Ring Look (`fallingtrees.js`):** Measured the true trunk cut-line radius directly from each tree's bark geometry (`y = 0.18..1.05`) instead of using the wide aim-assist radius, and replaced the oversized flat brown disc with a bark-textured cylinder (cloning the tree's real bark material) topped with a procedural concentric growth-ring cut-wood cap. Also fixed height double-scaling so tall redwoods tumble at realistic speed and offset the falling trunk cleanly past the stump top.
    - **Fixed Undermined Trees Staying Upright / Dropping Straight Down Holes (`fallingtrees.js`, `plants.js`, `collision.js`, `main.js`):** Snapshotted nearby standing trees *before* `ModifyTerrain('subtract')` runs, expanded root-ring drop & horizontal cut checks (`<= rad + 0.95 m` or root-ring drop `>= 0.20 m`), and changed `felledZones` suppression in `plants.js` and `collision.js` from a 0.9 m 3D sphere to a horizontal column match (`r = 1.25 m`, `|radial| < 18 m`) so remeshed dug craters never respawn an upright tree at the bottom of a pit.
 
-## What is still open / suggested next steps
+## Handover Brief for Claude Duet (2026-12-17, post-`847bf54`)
 
-1. **Remaining Blender flora & undergrowth:**
-   - Rebuild remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and upgrade `small.glb` undergrowth to `blender-v1`.
-2. **Next RPG & world-building milestones:**
-   - Crafting recipes using gathered Timber/Stone/Soil (e.g. spending inventory materials to build structures in survival mode vs free creative mode).
-   - World map overlay (full-screen expandable globe/regional map view from the minimap with fast-travel waypoints / custom map pins).
-   - Ambient soundscape (wind, rain patter, distant thunder, crackling fire pits, footsteps in snow/mud/stone, tree-fall crash).
-3. **Full browser QA gate:**
-   - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision, VRAM budget (`<= 5 GB`), and 60 FPS frame-time budget.
+### Baseline & Invariants to Preserve
+- **Branch:** `origin/main` (clean working tree, `npm test` = **77/77 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, and **32 lazy-loaded Poly Haven 3D RPG props** in `build/props/`). Remember `build/` is gitignored.
+- **Key architectural gotchas added since `claude/unigine-design-port`:**
+  1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — the trees live on their `1 m` parent chunks exposed in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.
+  2. **`NEAR_LEVEL` (`lod.js`):** Always import `NEAR_LEVEL` (3 at `0.5 m`, 2 at `1 m`) instead of hardcoding `n.l <= 2`.
+  3. **`MAP_VERSION = 10` (`mapcache.js`):** Already bumped after fixing the 2 fjord-into-inland-lake uphill junctions in `tectonics.js`. Bump again if changing map layers.
+  4. **Right-handed `tangentFrame` (`worldobjects.js`):** `outZ = outRight × outU` (`det = +1`) so placed structures never mirror or tilt.
+  5. **`atmosphere.weather` (`materials.js`, `ground.js`, `weatherhook.js`):** Shared `Float32Array(4)` = `[wetness, puddleLevel, snowAccum, rainRate]`. `#rain=1`, `#snow=1`, and `window.__setSurfaceWeather(...)` allow instant testing.
+  6. **Column-based `felledZones` (`fallingtrees.js`, `plants.js`, `collision.js`):** Felled/undermined trees are suppressed across a vertical column (`r = 1.25 m`, `|radial| < 18 m`) so deep dug pits never respawn upright trees at the bottom.
+
+### Prioritized Next Tasks for Claude Duet
+
+1. **Procedural Web Audio Soundscape (`src/engine/audio.js`, wired in `main.js` & `weatherhook.js`) — HIGH IMPACT**
+   - Unlock cleanly on first user click/key (`AudioContext`), with a mute toggle button on the panel.
+   - Continuous ambient layers: wind howl scaled by `here.speed` + gusts, rain patter & distant thunder cracks on `fx.flash`, muffled wind inside caves/roofed buildings (`caveShade`/`indoorShade`), ocean surf when near sea coast.
+   - Crisp procedural SFX hooks: surface-matched **footstep sounds** (crunch in snow, squelch in mud/puddles, soft thud in sand/soil, hard tap on rock/wood bridges — reuse `footprintKind`!), dig/chop hits, **tree creak + heavy ground-impact crash** (`fallingTrees.active[i].justHit`), creaking door open/close (`toggleDoor`), and subtle hearth crackle near fire pits.
+
+2. **Expandable World Map & Waypoint Pins (`src/engine/worldmap.js` + `minimap.js`, `world.html`, `main.js`)**
+   - Clicking the circular minimap (or pressing `Tab` / `N`) expands a full-screen/modal **Regional & Planetary Map** showing biomes, rivers, coasts, snowlines, geothermal zones, placed villages/bridges, and player position.
+   - Support placing named **Map Pins / Waypoints** (saved per planet fingerprint in `localStorage`, shown as compass rim arrows on the minimap) and optional **Fast Travel** to pinned camps/discoveries in creative/explorer mode.
+
+3. **Survival vs Creative Mode & Crafting / Resource Spending (`src/engine/main.js`, `worldobjects.js`, `world.html`)**
+   - Keep **Creative Mode** (free unlimited building) as the default toggle, and add a **Survival Mode** toggle inside the World Builder / Pack drawer where structures cost gathered `timber`, `stone`/`granite`, `soil`, etc. (with clear cost tooltips on each prefab button).
+   - Add **fallen-tree harvesting** (aiming at a settled fallen trunk in Dig/Harvest mode `V` chops it into extra `timber` logs and clears the fallen log) and **rock/pebble pickup** (`E` or `V` on small stones).
+   - Persist `digInventory` per planet fingerprint in `localStorage` so gathered resources survive reload.
+
+4. **Dynamic Falling-Tree Collision & Snow on Structures (`collision.js`, `fallingtrees.js`, `worldobjects.js`)**
+   - Add capsule/segment collision for settled fallen tree trunks so the player can walk onto or vault over fallen logs instead of walking through them.
+   - Pass `atmosphere.weather` (`uWeather.z` snow & `uWeather.x` rain wetness) into `worldobjects.js` structure materials so cottage roofs, stone bridges, and ruin arches also collect fresh snow and darken in rain!
+
+5. **Full Browser QA & Performance Pass (`tools/qa/browser-probe.mjs`)**
+   - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision far from origin, VRAM budget (`<= 5 GB`), and 60 FPS main-thread frame time (`<= 4 ms`).
+   - Optionally check/tighten the 2 remaining `terrain --quick` warnings (cube-face edge slope crease & coarse river section sampling) without breaking `0 fail` or `0 uphill rivers`.
+
+6. **Remaining Blender Flora & Undergrowth (`tools/blender/`, `assets/flora/`)**
+   - Upgrade remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and `small.glb` undergrowth to `blender-v1` (note: Blender 5.3 is installed at `E:\Blender\blender.exe` on Windows; if running in cloud/Linux without Blender, leave Blender exports for Antigravity or local Windows).
