@@ -164,7 +164,11 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
           if (!cleared && fzList && fzList.length) {
             for (let z = 0; z < fzList.length; z++) {
               const cx = bx - fzList[z].x, cy = by - fzList[z].y, cz = bz - fzList[z].z;
-              if (cx * cx + cy * cy + cz * cz < fzList[z].r2) { cleared = true; break; }
+              const d2 = cx * cx + cy * cy + cz * cz;
+              if (d2 > 340) continue;
+              const fl = Math.hypot(fzList[z].x, fzList[z].y, fzList[z].z) || 1;
+              const rad = (cx * fzList[z].x + cy * fzList[z].y + cz * fzList[z].z) / fl;
+              if (Math.abs(rad) < 18 && d2 - rad * rad < fzList[z].r2) { cleared = true; break; }
             }
           }
           if (cleared) continue;

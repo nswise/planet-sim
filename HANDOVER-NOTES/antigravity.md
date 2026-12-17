@@ -96,6 +96,10 @@
    - **Interactive Hinged Doors (`E` key in `worldobjects.js`, `collision.js`, `main.js`, `world.html`):** Added dark-timber iron-strapped hinged door leaves to `doorway_wall` (used in `cottage_small`, `watchtower`, and modular doorways) plus swingable `large_castle_door` & `large_iron_gate` with smooth opening/closing animation (`-96°`), dynamic open/closed collision toggle, and bottom-center `"Press E to open / close ..."` prompt.
    - Visually verified all 4 systems together in headless Edge (RTX GPU) (`verify_iter5_minimap_lantern_doors.png`). All 77 unit tests pass (`0 fail`).
 
+14. **Tree Felling & Undermined-Tree Fixes:**
+   - **Exact 1:1 Cut Stump Sizing & Bark/Growth-Ring Look (`fallingtrees.js`):** Measured the true trunk cut-line radius directly from each tree's bark geometry (`y = 0.18..1.05`) instead of using the wide aim-assist radius, and replaced the oversized flat brown disc with a bark-textured cylinder (cloning the tree's real bark material) topped with a procedural concentric growth-ring cut-wood cap. Also fixed height double-scaling so tall redwoods tumble at realistic speed and offset the falling trunk cleanly past the stump top.
+   - **Fixed Undermined Trees Staying Upright / Dropping Straight Down Holes (`fallingtrees.js`, `plants.js`, `collision.js`, `main.js`):** Snapshotted nearby standing trees *before* `ModifyTerrain('subtract')` runs, expanded root-ring drop & horizontal cut checks (`<= rad + 0.95 m` or root-ring drop `>= 0.20 m`), and changed `felledZones` suppression in `plants.js` and `collision.js` from a 0.9 m 3D sphere to a horizontal column match (`r = 1.25 m`, `|radial| < 18 m`) so remeshed dug craters never respawn an upright tree at the bottom of a pit. Verified live with a 3-scoop `-3.3 m` pit (`angleDeg: 83`, `settled: true`, `respawnedInPit: 0`).
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender flora & undergrowth:**

@@ -78,8 +78,10 @@ scene.add(handLantern);
 
 // Wrap ModifyTerrain so any terrain subtraction under a tree's roots makes it tumble naturally!
 async function modifyTerrainWithPhysics(center, radius, op = 'subtract', fill = 0, shape) {
+  const rad = typeof radius === 'object' ? Math.max(radius.x, radius.y, radius.z) : radius;
+  const preTrees = op === 'subtract' ? fallingTrees.findTreesNear(center, rad + 1.85) : null;
   const res = await ModifyTerrain(center, radius, op, fill, shape);
-  if (op === 'subtract') fallingTrees.checkUndermined(center, radius);
+  if (op === 'subtract') fallingTrees.checkUndermined(center, radius, preTrees);
   minimap.invalidate();
   return res;
 }

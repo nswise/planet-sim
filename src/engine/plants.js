@@ -697,8 +697,14 @@ export class Plants {
           }
           if (!cleared && T.tree && fz.length) {
             for (let z = 0; z < fz.length; z++) {
+              // Column (horizontal tangent) match so digging a deep hole under a felled/undermined
+              // tree never respawns it upright at the bottom of the pit!
               const dx = wx - fz[z].x, dy = wy - fz[z].y, dz = wz - fz[z].z;
-              if (dx * dx + dy * dy + dz * dz < fz[z].r2) { cleared = true; break; }
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 > 340) continue;
+              const fl = Math.hypot(fz[z].x, fz[z].y, fz[z].z) || 1;
+              const rad = (dx * fz[z].x + dy * fz[z].y + dz * fz[z].z) / fl;
+              if (Math.abs(rad) < 18 && d2 - rad * rad < fz[z].r2) { cleared = true; break; }
             }
           }
           if (cleared) continue;
