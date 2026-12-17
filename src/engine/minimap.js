@@ -252,5 +252,7 @@ export class Minimap {
     ctx.fillText('S', cx, S - 10);
     ctx.fillText('E', S - 10, cy);
     ctx.fillText('W', 10, cy);
+    // GLOAM hook (gloamfx.js): its needle on the rim, drifting towards the Eye where Gloam pools
+    if (this.overlay) this.overlay(ctx, S, cx, cy, rad);
   }
 }

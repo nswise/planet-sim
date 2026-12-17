@@ -24,7 +24,8 @@
 // Bare hands, a shovel or a pickaxe cannot fell a tree.
 //
 // Magic: tool 5, "Earth Rite", is a placeholder for future spells: the best
-// mundane rate for the ground x 40 (digging and felling). setDigSpeedMultiplier()
+// mundane rate for the ground x 40 (digging and felling); with Gloam wired in
+// (gloamfx.js) it follows the local Gloam instead, x10 to x60 (setRiteMultiplier). setDigSpeedMultiplier()
 // and addDigBuff() let later spells, potions or better tools change every rate.
 
 import { MINERALS, MineralId } from './minerals.js';
@@ -41,6 +42,11 @@ export const TOOLS = [
   { id: 'rite',    key: '5', name: 'Earth Rite', magic: true, fells: true },
 ];
 export const RITE_MUL = 40;
+// GLOAM hook (gloam.js, gloamfx.js): the rite's strength follows the local Gloam
+// (x10 in thin Far Side Gloam up to x60 in a Wink surge); RITE_MUL until set.
+let riteMul = RITE_MUL;
+export function setRiteMultiplier(x) { riteMul = Number.isFinite(x) && x > 0 ? x : RITE_MUL; return riteMul; }
+export function getRiteMultiplier() { return riteMul; }
 export const toolById = (id) => TOOLS.find((t) => t.id === id) || null;
 
 // ---------- ground classes ----------
@@ -97,7 +103,7 @@ export function baseDigRate(toolId, mn) {
   if (toolId === 'rite') {
     let best = 0;
     for (const t of ['shovel', 'pickaxe']) best = Math.max(best, baseDigRate(t, mn));
-    return best * RITE_MUL;
+    return best * riteMul;
   }
   const info = MINERALS[mn];
   if (!info || mn === M.AIR) return 0;
@@ -128,7 +134,7 @@ export function fellSeconds(toolId, d, now) {
   const t = toolById(toolId);
   if (!t || !t.fells) return Infinity;
   const base = Math.max(20, AXE_30CM_S * (Math.max(0.05, d) / 0.3) ** 2);
-  return base / ((toolId === 'rite' ? RITE_MUL : 1) * buffMul('fell', now));
+  return base / ((toolId === 'rite' ? riteMul : 1) * buffMul('fell', now));
 }
 // Trunk diameter (m) at the cut from a tree's height (m) and its instance scale:
 // the same rule fallingtrees.js uses for its stump (radius = s x (0.014 H + 0.045)).

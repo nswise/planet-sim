@@ -25,6 +25,7 @@ import {
   TOOLS, toolById, digRateM3h, packRateM3h, cannotDigReason, fellSeconds, trunkDiameter, timberFromTree,
   HOLE, MOUND, stepSphere, stepRadius, nextStep, litresPerMin, fmtDuration,
   setDigSpeedMultiplier, getDigSpeedMultiplier, addDigBuff, removeDigBuff, buffMul,
+  getRiteMultiplier, // GLOAM hook: the rite's strength follows the local Gloam
 } from './digrates.js';
 import { Pack, fmtMass, CARRY_COMFORT_KG } from './pack.js';
 
@@ -69,7 +70,7 @@ export class DigController {
     if (!t) return;
     this.tool = t;
     this.renderDrawer();
-    if (this.active) this.toast(`Equipped ${t.name}${t.magic ? ' (placeholder spell: x40 digging and felling)' : ''}`);
+    if (this.active) this.toast(`Equipped ${t.name}${t.magic ? ` (draws on the Gloam here: x${Math.round(getRiteMultiplier())} digging and felling)` : ''}`);
   }
   setActive(on) {
     this.active = !!on;
@@ -86,7 +87,7 @@ export class DigController {
         const b = document.createElement('button');
         b.textContent = `${tl.key}. ${tl.name}`;
         if (tl.id === this.tool.id) b.className = 'active';
-        b.title = tl.magic ? 'Placeholder for spells: x40 on digging and felling' : '';
+        b.title = tl.magic ? 'Draws on the local Gloam: x10 in thin Gloam up to x60 in a Wink surge, on digging and felling' : '';
         b.onclick = () => this.selectTool(tl.id);
         grid.appendChild(b);
       }
