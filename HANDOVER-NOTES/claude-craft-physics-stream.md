@@ -60,3 +60,28 @@ dug-face look; `ground.js` adds an ore tint. mineralAt cost +3-4 %.
 G B V L I M E, 1-5, T, P, K, wheel, -/+. Your next-task list is unchanged; we are
 continuing with mythical ores, magic winds, the gas giant's story and look, then
 your list (audio, world map, survival mode, log collision, QA).
+
+## 6. Second wave: lore, mythical ores, Gloam winds, the Watcher (same branch)
+- `LORE.md`: first draft of the world's story (Ithrax the Watcher, the Choir, the
+  Founders, Ossuar's rings, Gloam). Names are placeholders for the owner.
+- Mythical ores (`outcrops.js`, `gloamlens.js`, minerals.js, RESOURCES.md): ORICHALCUM 29,
+  STAR_IRON 30, GLOAMSTONE 31, BLOOD_AMBER 32, DROWNED_SILVER 33. Ore outcrops above
+  ground (veined boulders, star-iron lumps in ringfall craters, glowing gloamstone crystal
+  clusters, seams on cliffs) minable in dig mode with a pick; saved per planet
+  (`planet-sim-outcrops-<fp>`). Pick tiers stone < iron < steel < star-iron < orichalcum,
+  Warded Gauntlets for gloamstone, Gloam Lens shows veins. Debug: `#kit=all`,
+  `window.__moon.dig.grant(id)`. rockplace.js: outcrop kind 9, CRYSTAL shape 18, pebble
+  patches moved to 19-24 (same seeds). Shader cache keys bumped (moon-ground-6, moon-rock-3).
+- Gloam (`gloam.js`, `gloamfx.js`, GLOAM.md): magic-wind strength from hemisphere, aurora
+  oval, tidal corridors, vents, caves and the Wink; flows down the giant's dipole field
+  lines. Violet to green-gold motes and ribbons, a faint vignette when strong, violet fire,
+  a compass needle toward the Eye, `#gloamMeter` HUD and a "Gloam effects" toggle. The
+  Earth Rite now follows local Gloam (x10 to x60) and draws from a pool; an "attention"
+  count is saved (`planet-sim-gloam-<fp>`) for a later corruption mechanic.
+- The giant (`giant.js` rewritten, `giantlook.js`, `starfield.js`, `ringfall.js`, GIANT.md):
+  the Eye of Ithrax (a dark round storm that keeps turning to face the moon and closes
+  in the Wink), darker churning bands, deep lightning, hinted shapes under the haze,
+  bone-coloured rings with gaps and spokes, a deeper Wink with red ground light
+  (`winkGround`), 5,000 stars, ringfall meteors with an `onRingfall` hook. Quality knob
+  `#giantq=0|1|2`. Never compiled on a GPU here: please check it first.
+- Checks after merging: `npm test` 165/165, 97 modules, both esbuild steps, worker smoke OK.
