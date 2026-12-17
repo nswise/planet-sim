@@ -94,11 +94,14 @@ This is written before the code, as the pack asks. Other specialists may rely on
 - All of these are camera-centred domes or shells. Nothing in float32 lies more than 100 km from the camera, except the cloud shells, which are positioned relative to the camera like the terrain.
 - Render orders:
   - sky dome (look's) −1000;
+  - stars −999.5 (starfield.js, additive, no depth test);
   - giant −999 (opaque pass, blended, no depth test: terrain covers it);
   - aurora 10 (transparent pass, depth-tested against terrain near the ground);
+  - ringfall meteor streaks 11 (ringfall.js, depth-tested);
   - clouds 20–22;
   - rain and snow after.
 - Exposure: the look specialist owns it (`atmosphere.d[0]`). The giant and aurora domes apply the same grade as the sky dome. Their light levels are physical, on the "sun = 3.0" scale.
+- The giant's look (the Eye of Ithrax, churning bands, deep lightning, the bone rings, the Wink, stars, ringfall), its lore links, its quality knob and its cost: see **GIANT.md**.
 - The look block in main.js already lights the giant and the eclipse from `sunDir` near +X. That matches this geometry to within 0.6° of parallax. For the exact disc overlap, read `window.__sky().eclipse`.
 
 ### Heat from outside the sun (`src/engine/heat.js`)
@@ -205,7 +208,9 @@ Three small heat terms on top of the sunshine. They are pure functions in `heat.
 | Crepuscular rays (sunbeams through clouds) | Light and shadow in hazy air | To do |
 | Aurora | The star's wind meeting the magnetic field near the poles. The gas giant's huge magnetic field would make this moon's aurorae strong and frequent | To do |
 | Fog bow, glory | Light in fog droplets | To do |
-| Eclipse darkness behind the giant | Our moon passing into the giant's shadow | Now (only here, not on Earth) |
+| Eclipse darkness behind the giant | Our moon passing into the giant's shadow | Now (only here, not on Earth): the Wink, a thick red-amber limb, stars out, the land in deep red dimness (GIANT.md) |
+| Stars | The night sky; they turn once per sidereal rotation (59.9 h) | Now (GIANT.md) |
+| Meteors (ringfall) | Debris from the rings; showers in the Wink and aurora storms | Now, as streaks with an event hook; no impacts yet (GIANT.md) |
 | Giantshine at night | Light reflected by the giant | Now (only here) |
 
 ## 8. Climate over years
