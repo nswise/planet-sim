@@ -94,7 +94,9 @@ seams exact.
      holds `p`;
    - the lattice spacing in face units is `Δ = 2^-k`, with `k = floor(log2(R / d)) + 1`,
      about `d/2 … d` m on the ground;
-   - each lattice node is `PlanetShape.heightWater(dir, minWave = 2d)`, cached per chunk;
+   - each lattice node is `PlanetShape.heightWater(dir, minWave = 2d)`, cached in tiles of
+     32 × 32 nodes that outlive the chunk (about 10 MB per worker, oldest dropped first; see
+     "Fast flight" below);
    - the lattice is fixed to the planet, not to the chunk, so neighbours interpolate the
      same nodes.
 2. **Base fullness:** `f0 = R + H − |p|`.
@@ -308,3 +310,97 @@ Workers, `worker.js` messages:
   landforms.
 - Ground height for walking (`groundHeight`) reads the analytic height plus the edits, not
   caves.
+
+---
+
+## 6. Fast flight (streaming at speed)
+
+Added for fast flight and, later, speed spells and levitation. Code: `stream.js` (pure rules,
+tested in `tests/stream.test.mjs`), the STREAM-marked parts of `lod.js` and `field.js`.
+`main.js` is unchanged: `Terrain.update(cam, frame)` works out the speed itself.
+
+**What changed**
+- **Speed.** `Terrain.update` estimates the camera's velocity from its successive positions
+  (`stream.js` `Motion`: smoothed over 0.25 s; a teleport, a jump that fits neither the
+  smoothed nor the last measured velocity, is skipped; a stall over 0.5 s resets it).
+- **Finest level by speed.** A chunk of level `l - 1` is on screen only inside its parent's
+  split radius `splitAt(l) · size(l)`; at speed `v` it stays there about radius / v. Levels
+  whose chunks would be gone in under `DWELL_S = 2 s` are not built (`minSplitLevel`; a finer
+  level comes back below 0.8 × its cut-off speed). With the 0.5 m tree: 0.5 m chunks up to
+  28 m/s, 1 m up to 56 m/s, 2 m up to 112 m/s, 4 m up to 224 m/s, 8 m up to 448 m/s.
+  Walking, running and flying low with Shift (5–20 m/s) keep the 0.5 m level; budgets for
+  walking (`FINEST_PER_FRAME`, `MAX_FINEST`, `MAX_NODES`) are unchanged.
+- **No holes.** Below the speed's level a chunk splits only if it is not built itself and
+  its children already are (they stay on screen until it is); forced 2:1 splits still
+  happen. A coarser chunk stays on screen until all its finer children are built, as before.
+- **Look-ahead.** Chunks are chosen (split) and queued by their distance to the camera's
+  path over the next `AHEAD_S = 1.5 s` (the nearest of camera, midway and the point ahead;
+  at most 200 km ahead), so the ground in front is built before the player gets there.
+- **Queue order.** Distance to that path in chunk sizes (nearest first, coarse before fine,
+  as before); at speed, chunks wholly behind the camera count up to 3× farther. Chunks no
+  longer wanted drop out of the queue each frame, as before.
+- **Height cache across chunks** (`field.js`): lattice nodes are kept per worker in tiles of
+  32 × 32 nodes (`TILE_MAX = 640`, ~10 MB) instead of per chunk. Stacked chunks over steep
+  ground, neighbours and finer neighbours' transition faces read many of the same nodes.
+  A node depends only on itself, so the output is identical (checked: a neighbourhood of
+  chunks at every size, 2,891 output arrays, every vertex, plant and rock equal).
+- **Worker affinity.** `dispatch` gives a worker, among the next `workers + 2` chunks in the
+  queue, the first one touching (same level) a chunk it built lately, so its cache holds most
+  of the nodes. A dig's rebuild still goes first.
+- **More workers.** `workerCount`: cores − 2 on 8+ cores, at most 8 (each holds its own
+  ~60 MB world map); cores − 1 (2..6) on smaller machines, as before.
+- **Cheaper LOD walk** (main thread): a chunk's finer-neighbour mask is kept from the last
+  frame unless a same-level neighbour's split changed (checked against fresh masks: 2 million
+  masks, none different); child links and shell tests are kept on the node; `parentBlocked`
+  looks at each neighbouring parent once.
+
+**Measured** (node, on the build machine; `tools/perf/chunk-bench.mjs`,
+`tools/perf/flight-sim.mjs`; the flight sim runs the real `Terrain` and real chunk builds
+with simulated time and 6 simulated workers, each with its own cache, flying 30 m above the
+ground from the start area; "base" = this branch before these changes, "old main" = the
+engine before the landforms; ranges are over repeated runs):
+
+| | base | now |
+|---|---|---|
+| Hover at the start until all is built (≈5,450 builds), simulated s | 46.9–56.6 | 36.8–43.0 |
+| Mean build during flight, ms | 46–57 | 27–36 |
+| Ground under the camera at the speed's level, 40 / 150 / 400 m/s | 51 / 67–74 / 56 % | 100 / 100 / 99 % |
+| 300 m ahead at that level, 150 m/s | 7–15 % | 100 % |
+| Queue length during flight | 417–479 | 179–258 |
+| LOD walk and queue on the main thread during 150 m/s flight, ms a frame | 8.3 | 3.3 |
+
+At 150 m/s old main built finer than this (mean level 2.0 under the camera, queue 395); the
+speed rule here builds the 4 m level there on purpose. A shorter `DWELL_S` keeps finer levels to
+higher speeds but the workers no longer keep up: at 1.2 s, 150 m/s was at its (2 m) level
+only 85 % of the time under the camera, and 40 m/s 53 %; at 1.6 s, 30 m/s 68 %.
+
+No holes (nothing drawn under the camera or 300 m ahead) in any run. Walking speed (5 m/s)
+keeps the 0.5 m level under the camera 100 % of the time, as before.
+
+One chunk built alone with an empty cache (best of 6, ms, ground + plants + rocks):
+
+| place | size | old main | base | now |
+|---|---|---|---|---|
+| start | 0.5 m | 40 | 50 | 48 |
+| start | 1 m | 44 | 61 | 56 |
+| start | 8 m | 31 | 50 | 46 |
+| north | 0.5 m | 20 | 49 | 25 |
+| north | 1 m | 23 | 48 | 28 |
+| desert | 0.5 m | 25 | 56 | 35 |
+| desert | 1 m | 29 | 62 | 41 |
+| desert | 64 m | 45 | 84 | 58 |
+
+Sea chunks (equator, coast) take 19–32 ms. So a chunk built alone in a new place is still
+1.2–1.5× old main on land (the landforms
+cost per column: `heightWater` 6.9 µs on land against 3.5 µs before them); in streaming,
+where a worker's next chunk is next to its last, the cache takes about a third off (a
+neighbourhood of chunks: 35.0 s → 23.3 s of build time). The times in `worker-smoke-warm.mjs` (the worker bundle
+run in a `vm` context) are 3–5× these, because globals are slow in a `vm` context, and its
+"warm" runs now hit the cache.
+
+**Not seen on screen**: all of this was measured in node, without a browser or a GPU. Things
+to look at in the browser: the switch to coarser ground when speeding up past 28 m/s (the
+0.5 m level goes; it comes back below 22 m/s), and the HUD's chunk counts while flying fast.
+`terrain.stats` now also has `speed` (m/s), `finestBuilt` (the finest level built at that
+speed) and `workers`.
+
