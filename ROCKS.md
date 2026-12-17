@@ -102,6 +102,11 @@ There are 18 rock shapes. Each is cut from a ball by flat fracture planes, round
 
 There are also 6 pebble patches: rounded or angular, each fine, medium or coarse.
 
+ORES: a 19th shape, a cluster of six-sided crystals with pointed tips (id 18; the pebble patches
+moved up to 19–24, keeping their old looks), is used by the ore outcrops: rock records of kind
+`OUTCROP_KIND` (9) that `rockplace.js` places over ore bodies and in ringfall craters on the
+finest chunks, and that can be chipped away in dig mode (`RESOURCES.md` "Outcrops").
+
 Rocks sink into the ground by 12–60% of their height, more on slopes.
 Their up follows the ground's slope (70%) and is a little tipped at random.
 A darker soil line shows where they meet the ground.

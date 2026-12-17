@@ -136,8 +136,9 @@ seams exact.
 - `MINERAL_NAMES` in `edits.js` holds the names, and landforms extends it.
 - DIG (current state): the live table is `minerals.js` `MineralId`/`MINERALS` (ids 0–21 from
   landforms, 22–28 the resources in `RESOURCES.md`: coal, gold-bearing quartz, placer gold
-  gravel, silver-lead ore, sulphur, jet, cinnabar). It is append-only: never renumber. Every id
-  has a dug-face look in `minerals.js` `DUG_LOOK` (`dugLook(id)` falls back to plain rock).
+  gravel, silver-lead ore, sulphur, jet, cinnabar; ORES: 29–33 the mythical ores, orichalcum,
+  star-iron, gloamstone, blood amber, drowned silver). It is append-only: never renumber. Every
+  id has a dug-face look in `minerals.js` `DUG_LOOK` (`dugLook(id)` falls back to plain rock).
 
 ---
 
@@ -328,6 +329,15 @@ Dig mode (V) in `main.js` is a thin hook into `digging2.js` `DigController`:
   `fallingtrees.js`). Work on each tree is kept while you look away (not saved).
 - The first ~15 cm of a hole barely shows: the ground is meshed from 0.5 m voxels. The HUD shows
   the tool, the mineral, the real rate (L/min), the depth and the time to the next scoop.
+- **ORES: pick tiers.** Rock needs a pick of at least its tier (`digrates.js` `MIN_TIER`:
+  ordinary rock 1, tidal crystal and gloamstone 2, star-iron 3, orichalcum 4); too weak a pick
+  digs nothing and the HUD says which pick is needed. Key 3 takes the pick chosen in the pack
+  drawer. Gloamstone dug without Warded Gauntlets is removed from the ground but crumbles away
+  (no yield, a warning). See `RESOURCES.md` "Mining equipment".
+- **ORES: outcrops are not voxels.** An ore outcrop is a rock record (`rockplace.js`, kind
+  `OUTCROP_KIND`), so chipping one sends no terrain op: `digging2.js` aims at it with a
+  ray-sphere test (before trees and the ground), its work goes into a ledger of how much of
+  each outcrop is left (`outcrops.js`, saved per planet), and `rocks.js` shrinks or drops it.
 
 ---
 

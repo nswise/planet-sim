@@ -48,7 +48,7 @@ export const isOutcropOre = (mn) => !!OUTCROP[mn];
 
 // Ores whose seams colour a natural cliff where they crop out (chunkgen.js).
 export const SEAM_ORES = Object.fromEntries(
-  [M.COAL, M.JET, M.IRON_ORE, M.COPPER_ORE, M.SULFIDES, M.GOLD, M.SILVER, M.CINNABAR, M.SULPHUR,
+  [M.COAL, M.JET, M.IRON_ORE, M.COPPER_ORE, M.SULFIDES, M.TIDAL_CRYSTAL, M.GOLD, M.SILVER, M.CINNABAR, M.SULPHUR,
     M.GLOAMSTONE, M.BLOOD_AMBER, M.DROWNED_SILVER, M.ORICHALCUM, M.STAR_IRON].map((m) => [m, 1]));
 
 // Volume (m3) of an outcrop `size` m across: a rough rock about 0.75 x as high

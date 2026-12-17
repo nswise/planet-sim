@@ -244,6 +244,19 @@ export function gloamStrength(ux, uy, volcK, hr) {
   return Math.max(polar * (0.3 + 0.7 * watched), volcK * (0.45 + 0.55 * watched), tidal * (0.35 + 0.45 * watched));
 }
 
+// The same for a place on shape (for the tests and tools; mineralAt works it
+// out inline, from what it has already sampled).
+export function gloamStrengthAt(shape, ux, uy, uz) {
+  const map = shape.map;
+  if (!map) return 0;
+  sampleMapCubic(map, map.height, ux, uy, uz);
+  const v = nearVolcano(map, LAST.node, ux, uy, uz);
+  const volc = map.volc ? sampleMap(map, map.volc, ux, uy, uz) : 0;
+  const hr = map.tidal ? sampleMap(map, map.tidal, ux, uy, uz) / TIDAL_HEAT_W_M2 : 0;
+  const volcK = v ? 1 - smooth(0.3, 1, v[1] / map.vol[v[0] * VS + 5]) : smooth(0.25, 0.6, volc);
+  return gloamStrength(ux, uy, volcK, hr);
+}
+
 export function mineralAt(shape, x, y, z) {
   const map = shape.map;
   const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r, a = r - R;
@@ -391,7 +404,7 @@ export function mineralAt(shape, x, y, z) {
     const gs = gloamStrength(ux, uy, volcK, hr);
     if (gs > 0.05) {
       const p = N.a(ux * R / 9 + 2.7, uy * R / 9 + a / 7, uz * R / 9 - 5.3);
-      if (p > 0.88 - 0.12 * gs) return M.GLOAMSTONE;
+      if (p > 0.93 - 0.12 * gs) return M.GLOAMSTONE;
     }
   }
   if (rock === M.SLATE || rock === M.SCHIST || rock === M.GRANITE) {

@@ -6,7 +6,7 @@
 //     ground;
 //   - the ore outcrops within ~45 m (rocks.js keeps them), brighter.
 // Cost: the underground grid is 11 x 11 x 3 = 363 samples, spread over frames
-// at SAMPLES_PER_FRAME (~45 x ~5 us = ~0.2 ms a frame while a sweep runs); a
+// at SAMPLES_PER_FRAME (30 a frame: ~0.1 ms while a sweep runs); a
 // new sweep starts when you have moved 3 m or after 2 s. Drawing is one Points
 // object (one draw call, at most MAX points). Off, it costs nothing.
 
@@ -18,7 +18,7 @@ import { PER, R_MINERAL } from './rockplace.js';
 import { R } from './planet.js';
 
 const GRID = 11, STEP = 3, DEPTHS = [1.5, 4, 8];
-const SAMPLES_PER_FRAME = 45;
+const SAMPLES_PER_FRAME = 30;
 const OUT_RANGE = 45;
 const MAX = 512;
 const RESWEEP_M = 3, RESWEEP_MS = 2000;
