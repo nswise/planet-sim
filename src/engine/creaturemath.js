@@ -28,10 +28,40 @@ export const CREATURE_SPECS = {
     scaleMin: 0.85, scaleMax: 1.25,
   },
   pilgrim: {
-    id: 'pilgrim', name: 'Hooded Pilgrim', kind: 'npc',
-    walkSpeed: 1.65, runSpeed: 2.8, radius: 0.42,
+    id: 'pilgrim', name: 'Hooded Wayfarer', kind: 'npc',
+    walkSpeed: 1.55, runSpeed: 2.8, radius: 0.42,
     minDist: 18, maxDist: 85, despawnDist: 150,
-    scaleMin: 0.95, scaleMax: 1.06,
+    scaleMin: 0.96, scaleMax: 1.04,
+  },
+  warden: {
+    id: 'warden', name: 'Watched Warden', kind: 'npc',
+    walkSpeed: 1.45, runSpeed: 2.7, radius: 0.45,
+    minDist: 20, maxDist: 90, despawnDist: 155,
+    scaleMin: 0.98, scaleMax: 1.05,
+  },
+  traveller: {
+    id: 'traveller', name: 'Pathfinder', kind: 'npc',
+    walkSpeed: 1.70, runSpeed: 3.1, radius: 0.42,
+    minDist: 18, maxDist: 88, despawnDist: 155,
+    scaleMin: 0.96, scaleMax: 1.05,
+  },
+  villager: {
+    id: 'villager', name: 'Homesteader', kind: 'npc',
+    walkSpeed: 1.35, runSpeed: 2.4, radius: 0.42,
+    minDist: 14, maxDist: 75, despawnDist: 145,
+    scaleMin: 0.96, scaleMax: 1.04,
+  },
+  scribe: {
+    id: 'scribe', name: 'Cant Scribe', kind: 'npc',
+    walkSpeed: 1.40, runSpeed: 2.6, radius: 0.42,
+    minDist: 20, maxDist: 90, despawnDist: 155,
+    scaleMin: 0.96, scaleMax: 1.04,
+  },
+  scout: {
+    id: 'scout', name: 'Frontier Scout', kind: 'npc',
+    walkSpeed: 1.80, runSpeed: 3.4, radius: 0.40,
+    minDist: 20, maxDist: 95, despawnDist: 160,
+    scaleMin: 0.95, scaleMax: 1.04,
   },
   choir_stalker: {
     id: 'choir_stalker', name: 'Choir Stalker', kind: 'horror',
@@ -60,7 +90,11 @@ export function desiredPopulation(env = {}) {
     alt = 2,
   } = env;
 
-  const out = { raven: 0, stag: 0, wolf: 0, trout: 0, pilgrim: 0, choir_stalker: 0 };
+  const out = {
+    raven: 0, stag: 0, wolf: 0, trout: 0,
+    pilgrim: 0, warden: 0, traveller: 0, villager: 0, scribe: 0, scout: 0,
+    choir_stalker: 0,
+  };
   if (alt > 130) return out; // high flight: pause local ground wildlife spawning
 
   const onLand = groundH > 0.5;
@@ -87,9 +121,22 @@ export function desiredPopulation(env = {}) {
     out.trout = 4;
   }
 
-  // 5. Hooded Pilgrims (fantasy human NPCs): rare valley travellers, drawn to settlements
-  if (onLand && groundH < 1600 && tempC > -8 && tempC < 34) {
-    out.pilgrim = nearBuildings > 0 ? Math.min(3, 1 + nearBuildings) : 1;
+  // 5. Realistic Dark-Fantasy Human NPCs (6 archetypes matched to region, Gloam & settlements)
+  if (onLand && groundH < 1800 && tempC > -10 && tempC < 34) {
+    if (nearBuildings > 0) {
+      out.villager = Math.min(2, nearBuildings);
+      out.pilgrim = Math.min(2, 1 + Math.floor(nearBuildings / 2));
+      out.warden = farSide ? 0 : 1;
+      out.traveller = 1;
+      out.scribe = (farSide || gloam > 0.35) ? 1 : 0;
+    } else {
+      // Wilderness encounters: varied human travellers across valleys, highlands & Far Side
+      out.pilgrim = 1;
+      out.traveller = groundH < 1200 ? 1 : 0;
+      out.scout = groundH >= 350 ? 1 : 0;
+      out.warden = (!farSide && groundH < 900) ? 1 : 0;
+      out.scribe = (farSide || gloam > 0.38) ? 1 : 0;
+    }
   }
 
   // 6. Choir Stalkers (cosmic horror): emerge at night, blood eclipse, high Gloam, or when Choir hears magic
@@ -174,12 +221,13 @@ export function chooseBehavior(agent, ctx) {
     };
   }
 
-  if (agent.id === 'pilgrim') {
-    // Friendly human traveller: stops & faces you calmly if you walk close
-    if (distToPlayer < 5.2) {
+  if (spec.kind === 'npc') {
+    // Human NPCs: pause calmly and face the player when approached
+    if (distToPlayer < 5.5) {
       return { state: 'greet', speed: 0, turnBias: 0, clip: 'Idle' };
     }
-    const nextIdle = timerExpired ? (rand < 0.38) : (agent.state === 'idle');
+    const idleChance = (agent.id === 'villager' || agent.id === 'scribe') ? 0.45 : 0.35;
+    const nextIdle = timerExpired ? (rand < idleChance) : (agent.state === 'idle');
     return {
       state: nextIdle ? 'idle' : 'wander',
       speed: nextIdle ? 0 : spec.walkSpeed,

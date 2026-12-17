@@ -33,6 +33,23 @@ function loadCreatureModel(id) {
             o.castShadow = true;
             o.receiveShadow = true;
             o.frustumCulled = false; // skinned meshes around floating origin stay always cleanly culled by distance
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const mat of mats) {
+              if (!mat) continue;
+              const nm = ((o.name || '') + ' ' + (mat.name || '')).toLowerCase();
+              const isHairCard = nm.includes('hair') || nm.includes('eyebrow') || nm.includes('eyelash') || nm.includes('braid') || nm.includes('ponytail') || nm.includes('short0') || nm.includes('long0');
+              if (isHairCard) {
+                mat.transparent = false;
+                mat.alphaTest = 0.42;
+                mat.depthWrite = true;
+                mat.side = THREE.DoubleSide;
+              } else if (mat.transparent) {
+                // Prevent depth-sorting bleed on opaque human skin & garments
+                mat.transparent = false;
+                mat.depthWrite = true;
+              }
+              mat.needsUpdate = true;
+            }
           }
         });
         const entry = { scene: gltf.scene, clips: gltf.animations || [] };
@@ -169,8 +186,8 @@ export class LivingWorld {
       let wx = playerPos.x + (E.x * Math.cos(ang) + N.x * Math.sin(ang)) * dist;
       let wy = playerPos.y + (E.y * Math.cos(ang) + N.y * Math.sin(ang)) * dist;
       let wz = playerPos.z + (E.z * Math.cos(ang) + N.z * Math.sin(ang)) * dist;
-      // Pilgrims love spawning near player-built cottages/fire pits if any exist nearby
-      if (id === 'pilgrim' && attempt < 4 && worldObjects && worldObjects.items.length) {
+      // Human NPCs love spawning near player-built cottages/fire pits if any exist nearby
+      if (spec.kind === 'npc' && attempt < 4 && worldObjects && worldObjects.items.length) {
         const b = worldObjects.items[Math.floor(Math.random() * worldObjects.items.length)];
         if (b && b.pos.distanceTo(playerPos) < 90) {
           const oa = Math.random() * Math.PI * 2, od = 6 + Math.random() * 14;
@@ -242,7 +259,8 @@ export class LivingWorld {
         gloam, heard, farSide: U.x < -0.1, nearBuildings, alt,
       });
 
-      const counts = { raven: 0, stag: 0, wolf: 0, trout: 0, pilgrim: 0, choir_stalker: 0 };
+      const counts = {};
+      for (const k of Object.keys(CREATURE_SPECS)) counts[k] = 0;
       for (const a of this.agents) counts[a.id] = (counts[a.id] || 0) + 1;
 
       for (const id of Object.keys(target)) {

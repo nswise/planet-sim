@@ -474,7 +474,12 @@ function renderBuilderPalette() {
   palEl.innerHTML = '';
   if (buildCat === 'Living') {
     const list = [
-      ['living:pilgrim', 'Hooded Pilgrim'],
+      ['living:pilgrim', 'Hooded Wayfarer'],
+      ['living:warden', 'Watched Warden'],
+      ['living:traveller', 'Pathfinder'],
+      ['living:villager', 'Homesteader'],
+      ['living:scribe', 'Cant Scribe'],
+      ['living:scout', 'Frontier Scout'],
       ['living:stag', 'Woodland Stag'],
       ['living:wolf', 'Timber Wolf'],
       ['living:raven', 'Raven (Sky)'],

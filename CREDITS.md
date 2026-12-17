@@ -134,3 +134,17 @@ From **Poly Haven** (https://polyhaven.com), CC0 3D models optimized and grounde
 Royalty-free sound effects from **SoundDino** (https://sounddino.com, free for commercial use without sign-up):
 - Ambient loops: `wind_loop`, `rain_loop`, `surf_loop`, `river_loop`, `fire_loop`
 - Footsteps & environment SFX: `step_snow`, `step_gravel`, `step_mud`, `step_wood`, `door_creak`, `tree_fall`, `wolf_howl`, `quake`, `bell_toll`
+
+## Realistic human characters & animated wildlife (`assets/creatures/`, lazy-packed into `build/creatures/`)
+
+All models, photographic skins, garments, weapons, and rigs are **CC0 1.0 Universal (Public Domain)**:
+- **6 Realistic Adult Human NPCs** (`pilgrim`, `warden`, `traveller`, `villager`, `scribe`, `scout`) — generated, clothed, weathered, and rigged on the 53-bone `game_engine` skeleton in Blender 5.3 using **MPFB2 (MakeHuman Plugin for Blender)** (https://github.com/makehumancommunity/mpfb2) and official **MakeHuman Community CC0 Asset Packs** (https://static.makehumancommunity.org/assets/assetpacks.html):
+  - `makehuman_system_assets_cc0` (photographic adult skins, eyes, eyebrows, hair)
+  - `suits02_cc0` (`donitz_monk_robe`, `donitz_monk_robe_hood`, `donitz_monk_robe_hood_down`, `rehmanpolanski_viking_tunic`, `rehmanpolanski_viking_pants`, `rehmanpolanski_viking_boots`)
+  - `hats02_cc0` (`javherre_casco_caballero_templario_templar_knight_helmet`)
+  - `dress01_cc0` (`wdg_mycenaean_tunic`), `shirts01_cc0` (`toigo_fisherman_sweater`), `pants01_cc0` (`toigo_wool_pants`)
+  - `shoes01_cc0` (`toigo_ankle_boots_male`, `toigo_ankle_boots_female`, `grinsegold_female_pirate_boots`), `gloves01_cc0` (`culturalibre_hero-heroine_gloves`, `toigo_gloves_medium`)
+  - `equipment01_cc0` (`joepal_crude_sword`, `o4saken_dagger`, `culturalibre_magic_sceptre`, `culturalibre_wooden_bow`)
+- **Raven** (`raven.glb`) — 55-bone articulated bird mesh & `Flap`/`Glide` animations from **Mesh2Motion** (https://github.com/Mesh2Motion/mesh2motion-app, CC0), re-shaded to glossy obsidian raven plumage in Blender 5.3.
+- **Woodland Stag & Timber Wolf** (`stag.glb`, `wolf.glb`) — animated animal models from **Quaternius** (https://quaternius.com, CC0), grounded and dark-fantasy shaded in Blender 5.3.
+- **River Trout & Choir Stalker** (`trout.glb`, `choir_stalker.glb`) — procedural skeletal-rigged models built directly in Blender 5.3 (`tools/blender/build_creatures.py`).

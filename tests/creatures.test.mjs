@@ -11,8 +11,19 @@ test('desiredPopulation: biome wildlife, pilgrims near buildings, and night/Gloa
   assert.ok(day.raven >= 3, 'ravens soar in temperate skies');
   assert.ok(day.stag >= 2, 'stags graze temperate woodlands');
   assert.ok(day.trout >= 3, 'trout swim when water is near');
-  assert.ok(day.pilgrim >= 2, 'pilgrims gather near built cottages');
+  assert.ok(day.pilgrim >= 2, 'wayfarers gather near built cottages');
+  assert.ok(day.villager >= 1, 'homesteaders settle near built cottages');
+  assert.ok(day.warden >= 1, 'wardens patrol the Watched Hemisphere');
   assert.equal(day.choir_stalker, 0, 'no Choir Stalkers in calm midday');
+
+  // Far Side / high-Gloam valley attracts Cant Scribes & Frontier Scouts
+  const far = desiredPopulation({
+    tempC: 10, moisture: 0.45, groundH: 480, hasWaterNear: false,
+    sunDot: 0.25, eclipseRed: 0, gloam: 0.50, heard: 0, farSide: true, nearBuildings: 0, alt: 2,
+  });
+  assert.ok(far.scribe >= 1, 'Cant Scribes wander the Far Side / high Gloam');
+  assert.ok(far.scout >= 1, 'Frontier Scouts range highlands');
+  assert.equal(far.warden, 0, 'Watched Wardens stay on the Watched Hemisphere');
 
   // High-Gloam night / blood eclipse spawns Choir Stalkers
   const wink = desiredPopulation({
@@ -49,4 +60,12 @@ test('chooseBehavior: stags bolt from close player, wolves avoid fire, Choir Sta
   assert.equal(creeping.state, 'stalk');
   assert.ok(creeping.speed > 1.5);
   assert.equal(creeping.clip, 'Walk');
+
+  for (const npcId of ['pilgrim', 'warden', 'traveller', 'villager', 'scribe', 'scout']) {
+    const npc = { id: npcId, state: 'wander', phase: 1, circleDir: 1, wanderTurn: 0.1 };
+    const greet = chooseBehavior(npc, { distToPlayer: 3.5 });
+    assert.equal(greet.state, 'greet', `${npcId} greets close player`);
+    assert.equal(greet.speed, 0);
+    assert.equal(greet.clip, 'Idle');
+  }
 });

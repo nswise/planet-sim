@@ -3,21 +3,21 @@
     "id": "raven",
     "name": "Raven",
     "kind": "air",
-    "height": 0.25,
+    "height": 0.28,
     "radius": 0.55
   },
   {
     "id": "stag",
     "name": "Woodland Stag",
     "kind": "land",
-    "height": 1.85,
+    "height": 1.88,
     "radius": 0.65
   },
   {
     "id": "wolf",
     "name": "Timber Wolf",
     "kind": "land",
-    "height": 0.92,
+    "height": 0.9,
     "radius": 0.48
   },
   {
@@ -29,10 +29,45 @@
   },
   {
     "id": "pilgrim",
-    "name": "Hooded Pilgrim",
+    "name": "Hooded Wayfarer",
+    "kind": "npc",
+    "height": 1.7,
+    "radius": 0.42
+  },
+  {
+    "id": "warden",
+    "name": "Watched Warden",
+    "kind": "npc",
+    "height": 1.82,
+    "radius": 0.45
+  },
+  {
+    "id": "traveller",
+    "name": "Pathfinder",
     "kind": "npc",
     "height": 1.78,
     "radius": 0.42
+  },
+  {
+    "id": "villager",
+    "name": "Homesteader",
+    "kind": "npc",
+    "height": 1.75,
+    "radius": 0.42
+  },
+  {
+    "id": "scribe",
+    "name": "Cant Scribe",
+    "kind": "npc",
+    "height": 1.69,
+    "radius": 0.42
+  },
+  {
+    "id": "scout",
+    "name": "Frontier Scout",
+    "kind": "npc",
+    "height": 1.7,
+    "radius": 0.4
   },
   {
     "id": "choir_stalker",
