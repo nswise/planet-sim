@@ -12,6 +12,7 @@ import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { Footprints } from './footprints.js';
 import { FallingTrees } from './fallingtrees.js';
+import { PropBodies } from './bodiesview.js'; // PROPS hook: thrown stones, rolling boulders (see bodies.js, PHYSICS-PROPS.md)
 import { Minimap } from './minimap.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -68,6 +69,9 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 const worldObjects = new WorldObjects(scene, terrain);
 const footprints = new Footprints(scene);
 const fallingTrees = new FallingTrees(scene, terrain);
+// PROPS hook (see bodiesview.js): T throws a stone (hold to charge, arc preview), P drops a boulder ahead
+const props = new PropBodies(scene, terrain);
+window.__props = props;
 const minimap = new Minimap($('minimap'), {
   onZoomChange: (rng) => { if ($('mmRange')) $('mmRange').textContent = rng >= 1000 ? `${(rng / 1000).toFixed(1)} km` : `${rng} m`; },
 });
@@ -708,6 +712,7 @@ function step() {
   }
   worldObjects.update(pos, dt);
   fallingTrees.update(pos, dt);
+  props.update({ pos, F, U, N, E, dt, walking }); // PROPS hook: step and draw the physical props
   // Update player handheld lantern (warm flickering glow anchored beside the camera)
   if (lanternOn) {
     const lt = performance.now() / 1000;
