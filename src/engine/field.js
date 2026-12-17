@@ -34,6 +34,7 @@ export class Lattice {
     this.map = shape.map;   // the world map the cached nodes were computed with
     this.tiles = new Map(); // tile key -> { d, v: Float64Array(TS * TS * 2) }, NaN = not yet computed
     this.lastKey = -1; this.lastTile = null;
+    this.lastD = NaN; this.lastK = 0;  // latticeK(lastD)
     this.box = null;
     this.calls = 0;          // heightWater calls since begin()
   }
@@ -82,7 +83,8 @@ export class Lattice {
     if (ax >= ay && ax >= az) { a = 0; pa = px; } else if (ay >= az) { a = 1; pa = py; } else { a = 2; pa = pz; }
     if (pa === 0) { out[0] = 0; out[1] = 0; return out; }
     const f = a * 2 + (pa < 0 ? 1 : 0), apa = Math.abs(pa);
-    const k = latticeK(d), n = 2 ** k;
+    if (d !== this.lastD) { this.lastD = d; this.lastK = latticeK(d); }
+    const k = this.lastK, n = 2 ** k;
     const u = (a === 0 ? py : a === 1 ? pz : px) / apa, v = (a === 0 ? pz : a === 1 ? px : py) / apa;
     const fu = u * n, fv = v * n, i = Math.floor(fu), j = Math.floor(fv), tu = fu - i, tv = fv - j;
     this.node(f, k, i, j, d, Q0); this.node(f, k, i + 1, j, d, Q1);

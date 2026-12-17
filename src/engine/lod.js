@@ -99,7 +99,7 @@ export class Terrain {
     this.seed = seed;
     this.shape = new PlanetShape(seed);
     this.gen++;
-    for (const n of this.nodes.values()) this.dispose(n);
+    for (const n of this.nodes.values()) { this.dispose(n); n.dead = true; }
     this.nodes.clear();
     this.edits.clear();
     if (this.ribbons) this.ribbons.clear(); // RIVERS hook
@@ -109,6 +109,7 @@ export class Terrain {
     this.progress = 'Shaping the planet: plates, erosion, rivers...';
     const gen = this.gen;
     this.idle = []; this.want = [];
+    this.prevSplit = null; // STREAM: no mask kept across seeds
     const fp = fingerprint(seed, MAP_VERSION);
     this.fp = fp;
     // load saved world map and any saved digging edits in parallel. VOXEL (F10):
@@ -166,6 +167,18 @@ export class Terrain {
     return n;
   }
 
+  // STREAM: child k (0..7) of node n, kept on n so the walk needs no key string
+  // each frame; a child dropped from the cache (dead) is made again.
+  kid(n, k) {
+    const ks = n.kids || (n.kids = [null, null, null, null, null, null, null, null]);
+    let c = ks[k];
+    if (c === null || c.dead) {
+      c = ks[k] = this.node(n.l - 1, n.x * 2 + (k & 1), n.y * 2 + ((k >> 1) & 1), n.z * 2 + ((k >> 2) & 1));
+      if (c.shell === undefined) c.shell = this.inShell(c);
+    }
+    return c;
+  }
+
   inShell(n) {
     const s = n.size;
     const cx = Math.min(Math.max(0, n.ox), n.ox + s), cy = Math.min(Math.max(0, n.oy), n.oy + s), cz = Math.min(Math.max(0, n.oz), n.oz + s);
@@ -185,9 +198,33 @@ export class Terrain {
   }
 
   // 26-character finer-neighbour mask (dz, dy, dx from -1..1, centre skipped; edits.js finerMask).
-  maskFor(n, splitSet) {
+  // STREAM: kept from the last update unless a same-level neighbour's split
+  // changed since (dirty: maskDirty's set; null = work every mask out again).
+  maskFor(n, splitSet, dirty = null) {
     if (n.l === 0) return NO_FINER;
-    return finerMask(n.l, n.x, n.y, n.z, (k) => splitSet.has(k));
+    const c = this.updCalls;
+    if (n.maskCall === c || (dirty && n.maskCall === c - 1 && !dirty.has(n.key))) { n.maskCall = c; return n.maskC; }
+    n.maskC = finerMask(n.l, n.x, n.y, n.z, (k) => splitSet.has(k));
+    n.maskCall = c;
+    return n.maskC;
+  }
+
+  // STREAM: the keys of every chunk next to (or at) a chunk that was split last
+  // update and is not now, or the other way round: only their masks can have
+  // changed. null when there was no last update or too much changed to be worth it.
+  maskDirty(splitSet) {
+    const prev = this.prevSplit;
+    this.prevSplit = splitSet;
+    if (!prev) return null;
+    const changed = [];
+    for (const k of splitSet) if (!prev.has(k)) { changed.push(k); if (changed.length > 300) return null; }
+    for (const k of prev) if (!splitSet.has(k)) { changed.push(k); if (changed.length > 300) return null; }
+    const dirty = new Set();
+    for (const k of changed) {
+      const a = k.split(':'), l = +a[0], x = +a[1], y = +a[2], z = +a[3];
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) dirty.add(keyOf(l, x + dx, y + dy, z + dz));
+    }
+    return dirty;
   }
 
   // Call every frame with the camera's position (metres from the planet's centre).
@@ -214,9 +251,10 @@ export class Terrain {
       if (n.l >= LEVELS - 1) return false;
       const pl = n.l + 1, px0 = n.x >> 1, py0 = n.y >> 1, pz0 = n.z >> 1;
       let blocked = false;
-      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy && !dz) continue;
-        const px = (n.x + dx) >> 1, py = (n.y + dy) >> 1, pz = (n.z + dz) >> 1;
+      // STREAM: the neighbours' parents, each once (at most 7; was up to 26 lookups)
+      const ex = (n.x & 1) ? 1 : -1, ey = (n.y & 1) ? 1 : -1, ez = (n.z & 1) ? 1 : -1;
+      for (let q = 1; q < 8; q++) {
+        const px = px0 + ((q & 1) ? ((n.x + ex) >> 1) - px0 : 0), py = py0 + ((q & 2) ? ((n.y + ey) >> 1) - py0 : 0), pz = pz0 + ((q & 4) ? ((n.z + ez) >> 1) - pz0 : 0);
         if (px === px0 && py === py0 && pz === pz0) continue;
         const pk = keyOf(pl, px, py, pz);
         if (!shownSet.has(pk)) continue; // only block against visible unsplit L+1 leaves!
@@ -224,8 +262,8 @@ export class Terrain {
         if (!p) continue;
         p.forceSplit = frame;
         for (let k = 0; k < 8; k++) {
-          const c = this.node(n.l, p.x * 2 + (k & 1), p.y * 2 + ((k >> 1) & 1), p.z * 2 + ((k >> 2) & 1));
-          if (this.inShell(c)) { c.used = frame; if (c.state !== 3) this.request(c, want, frame); }
+          const c = this.kid(p, k);
+          if (c.shell) { c.used = frame; if (c.state !== 3) this.request(c, want, frame); }
         }
         blocked = true;
       }
@@ -247,8 +285,8 @@ export class Terrain {
           let ready = true;
           const l = n.l - 1;
           for (let k = 0; k < 8; k++) {
-            const c = this.node(l, n.x * 2 + (k & 1), n.y * 2 + ((k >> 1) & 1), n.z * 2 + ((k >> 2) & 1));
-            if (!this.inShell(c)) continue;
+            const c = this.kid(n, k);
+            if (!c.shell) continue;
             c.used = frame;
             kids.push(c);
             if (c.state !== 3) { ready = false; if (!keepOnly) this.request(c, want, frame); }
@@ -265,12 +303,14 @@ export class Terrain {
 
     // VOXEL: pre-set wantMask on waiting initial chunks AND rebuild any shown
     // chunk whose finer-neighbour mask changed (keeps old mesh until ready)
+    this.updCalls = (this.updCalls || 0) + 1;
+    const dirty = this.maskDirty(splitSet); // STREAM
     for (const n of want) {
-      if (n.state === 1) n.wantMask = this.maskFor(n, splitSet);
+      if (n.state === 1) n.wantMask = this.maskFor(n, splitSet, dirty);
     }
     for (const n of show) {
       if (n.empty && !n.remesh) continue;
-      const desired = this.maskFor(n, splitSet);
+      const desired = this.maskFor(n, splitSet, dirty);
       if (desired !== n.mask && desired !== n.wantMask) {
         n.wantMask = desired;
         if (n.remesh !== 'building') n.remesh = true;
@@ -346,7 +386,7 @@ export class Terrain {
     // forget chunks not used for a while
     if (this.nodes.size > MAX_NODES) {
       const old = [...this.nodes.values()].filter((n) => n.used < frame - 30 && n.state !== 2 && !n.remesh).sort((a, b) => a.used - b.used);
-      for (let i = 0; i < old.length && this.nodes.size > MAX_NODES * 0.8; i++) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
+      for (let i = 0; i < old.length && this.nodes.size > MAX_NODES * 0.8; i++) { this.dispose(old[i]); this.nodes.delete(old[i].key); old[i].dead = true; }
     }
     let building = 0, finestCached = 0;
     for (const n of this.nodes.values()) { if (n.state === 2 || n.remesh === 'building') building++; if (n.l === 0) finestCached++; }
@@ -355,7 +395,7 @@ export class Terrain {
       const old = [];
       for (const n of this.nodes.values()) if (n.l === 0 && n.used < frame && n.state !== 2 && !n.remesh) old.push(n);
       old.sort((a, b) => a.used - b.used);
-      for (let i = 0; i < old.length && finestCached > MAX_FINEST * 0.8; i++, finestCached--) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
+      for (let i = 0; i < old.length && finestCached > MAX_FINEST * 0.8; i++, finestCached--) { this.dispose(old[i]); this.nodes.delete(old[i].key); old[i].dead = true; }
     }
     this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris, finest: finestShown, finestCached,
       speed: this.motion.speed, finestBuilt: this.minSplit - 1, workers: this.workers.length }; // STREAM: speed (m/s), finest level built

@@ -66,6 +66,9 @@ class FakeWorker {
 globalThis.Worker = FakeWorker;
 
 const THREE = await import(three);
+const { finerMask } = await import(E('edits.js'));
+const CHECK = args.includes('--check-masks'); // check lod.js's kept masks against fresh ones every frame
+let maskChecked = 0, maskBad = 0;
 // the finest level aimed for at a speed: this branch's rule (stream.js), also when timing another checkout
 const { minSplitLevel } = await import(new URL('../../src/engine/stream.js', import.meta.url).href);
 const { octree } = await import(new URL('../../src/engine/edits.js', import.meta.url).href);
@@ -74,6 +77,12 @@ const { Terrain, LEVELS } = await import(E('lod.js'));
 const scene = new THREE.Scene();
 const terrain = new Terrain(scene, 'Talveno', new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial(), '', true);
 await new Promise((r) => setTimeout(r, 50)); // setSeed's promise
+// time the plants', rocks' and ribbons' own updates apart from the streaming's
+let partMs = 0;
+for (const o of [terrain.plants, terrain.rocks, terrain.ribbons]) if (o && o.update) {
+  const f = o.update.bind(o);
+  o.update = (...a) => { const t = realNow(); const r = f(...a); partMs += realNow() - t; return r; };
+}
 const deliver = () => {
   events.sort((a, b) => a[0] - b[0]);
   while (events.length && events[0][0] <= sim) { const [, w, m] = events.shift(); w.onmessage({ data: m }); }
@@ -102,14 +111,19 @@ const step = (dist, alt) => {
   sim += 1000 / 60; frame++;
   deliver();
   const c = at(dist, alt);
-  const t = realNow();
+  const t = realNow(), b = buildMs;
   terrain.update(c.p, frame);
-  updMs += realNow() - t;
+  updMs += realNow() - t - (buildMs - b); // (the fake workers build inside postMessage: not the page's time)
+  if (CHECK && terrain.prevSplit) for (const n of terrain.nodes.values()) {
+    if (n.maskCall !== terrain.updCalls || n.l === 0) continue;
+    maskChecked++;
+    if (n.maskC !== finerMask(n.l, n.x, n.y, n.z, (k) => terrain.prevSplit.has(k))) maskBad++;
+  }
   return c;
 };
 for (let i = 0; i < 60 * 60 && (i < 120 || terrain.stats.queued || terrain.stats.building); i++) step(0, ALT);
 const warm = { secs: (sim / 1000).toFixed(1), builds };
-builds = 0; buildMs = 0; updMs = 0;
+builds = 0; buildMs = 0; updMs = 0; partMs = 0;
 
 // fly
 const st = { n: 0, ok: [0, 0], lvl: [0, 0], hole: [0, 0], aim: 0, shown: 0, queued: 0 };
@@ -140,5 +154,6 @@ const pc = (x) => (100 * x / st.n).toFixed(0) + '%';
 console.log(`speed ${SPEED} m/s, ${ALT} m up, ${terrain.workers.length} workers, root ${path.basename(root)}: warm-up ${warm.secs} s (${warm.builds} builds)`);
 console.log(`  under camera: at aimed level ${pc(st.ok[0])}, mean level ${(st.lvl[0] / Math.max(1, st.n - st.hole[0])).toFixed(2)} (aim ${(st.aim / st.n).toFixed(2)}), holes ${pc(st.hole[0])}`);
 console.log(`  300 m ahead:  at aimed level ${pc(st.ok[1])}, mean level ${(st.lvl[1] / Math.max(1, st.n - st.hole[1])).toFixed(2)}, holes ${pc(st.hole[1])}`);
-console.log(`  flight: ${builds} builds, ${(buildMs / Math.max(1, builds)).toFixed(1)} ms each, mean shown ${(st.shown / st.n).toFixed(0)}, mean queued ${(st.queued / st.n).toFixed(0)}, Terrain.update ${(updMs / (SECS * 60)).toFixed(2)} ms a frame (${((realNow() - t0) / 1000).toFixed(0)} s real)`);
+console.log(`  flight: ${builds} builds, ${(buildMs / Math.max(1, builds)).toFixed(1)} ms each, mean shown ${(st.shown / st.n).toFixed(0)}, mean queued ${(st.queued / st.n).toFixed(0)}, Terrain.update ${(updMs / (SECS * 60)).toFixed(2)} ms a frame, of which LOD and queue ${((updMs - partMs) / (SECS * 60)).toFixed(2)} ms (${((realNow() - t0) / 1000).toFixed(0)} s real)`);
+if (CHECK) console.log(`  masks checked ${maskChecked}, wrong ${maskBad}`);
 process.exit(0);
