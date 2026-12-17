@@ -24,6 +24,19 @@
 //     - silver with lead (galena pods) on the fringe of volcanic roots;
 //     - cinnabar (mercury ore) shallow over hot volcanic roots;
 //     - native sulphur crystals round volcanic summits and fumaroles.
+//   - ORES mythical ores (RESOURCES.md "Mythical ores"; ids 29-33, appended after
+//     CINNABAR), each tied to LORE.md and to a real geological analogue:
+//     - orichalcum ("the Founders' blood"): thin deep veins (> 30 m) only where
+//       tidal heating is strongest (the map's tidal layer), like the deepest,
+//       hottest (hypothermal) veins of real ore fields;
+//     - star-iron: meteoric nickel-iron from ringfall, in and round small impact
+//       pits a few metres deep, commoner on the Watched Hemisphere (ringfallAt);
+//     - gloamstone ("crystallised Gloam"): crystal pockets (geodes) near vents,
+//       at high latitude and on the tidal corridors, most on the Watched side;
+//     - blood amber: fossil resin in small nodules in the shallower coal seams
+//       (real amber comes from fossil forest beds, often with lignite);
+//     - drowned silver: native quicksilver (mercury) pooled in the richest
+//       cinnabar pods, as at real mercury mines (Almaden, New Almaden).
 //
 // mineralAt(shape, x, y, z) is pure: it reads only the world map and the position
 // (metres from the planet's centre), so every worker gets the same answer.
@@ -39,6 +52,8 @@ export const MineralId = {
   SULFIDES: 15, TIDAL_CRYSTAL: 16, ICE: 17, PEAT: 18, ASH: 19, TUFF: 20, SALT: 21,
   // DIG resources (RESOURCES.md). Append-only: never renumber or reorder.
   COAL: 22, GOLD: 23, PLACER_GOLD: 24, SILVER: 25, SULPHUR: 26, JET: 27, CINNABAR: 28,
+  // ORES mythical ores (RESOURCES.md "Mythical ores"). Append-only as well.
+  ORICHALCUM: 29, STAR_IRON: 30, GLOAMSTONE: 31, BLOOD_AMBER: 32, DROWNED_SILVER: 33,
 };
 
 // hardness 0..1 (how slowly it digs; 1 = hardest), density kg/m3
@@ -78,6 +93,20 @@ export const MINERALS = [
   { name: 'sulphur', hardness: 0.2, density: 2070 },
   { name: 'jet', hardness: 0.25, density: 1300 },
   { name: 'cinnabar', hardness: 0.4, density: 3500 },
+  // ORES mythical ores. Densities: orichalcum ore ~6,000 (a dense red-gold
+  // copper-gold metal, ~8,500 like brass or bronze, in quartz gangue); star-iron
+  // ~7,000 (iron meteorites are 7,800-7,900 kg/m3 of kamacite and taenite; here
+  // with a rusted rind); gloamstone ~2,900 (a glassy crystal between quartz 2,650
+  // and fluorite 3,180); blood amber 1,080 (amber 1,050-1,100); drowned silver
+  // ~4,200 (cinnabar ore with beads of mercury, 13,534 kg/m3, in its cavities).
+  // Hardness: iron meteorites are notoriously tough to cut (0.9); orichalcum veins
+  // in hard quartz (0.7); gloamstone like quartz but brittle (0.65); amber Mohs
+  // 2-2.5 (0.15); drowned silver as its cinnabar host (0.35).
+  { name: 'orichalcum', hardness: 0.7, density: 6000 },
+  { name: 'star-iron', hardness: 0.9, density: 7000 },
+  { name: 'gloamstone', hardness: 0.65, density: 2900 },
+  { name: 'blood amber', hardness: 0.15, density: 1080 },
+  { name: 'drowned silver', hardness: 0.35, density: 4200 },
 ];
 
 // How a dug face shows each MineralId (chunkgen.js; ground.js reads it): ch is the
@@ -103,6 +132,13 @@ export const DUG_LOOK = [
   { ch: 3, ore: [0.95, 0, 0] },                               // sulphur: yellow
   { ch: 3, volc: 1, ore: [0, 0.25, 0] },                      // jet: glossy black
   { ch: 3, ore: [0, 0, 0.9] },                                // cinnabar: vermilion
+  // ORES: glo is a fourth tint, violet-green Gloam (sent as a negative red in
+  // the vertex colour, so it never mixes up with the 1 + weight ore tints)
+  { ch: 3, ore: [0.7, 0.15, 0.45] },                          // orichalcum: red-gold, a metal sheen
+  { ch: 3, ore: [0, 0.6, 0.35] },                             // star-iron: dark metal with rust
+  { ch: 3, glo: 0.9 },                                        // gloamstone: violet-green glassy crystal
+  { ch: 3, ore: [0.45, 0, 0.55] },                            // blood amber: dark red-orange resin
+  { ch: 3, ore: [0, 0.95, 0.3] },                             // drowned silver: bright silver beads on red
 ];
 const LOOK_ROCK = { ch: 3 };
 export const dugLook = (id) => DUG_LOOK[id] || LOOK_ROCK;
@@ -115,7 +151,7 @@ let NZ = null, NZseed = null;
 function noises(seed) {
   if (NZseed !== seed) {
     const r = mulberry32(hashString(String(seed) + '/minerals'));
-    NZ = { a: makeNoise3(r), b: makeNoise3(r), c: makeNoise3(r), d: makeNoise3(r) };
+    NZ = { a: makeNoise3(r), b: makeNoise3(r), c: makeNoise3(r), d: makeNoise3(r), ring: hashString(String(seed) + '/ringfall') };
     NZseed = seed;
   }
   return NZ;
@@ -154,6 +190,60 @@ function nearVolcano(map, node, ux, uy, uz) {
   return best === null ? null : [best, bd];
 }
 
+// ---------------------------------------------------------------- ORES: ringfall
+// Ringfall (LORE.md 5): iron meteorites from the broken First Moon's rings. Each
+// leaves a small crater (here 4-14 m across the rim, like the smaller craters of
+// real iron-meteorite fields: Kaali 16-110 m, Henbury 7-180 m, Wabar 11-116 m),
+// with nickel-iron nodules in its floor and ejecta down to a few metres. Craters
+// sit on a jittered 3D lattice of cells RF_CELL metres on a side, one possible
+// crater per cell, its centre kept RF_MARGIN from the cell's faces so that a
+// query only ever looks at its own cell (one hash: cheap enough for mineralAt).
+// The Watched Hemisphere (+X) faces the giant and its rings and gets more.
+export const RINGFALL = { CELL: 420, MARGIN: 70, BAND: 25, R_MIN: 2, R_MAX: 7, DEPTH: 7 };
+const imix = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16; return h >>> 0; };
+const ihash = (s, i, j, k, n) => imix(s ^ imix(Math.imul(i, 0x9e3779b1) ^ imix(Math.imul(j, 0x85ebca77) ^ imix(Math.imul(k, 0xc2b2ae3d) ^ n))));
+const RF = { x: 0, y: 0, z: 0, r: 0, h: 0 };
+// The crater of lattice cell (i, j, k), or null: { x, y, z (unit direction of
+// its centre), r (crater radius, m), h (a hash for its details) }. ringSeed:
+// craterSeed(shape.seed).
+export function craterOfCell(ringSeed, i, j, k, out = RF) {
+  const C = RINGFALL.CELL, Mg = RINGFALL.MARGIN, span = C - 2 * Mg;
+  const h = ihash(ringSeed, i, j, k, 0x1f3d5b79);
+  const fx = i * C + Mg + span * (imix(h + 1) / 4294967296);
+  const fy = j * C + Mg + span * (imix(h + 2) / 4294967296);
+  const fz = k * C + Mg + span * (imix(h + 3) / 4294967296);
+  const fr = Math.hypot(fx, fy, fz);
+  if (Math.abs(fr - R) > RINGFALL.BAND) return null;
+  const ux = fx / fr, uy = fy / fr, uz = fz / fr;
+  // more ringfall under the giant (the Watched Hemisphere, +X), little on the Far Side
+  const chance = 0.12 + 0.5 * smooth(-0.3, 0.6, ux);
+  if (imix(h + 4) / 4294967296 > chance) return null;
+  const q = imix(h + 5) / 4294967296;
+  out.x = ux; out.y = uy; out.z = uz;
+  out.r = RINGFALL.R_MIN + (RINGFALL.R_MAX - RINGFALL.R_MIN) * q * q;
+  out.h = imix(h + 6);
+  return out;
+}
+export const craterSeed = (seed) => hashString(String(seed) + '/ringfall');
+// The crater whose cell holds direction (ux, uy, uz), or null.
+export function ringfallAt(ringSeed, ux, uy, uz, out = RF) {
+  const C = RINGFALL.CELL;
+  return craterOfCell(ringSeed, Math.floor(ux * R / C), Math.floor(uy * R / C), Math.floor(uz * R / C), out);
+}
+
+// ---------------------------------------------------------------- ORES: Gloam
+// How strongly Gloam pools here, 0..1 (LORE.md 6): the Watched Hemisphere,
+// the high latitudes where the auroral ovals meet the ground (~58-66 degrees,
+// as Earth's ovals at ~65-70 degrees magnetic latitude), the volcanic vents and
+// the hottest tidal corridors. volcK: 0..1 nearness to a volcano or volcanic belt;
+// hr: tidal heat relative to the moon's mean.
+export function gloamStrength(ux, uy, volcK, hr) {
+  const watched = smooth(-0.3, 0.4, ux);
+  const polar = smooth(0.84, 0.915, Math.abs(uy));
+  const tidal = smooth(2.4, 4.5, hr);
+  return Math.max(polar * (0.3 + 0.7 * watched), volcK * (0.45 + 0.55 * watched), tidal * (0.35 + 0.45 * watched));
+}
+
 export function mineralAt(shape, x, y, z) {
   const map = shape.map;
   const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r, a = r - R;
@@ -162,6 +252,19 @@ export function mineralAt(shape, x, y, z) {
   if (depth < 0) return M.AIR;
   if (!map) return depth < 1.5 ? M.SOIL : M.GRANITE;
   const N = noises(shape.seed);
+  // ORES: star-iron, nickel-iron nodules in and round small ringfall craters,
+  // in the loose cover and the top of the rock (only near the surface: one hash)
+  if (depth < RINGFALL.DEPTH && g > 0) {
+    const c = ringfallAt(N.ring, ux, uy, uz);
+    if (c) {
+      const dh = Math.hypot(ux - c.x, uy - c.y, uz - c.z) * R;
+      if (dh < 1.6 * c.r && depth < 1.2 + 0.5 * c.r) {
+        // nodules: thickest in the floor, thinning out through the ejecta
+        const k = N.c(ux * R / 1.3 + 3.7, uy * R / 1.3 + a / 1.3, uz * R / 1.3 - 8.1);
+        if (k > 0.05 + 0.4 * smooth(0.3, 1.6, dh / c.r)) return M.STAR_IRON;
+      }
+    }
+  }
   sampleMapCubic(map, map.height, ux, uy, uz);
   const node = LAST.node;
   const at = (f) => (f ? sampleMap(map, f, ux, uy, uz) : 0);
@@ -224,7 +327,11 @@ export function mineralAt(shape, x, y, z) {
         if (f > 0.4 && f < 0.4 + t && N.c(ux * 30 - 5.5, uy * 30, uz * 30 + 8.1) > -0.15) {
           // jet: fossil driftwood, in small lenses in the seam
           const jet = N.b(ux * R / 6 + 3.1, uy * R / 6 + a / 3, uz * R / 6);
-          return jet > 0.78 ? M.JET : M.COAL;
+          if (jet > 0.78) return M.JET;
+          // ORES: blood amber, fossil resin from the old swamp forests, in small
+          // nodules in the shallower seams (amber is found with young coals and lignite)
+          if (depth < 120 && jet < -0.7 && N.d(ux * R / 4 - 1.9, uy * R / 4 + a / 3, uz * R / 4 + 3.3) > 0.45) return M.BLOOD_AMBER;
+          return M.COAL;
         }
       }
     }
@@ -238,6 +345,14 @@ export function mineralAt(shape, x, y, z) {
     const band = Math.sin((Math.floor((a + at(map.shift)) / LAYER)) * 91.7) * 43758.5;
     if (band - Math.floor(band) < 0.12 && vein < 0.06) return M.IRON_ORE;
   }
+  if (hr > 2.2 && depth > 30) {
+    // ORES: orichalcum, the Founders' blood (LORE.md 4): the thinnest, deepest
+    // veins, only where the tides strain the iron heart most (high tidal heat),
+    // richer with depth, in pods along the vein (like the deep, hot
+    // "hypothermal" veins of real ore fields)
+    const wo = 0.006 * smooth(2.2, 4.5, hr) * smooth(30, 160, depth);
+    if (vein < wo && N.c(ux * R / 25 + 4.4, uy * R / 25 + a / 25, uz * R / 25 - 1.1) > 0.2) return M.ORICHALCUM;
+  }
   if (volc > 0.25 || v || hr > 1.6) {
     // copper and sulfides around volcanic roots and vents, deeper is richer
     const heat = Math.max(volc, v ? 0.8 : 0, smooth(1.6, 4, hr));
@@ -245,7 +360,13 @@ export function mineralAt(shape, x, y, z) {
     if (vein < w) {
       // DIG: cinnabar forms where hot springs cool near the surface (epithermal,
       // the top ~100 m), in rare pods along the same veins
-      if (depth < 90 && vein < w * 0.5 && N.b(ux * R / 15 - 2.2, uy * R / 15 + a / 15, uz * R / 15 + 6.6) > 0.66) return M.CINNABAR;
+      if (depth < 90 && vein < w * 0.5) {
+        const pod = N.b(ux * R / 15 - 2.2, uy * R / 15 + a / 15, uz * R / 15 + 6.6);
+        // ORES: drowned silver, native quicksilver pooled in the richest cinnabar
+        // pods near the surface (as at Almaden and New Almaden)
+        if (pod > 0.8 && depth < 50) return M.DROWNED_SILVER;
+        if (pod > 0.66) return M.CINNABAR;
+      }
       return vein < w * 0.4 ? M.COPPER_ORE : M.SULFIDES;
     }
     // DIG: silver with lead (argentiferous galena) in pods on the cooler fringe of the sulfide veins
@@ -262,6 +383,16 @@ export function mineralAt(shape, x, y, z) {
     // commoner the hotter it is (the bulges and the weak plate edges on them)
     const p = N.b(ux * R / 12, uy * R / 12 + a / 12, uz * R / 12);
     if (p > 0.8 - 0.1 * smooth(1.3, 4.5, hr) && depth > 3) return M.TIDAL_CRYSTAL;
+  }
+  {
+    // ORES: gloamstone, crystallised Gloam (LORE.md 6), in clusters (geode
+    // pockets) where Gloam pools: vents, the high latitudes, the tidal corridors
+    const volcK = v ? 1 - smooth(0.3, 1, v[1] / map.vol[v[0] * VS + 5]) : smooth(0.25, 0.6, volc);
+    const gs = gloamStrength(ux, uy, volcK, hr);
+    if (gs > 0.05) {
+      const p = N.a(ux * R / 9 + 2.7, uy * R / 9 + a / 7, uz * R / 9 - 5.3);
+      if (p > 0.88 - 0.12 * gs) return M.GLOAMSTONE;
+    }
   }
   if (rock === M.SLATE || rock === M.SCHIST || rock === M.GRANITE) {
     // DIG: gold in thin quartz reefs (orogenic gold), only in some districts:

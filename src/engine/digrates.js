@@ -26,6 +26,18 @@
 // Magic: tool 5, "Earth Rite", is a placeholder for future spells: the best
 // mundane rate for the ground x 40 (digging and felling). setDigSpeedMultiplier()
 // and addDigBuff() let later spells, potions or better tools change every rate.
+//
+// ORES equipment tiers (RESOURCES.md "Mining equipment"): picks go
+//   hands (0) < stone pickaxe (1) < iron pickaxe (2) < steel pick (3)
+//   < star-iron pick (4) < orichalcum-edged pick (5),
+// and every mineral has a lowest tier that can break it (MIN_TIER): ordinary
+// rock 1, tidal crystal and gloamstone 2, star-iron 3 (steel), orichalcum 4
+// (star-iron). A better pick also cuts a little faster (PICKS mul: our own
+// estimate, not a measured figure: a harder edge that keeps its point loses
+// less time to blunting and re-dressing; the stone pickaxe keeps the old rate).
+// Special kit: Warded Gauntlets (raw gloamstone cannot be handled without
+// them) and the Gloam Lens (shows veins and outcrops nearby). Key 3 takes the
+// pick you chose in the pack drawer (or the best you own).
 
 import { MINERALS, MineralId } from './minerals.js';
 
@@ -41,7 +53,32 @@ export const TOOLS = [
   { id: 'rite',    key: '5', name: 'Earth Rite', magic: true, fells: true },
 ];
 export const RITE_MUL = 40;
-export const toolById = (id) => TOOLS.find((t) => t.id === id) || null;
+
+// ORES: the picks (key 3 takes the one chosen), by tier; 'pickaxe' is the stone one
+export const PICKS = [
+  { id: 'pickaxe',         key: '3', name: 'Stone Pickaxe',         tier: 1, mul: 1, pick: true },
+  { id: 'iron_pick',       key: '3', name: 'Iron Pickaxe',          tier: 2, mul: 1.25, pick: true },
+  { id: 'steel_pick',      key: '3', name: 'Steel Pick',            tier: 3, mul: 1.5, pick: true },
+  { id: 'stariron_pick',   key: '3', name: 'Star-iron Pick',        tier: 4, mul: 1.75, pick: true },
+  { id: 'orichalcum_pick', key: '3', name: 'Orichalcum-edged Pick', tier: 5, mul: 2.2, pick: true },
+];
+// ORES: special kit, worn or carried (chosen in the pack drawer, no keys)
+export const GEAR = [
+  { id: 'gauntlets', name: 'Warded Gauntlets', gear: true, info: 'lets you handle raw gloamstone' },
+  { id: 'lens',      name: 'Gloam Lens',       gear: true, info: 'shows ore veins and outcrops nearby' },
+];
+// everything the pack can hold, and the starter set (crafting is not built yet)
+export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR];
+export const STARTER_KIT = ['hands', 'shovel', 'pickaxe', 'iron_pick', 'axe', 'rite'];
+export const toolById = (id) => EQUIPMENT.find((t) => t.id === id) || TOOLS.find((t) => t.id === id) || null;
+export const pickById = (id) => PICKS.find((t) => t.id === id) || null;
+// The pick tier a tool counts as (hands 0; the shovel 1 for crumbly rock only; the rite any).
+export function toolTier(toolId) {
+  if (toolId === 'rite') return 99;
+  const p = pickById(toolId);
+  if (p) return p.tier;
+  return toolId === 'shovel' ? 1 : 0;
+}
 
 // ---------- ground classes ----------
 // loose: sand, ash; peat; soil; clay; gravel; ice; rock (by hardness)
@@ -64,9 +101,18 @@ const RATE = {
 };
 // rock: m3/h by hardness 0..1
 export const pickRockRate = (h) => Math.max(0, 0.2 * (1 - h));
-const rockRate = (tool, h) => {
-  if (tool === 'pickaxe') return pickRockRate(h);
-  if (tool === 'shovel') return h < 0.35 ? 0.2 * pickRockRate(h) : 0; // only crumbly rock (coal, sulphur, salt)
+// ORES: the lowest pick tier that breaks each mineral (1 for any other rock)
+export const MIN_TIER = { [M.TIDAL_CRYSTAL]: 2, [M.GLOAMSTONE]: 2, [M.STAR_IRON]: 3, [M.ORICHALCUM]: 4 };
+export const minTier = (mn) => (classOf(mn) === CLASS.ROCK ? MIN_TIER[mn] || 1 : 0);
+// Who breaks a tier, for the HUD ("Needs a star-iron pick")
+const TIER_NEED = ['bare hands', 'a stone pickaxe', 'an iron pickaxe', 'a steel pick', 'a star-iron pick', 'an orichalcum-edged pick'];
+export const tierNeed = (t) => TIER_NEED[Math.max(0, Math.min(TIER_NEED.length - 1, t))];
+// ORES: raw gloamstone cannot be handled without Warded Gauntlets
+export const needsGauntlets = (mn) => mn === M.GLOAMSTONE;
+const rockRate = (tool, h, mn) => {
+  const p = pickById(tool);
+  if (p) return p.tier >= minTier(mn) ? pickRockRate(h) * p.mul : 0;
+  if (tool === 'shovel') return h < 0.35 && minTier(mn) <= 1 ? 0.2 * pickRockRate(h) : 0; // only crumbly rock (coal, sulphur, salt)
   return 0;                                                             // hands, axe: not at all
 };
 
@@ -95,14 +141,16 @@ export function buffMul(kind = 'dig', now = Date.now()) {
 // m3 per hour that `toolId` digs out of mineral `mn` (0 = impossible).
 export function baseDigRate(toolId, mn) {
   if (toolId === 'rite') {
-    let best = 0;
-    for (const t of ['shovel', 'pickaxe']) best = Math.max(best, baseDigRate(t, mn));
-    return best * RITE_MUL;
+    // the rite breaks any tier: the best of the shovel and the stone pick's own rate
+    const info = MINERALS[mn];
+    if (!info || mn === M.AIR) return 0;
+    const pick = classOf(mn) === CLASS.ROCK ? pickRockRate(info.hardness) : RATE.pickaxe[classOf(mn)];
+    return Math.max(baseDigRate('shovel', mn), pick) * RITE_MUL;
   }
   const info = MINERALS[mn];
   if (!info || mn === M.AIR) return 0;
-  const cls = classOf(mn), row = RATE[toolId] || RATE.hands;
-  return cls === CLASS.ROCK ? rockRate(toolId, info.hardness) : row[cls];
+  const cls = classOf(mn), row = RATE[pickById(toolId) ? 'pickaxe' : toolId] || RATE.hands;
+  return cls === CLASS.ROCK ? rockRate(toolId, info.hardness, mn) : row[cls];
 }
 export function digRateM3h(toolId, mn, now) { return baseDigRate(toolId, mn) * buffMul('dig', now); }
 export const digRateM3s = (toolId, mn, now) => digRateM3h(toolId, mn, now) / 3600;
@@ -116,9 +164,27 @@ export function packRateM3h(toolId, now) { return baseDigRate(toolId, M.SAND) * 
 export function cannotDigReason(toolId, mn) {
   if (baseDigRate(toolId, mn) > 0) return '';
   const name = (MINERALS[mn] || MINERALS[1]).name;
+  // ORES: too weak a pick for this ore
+  const need = minTier(mn);
+  if (classOf(mn) === CLASS.ROCK && need > 1 && (pickById(toolId) || toolTier(toolId) >= 1)) return `Needs ${tierNeed(need)} or better to break ${name}`;
+  if (classOf(mn) === CLASS.ROCK && need > 1) return `${toolById(toolId)?.name || 'This'} cannot break ${name}: needs ${tierNeed(need)} or better (3)`;
   if (classOf(mn) === CLASS.ROCK) return `${toolById(toolId)?.name || 'This'} cannot break ${name}: take the Stone Pickaxe (3)`;
   if (classOf(mn) === CLASS.ICE) return `Bare hands cannot dig ice: take the Stone Pickaxe (3)`;
   return `cannot dig ${name}`;
+}
+
+// ---------- ORES: outcrops ----------
+// A loose outcrop (a veined boulder, a crystal cluster, a lump of star-iron) has
+// free faces on every side, so it is broken up faster than the same rock dug
+// out in place: hand-cobbing (breaking ore with hammer and pick to sort it) ran
+// about 1-2 t per worker a shift in old mining handbooks, roughly 3 x the
+// in-place rate of a pick in the same rock. Same tiers as digging.
+export const FREE_FACE_MUL = 3;
+export function chipRateM3h(toolId, mn, now) {
+  const r = baseDigRate(toolId, mn);
+  // the shovel and the axe do not break outcrops (no edge to split them)
+  if (!(r > 0) || (toolId !== 'rite' && !pickById(toolId))) return 0;
+  return r * FREE_FACE_MUL * buffMul('dig', now);
 }
 
 // ---------- felling ----------

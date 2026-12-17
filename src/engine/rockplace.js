@@ -24,10 +24,19 @@
 // Each rock is stored as PER numbers (see the R_ constants below), so that it
 // can later be picked up, moved or broken: its place, size and rock kind are
 // all kept, plus a lattice id.
+//
+// ORES: ore outcrops (outcrops.js) are rocks too, of kind OUTCROP with the ore
+// in R_MINERAL: on their own lattice (a possible outcrop every OUT_G m), where
+// mineralAt finds an ore that crops out just under the ground (deeper at the
+// foot of cliffs and in river cuts, whose blocks come from lower beds); and
+// star-iron lumps with a ring of ejecta stones in the small ringfall craters
+// (minerals.js ringfallAt). Placed on the chunks of levels 0-3 (boulder range).
 
 import { R, LAYER, hardBed } from './planet.js';
 import { FACES, nearRivers, sampleMapCubic, sampleLast, sampleMap, LAST, VS } from './tectonics.js';
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
+import { MineralId, craterOfCell, craterSeed, RINGFALL } from './minerals.js';   // ORES
+import { OUTCROP } from './outcrops.js';                                        // ORES
 
 export const ROCK_MAX_LEVEL = 6;
 export const PER = 17;
@@ -40,21 +49,28 @@ export const GLASS = 10;
 
 // rock kinds (colour) and surface textures (texture layers in rocks.js)
 export const GRANITE = 0, BASALT = 1, SANDSTONE = 2, LIMESTONE = 3, REDSTONE = 4, SLATE = 5, VARNISHED = 6, OBSIDIAN = 7, SCHIST = 8;
+// ORES: an ore outcrop (its ore in R_MINERAL; outcrops.js says how it looks)
+export const OUTCROP_KIND = 9;
 // (varnished: desert stones darkened by a thin brown-black skin of clay and manganese)
-export const KIND_NAMES = ['granite', 'basalt', 'sandstone', 'limestone', 'red sandstone', 'slate', 'varnished desert stone', 'obsidian', 'schist'];
+export const KIND_NAMES = ['granite', 'basalt', 'sandstone', 'limestone', 'red sandstone', 'slate', 'varnished desert stone', 'obsidian', 'schist', 'ore outcrop'];
 export const TX_GRANITE = 0, TX_BASALT = 1, TX_SANDSTONE = 2, TX_LIMESTONE = 3, TX_SMOOTH = 4;
-const KIND_TEX = [TX_GRANITE, TX_BASALT, TX_SANDSTONE, TX_LIMESTONE, TX_SANDSTONE, TX_BASALT, TX_GRANITE, TX_SMOOTH + GLASS, TX_GRANITE];
+const KIND_TEX = [TX_GRANITE, TX_BASALT, TX_SANDSTONE, TX_LIMESTONE, TX_SANDSTONE, TX_BASALT, TX_GRANITE, TX_SMOOTH + GLASS, TX_GRANITE, TX_GRANITE];
+// ORES: R_LAYER for an outcrop is its texture layer plus one of these (rocks.js):
+// veined host rock, a glowing crystal cluster, a lump of the ore itself
+export const OUT_VEINED = 20, OUT_CRYSTAL = 40, OUT_SOLID = 60;
 
 // rock shapes (made in rocks.js)
 export const SH = {
   BLOCK: 0, BLOCK_LONG: 1, WEDGE: 2, CORESTONE: 3, COBBLE: 4, ROUND: 5, LUMPY: 6, SLAB: 7, SLAB_THICK: 8,
   SPLIT: 9, SPLIT_TALL: 10, SHARD: 11, SCORIA: 12, BOMB: 13, STACK: 14, TABLE: 15,
   COLUMN: 16, COLUMN_STUB: 17,   // basalt columns: a toppled six-sided piece, and a short upright stub
+  CRYSTAL: 18,                   // ORES: a cluster of six-sided crystals (gloamstone, tidal crystal)
 };
 // pebble patches: rounded (river, beach, moraine) and angular (scree, desert, cinders),
-// each as fine gravel, pebbles, and coarse pebbles
-export const PATCH_ROUND = 18, PATCH_ANGULAR = 21;
-export const SHAPE_COUNT = 24;
+// each as fine gravel, pebbles, and coarse pebbles (ORES: moved up by one for CRYSTAL;
+// shape ids are never saved, every chunk works them out again)
+export const PATCH_ROUND = 19, PATCH_ANGULAR = 22;
+export const SHAPE_COUNT = 25;
 
 const CLASSES = [
   // spacing (m), sizes (m), highest chunk level
@@ -491,13 +507,14 @@ export function placeRocks(shape, res, ox, oy, oz, s) {
     const c = causes(sd, FV, d[0], d[1], d[2], lake);
     for (let k = 0; k < 4; k++) { PC[k][q] = c[C_P0 + k]; if (c[C_P0 + k] > 0.001) any = true; }
   }
-  if (!any && !(level <= 6 && hasSea(F, NN))) return null;
+  const noRocks = !any && !(level <= 6 && hasSea(F, NN));   // ORES: outcrops are still looked for
+  if (noRocks && level > OUT_MAX_LEVEL) return null;
   const out = new Out();
   const g = res.ground;
   let stackHere = 0;
   for (let ci = 0; ci < CLASSES.length; ci++) {
     const C = CLASSES[ci];
-    if (level > C.maxLevel) continue;
+    if (level > C.maxLevel || noRocks) continue;
     const PCc = PC[ci];
     const pScale = ci === 0 ? 2.5 : ci === 1 ? 6 : ci === 2 ? 30 : 120;
     forCells(m, C.n, sd.hash ^ Math.imul(ci + 1, 0x632be5ab), (h, dx, dy, dz) => {
@@ -660,5 +677,122 @@ export function placeRocks(shape, res, ox, oy, oz, s) {
       a[k + R_MINERAL] = mineral;
     });
   }
+  if (level <= OUT_MAX_LEVEL) placeOutcrops(shape, sd, m, grid, out, size, ox, oy, oz);   // ORES
   return out.n ? out.a.slice(0, out.n) : null;
+}
+
+// ---------------------------------------------------------------- ORES: outcrops
+// A possible outcrop every OUT_G metres (its own lattice); a share OUT_LOOK of
+// the cells is looked at (up to five mineralAt calls each), so the cost stays
+// ~0.1-0.5 ms a chunk in the workers. Outcrops are drawn and collide as boulders.
+export const OUT_G = 11, OUT_LOOK = 1, OUT_MAX_LEVEL = 1;   // only in chunks of 0.5-2 m voxels (the nearest ~150 m)
+const OUT_N = Math.round((R * Math.PI) / 2 / OUT_G);
+// the depths probed for an ore body whose weathered top shows here (m)
+const SHALLOW = [0.9, 2.5, 6, 14], DEEP = [1.2, 3.5, 8, 18, 30];
+const CRATERS = new WeakMap();
+function pushRock(out, shp, px, py, pz, sz, kind, tex, yaw, ax, ay, az, moss, snow, sink, cls, id, mineral) {
+  const k = out.push(), a = out.a;
+  a[k + R_SHAPE] = shp; a[k + R_X] = px; a[k + R_Y] = py; a[k + R_Z] = pz; a[k + R_SIZE] = sz;
+  a[k + R_KIND] = kind; a[k + R_LAYER] = tex; a[k + R_YAW] = yaw;
+  const al = Math.hypot(ax, ay, az) || 1;
+  a[k + R_NX] = ax / al; a[k + R_NY] = ay / al; a[k + R_NZ] = az / al;
+  a[k + R_MOSS] = moss; a[k + R_SNOW] = snow; a[k + R_SINK] = sink; a[k + R_CLASS] = cls; a[k + R_ID] = id; a[k + R_MINERAL] = mineral;
+}
+// The outcrop look of ore `mn`: shape and R_LAYER.
+function outcropLook(mn, r) {
+  const o = OUTCROP[mn], gl = o.glint ? GLASS : 0;   // a glint of metal or glass
+  if (o.mode === 'crystal') return [SH.CRYSTAL, TX_SMOOTH + gl + OUT_CRYSTAL];
+  if (o.mode === 'solid') {
+    const shp = mn === MineralId.STAR_IRON ? [SH.LUMPY, SH.ROUND, SH.BOMB, SH.LUMPY][Math.floor(r * 4)]
+      : mn === MineralId.COAL ? [SH.SLAB_THICK, SH.BLOCK, SH.SLAB, SH.WEDGE][Math.floor(r * 4)]
+        : [SH.LUMPY, SH.SHARD, SH.SCORIA, SH.ROUND][Math.floor(r * 4)];
+    return [shp, TX_SMOOTH + gl + OUT_SOLID];
+  }
+  return [[SH.CORESTONE, SH.BLOCK, SH.SPLIT, SH.LUMPY, SH.BLOCK_LONG][Math.floor(r * 5)], TX_GRANITE + gl + OUT_VEINED];
+}
+
+export function placeOutcrops(shape, sd, m, grid, out, size, ox, oy, oz) {
+  if (typeof shape.mineralAt !== 'function') return;
+  const { F, at } = grid, g = m.g;
+  const P = [0, 0, 0];
+  const probe = (dx, dy, dz, depth) => {
+    const l = Math.hypot(ox + HIT[0], oy + HIT[1], oz + HIT[2]) - depth;
+    return shape.mineralAt(dx * l, dy * l, dz * l);
+  };
+  forCells(m, OUT_N, sd.hash ^ 0x5bd1e995, (h, dx, dy, dz) => {
+    if (rnd(h, 3) > OUT_LOOK) return;
+    const u = m.cl * (dx * m.t1x + dy * m.t1y + dz * m.t1z), v = m.cl * (dx * m.t2x + dy * m.t2y + dz * m.t2z);
+    const H = at(F[F_H], u, v), WL = at(F[F_WL], u, v), up = at(F[F_UP], u, v), cliff = at(F[F_CLIFF], u, v);
+    if (WL - H > 0.4 || up < 0.55) return;                 // not under water, not on a sheer face
+    if (!castDown(m, dx, dy, dz)) return;
+    const px = HIT[0], py = HIT[1], pz = HIT[2];
+    if (px < 0 || py < 0 || pz < 0 || px >= size || py >= size || pz >= size) return;
+    // where the bedrock lies close under thin cover; at the foot of a cliff or a
+    // river cut, blocks come down from the beds higher up (deeper probes)
+    const depths = cliff > 0.6 || (WL > 0.01 && WL - H > -3) ? DEEP : SHALLOW;
+    let mn = -1;
+    for (const d of depths) {
+      const q = probe(dx, dy, dz, d);
+      if (OUTCROP[q]) { mn = q; break; }
+    }
+    if (mn < 0) return;
+    const o = OUTCROP[mn];
+    const r1 = rnd(h, 4), r2 = rnd(h, 5), r3 = rnd(h, 6);
+    const [shp, tex] = outcropLook(mn, r1);
+    const sz = o.size[0] + (o.size[1] - o.size[0]) * r2 * r2;
+    const nx = atHit(m, g.nrm, 3, 0), ny = atHit(m, g.nrm, 3, 1), nz = atHit(m, g.nrm, 3, 2), nl = Math.hypot(nx, ny, nz) || 1;
+    const tilt = shp === SH.CRYSTAL ? 0.5 : 0.7;
+    P[0] = (1 - tilt) * dx + tilt * nx / nl; P[1] = (1 - tilt) * dy + tilt * ny / nl; P[2] = (1 - tilt) * dz + tilt * nz / nl;
+    const snowG = g.bio ? atHit(m, g.bio, 4, 1) : 0;
+    pushRock(out, shp, px, py, pz, sz, OUTCROP_KIND, tex, r3 * 6.2832, P[0], P[1], P[2], 0, 0.6 * smooth(0.3, 0.8, snowG),
+      shp === SH.CRYSTAL ? 0.12 : 0.25 + 0.15 * r1, sz < 0.45 ? 1 : 2, h >>> 8, mn);
+  });
+  placeCraters(shape, sd, m, out, size, ox, oy, oz);
+}
+
+// ORES: star-iron lumps in the floor of each small ringfall crater whose centre
+// falls on this chunk, and a ring of ejecta stones round its rim.
+function placeCraters(shape, sd, m, out, size, ox, oy, oz) {
+  let seed = CRATERS.get(shape);
+  if (seed === undefined) { seed = craterSeed(shape.seed); CRATERS.set(shape, seed); }
+  const C = RINGFALL.CELL, k = R / m.cl, half = size * 0.9 * k + C * 0.01;
+  const cx = (ox + size / 2) * k, cy = (oy + size / 2) * k, cz = (oz + size / 2) * k;
+  const i0 = Math.floor((cx - half) / C), i1 = Math.floor((cx + half) / C);
+  const j0 = Math.floor((cy - half) / C), j1 = Math.floor((cy + half) / C);
+  const k0 = Math.floor((cz - half) / C), k1 = Math.floor((cz + half) / C);
+  const c = { x: 0, y: 0, z: 0, r: 0, h: 0 };
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let kk = k0; kk <= k1; kk++) {
+    if (!craterOfCell(seed, i, j, kk, c)) continue;
+    // tangent axes at the crater's centre
+    let ex = -c.z, ez = c.x;
+    const el = Math.hypot(ex, ez) || 1; ex /= el; ez /= el;
+    const nx = c.y * ez, ny = c.z * ex - c.x * ez, nz = -c.y * ex;
+    const count = 3 + (c.h % 5), rim = 5 + ((c.h >>> 4) % 6);
+    for (let q = 0; q < count + rim; q++) {
+      const hq = mix(c.h + Math.imul(q + 1, 0x9e3779b9));
+      const isRim = q >= count;
+      const ang = rnd(hq, 1) * 6.2832, rr = (isRim ? 0.95 + 0.35 * rnd(hq, 2) : 0.75 * Math.sqrt(rnd(hq, 2))) * c.r / R;
+      let dx = c.x + (Math.cos(ang) * ex + Math.sin(ang) * nx) * rr, dy = c.y + Math.sin(ang) * ny * rr, dz = c.z + (Math.cos(ang) * ez + Math.sin(ang) * nz) * rr;
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+      if (!castDown(m, dx, dy, dz)) continue;
+      const px = HIT[0], py = HIT[1], pz = HIT[2];
+      if (px < 0 || py < 0 || pz < 0 || px >= size || py >= size || pz >= size) continue;
+      const wl = Math.hypot(ox + px, oy + py, oz + pz);
+      if (wl < R) continue;                                       // dry land only (minerals.js: g > 0)
+      if (isRim) {
+        // ejecta: angular blocks of the rock the crater broke
+        const under = shape.mineralAt ? shape.mineralAt(dx * (wl - 1.5), dy * (wl - 1.5), dz * (wl - 1.5)) : -1;
+        let kind = under >= 0 ? kindOfMineral(shape, under) : -1;
+        if (kind < 0) kind = GRANITE;
+        const sz = 0.25 + 0.6 * rnd(hq, 3) ** 2;
+        pushRock(out, [SH.SHARD, SH.BLOCK, SH.WEDGE, SH.SCORIA][Math.floor(rnd(hq, 4) * 4)], px, py, pz, sz, kind, KIND_TEX[kind],
+          rnd(hq, 5) * 6.2832, dx, dy, dz, 0, 0, 0.3, sz < 0.45 ? 1 : 2, hq >>> 8, under);
+      } else {
+        const [shp, tex] = outcropLook(MineralId.STAR_IRON, rnd(hq, 4));
+        const o = OUTCROP[MineralId.STAR_IRON];
+        const sz = o.size[0] + (o.size[1] - o.size[0]) * rnd(hq, 3) ** 2;
+        pushRock(out, shp, px, py, pz, sz, OUTCROP_KIND, tex, rnd(hq, 5) * 6.2832, dx, dy, dz, 0, 0, 0.35, 1, hq >>> 8, MineralId.STAR_IRON);
+      }
+    }
+  }
 }

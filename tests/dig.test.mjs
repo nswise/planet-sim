@@ -37,7 +37,7 @@ test('old MineralIds and their values are unchanged (append-only)', () => {
 test('new resources are appended after SALT, each with hardness, density and a look', () => {
   const NEW = ['COAL', 'GOLD', 'PLACER_GOLD', 'SILVER', 'SULPHUR', 'JET', 'CINNABAR'];
   NEW.forEach((k, i) => assert.equal(M[k], 22 + i, k));
-  assert.equal(MINERALS.length, 29);
+  assert.equal(MINERALS.length, 34);   // ORES: 29-33 appended (tests/ores.test.mjs)
   assert.equal(DUG_LOOK.length, MINERALS.length, 'one dug-face look per MineralId');
   for (let i = 0; i < MINERALS.length; i++) {
     assert.ok(MINERALS[i].hardness >= 0 && MINERALS[i].hardness <= 1);

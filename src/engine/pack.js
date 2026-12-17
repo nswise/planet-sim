@@ -10,11 +10,15 @@
 //   - placer gold gravel is panned as it is dug: gravel, plus gold dust at the
 //     grade below;
 //   - timber as logs (count and kg; digrates.js timberFromTree).
+//   - ORES: the equipment it holds (gear: tool and kit ids, digrates.js
+//     EQUIPMENT), starting with STARTER_KIT; crafting is not built yet, so the
+//     rest is granted (debug: #kit=all in the URL, or __moon.dig.grant(id)).
 // Carry limit: a person carries about 25-40 kg comfortably on the back (hiking
 // and military load guidance: about a third of body weight); more is allowed
 // here but flagged. Leaving piles on the ground is not modelled yet.
 
 import { MINERALS, MineralId } from './minerals.js';
+import { STARTER_KIT, EQUIPMENT } from './digrates.js';
 
 const M = MineralId;
 export const PACK_VERSION = 1;
@@ -26,7 +30,8 @@ export const PLACER_GRADE_G_M3 = 8;
 
 const EARTH = new Set([M.SOIL, M.SAND, M.GRAVEL, M.CLAY, M.PEAT, M.ASH, M.ICE]);
 const ORE = new Set([M.IRON_ORE, M.COPPER_ORE, M.SULFIDES, M.TIDAL_CRYSTAL, M.SALT, M.COAL, M.GOLD,
-  M.SILVER, M.SULPHUR, M.JET, M.CINNABAR]);
+  M.SILVER, M.SULPHUR, M.JET, M.CINNABAR,
+  M.ORICHALCUM, M.STAR_IRON, M.GLOAMSTONE, M.BLOOD_AMBER, M.DROWNED_SILVER]);   // ORES
 // earth that can be packed back into a mound, in the order it is used
 export const PACKABLE = [M.SOIL, M.SAND, M.GRAVEL, M.CLAY, M.PEAT, M.ASH];
 
@@ -36,6 +41,8 @@ export function itemForMineral(mn) {
   const info = MINERALS[mn] || MINERALS[M.SOIL];
   if (mn === M.PLACER_GOLD) return { id: 'gravel', name: 'Gravel', kind: 'earth', mineral: M.GRAVEL };
   if (EARTH.has(mn)) return { id: info.name, name: mn === M.ASH ? 'Volcanic ash' : cap(info.name), kind: 'earth', mineral: mn };
+  // ORES: star-iron is meteoric (nickel-)iron and is listed as such
+  if (mn === M.STAR_IRON) return { id: info.name, name: 'Star-iron (meteoric iron)', kind: 'ore', mineral: mn, meteoric: true };
   if (ORE.has(mn)) return { id: info.name, name: mn === M.SALT ? 'Rock salt' : cap(info.name), kind: 'ore', mineral: mn };
   return { id: `${info.name} rubble`, name: `${cap(info.name)} rubble`, kind: 'rubble', mineral: mn };
 }
@@ -45,7 +52,18 @@ export class Pack {
     this.storage = storage;
     this.fp = null;
     this.items = {};          // id -> { name, kind, kg, n?, mineral? }
+    this.gear = new Set(STARTER_KIT);   // ORES: equipment owned (digrates.js EQUIPMENT ids)
     this.dirty = false;
+  }
+  // ---- ORES: equipment ----
+  owns(id) { return this.gear.has(id); }
+  // Add equipment (an EQUIPMENT id, or 'all'); returns the ids added.
+  grant(id) {
+    const ids = id === 'all' ? EQUIPMENT.map((e) => e.id) : [id];
+    const added = [];
+    for (const k of ids) if (EQUIPMENT.some((e) => e.id === k) && !this.gear.has(k)) { this.gear.add(k); added.push(k); }
+    if (added.length) this.dirty = true;
+    return added;
   }
   static key(fp) { return 'planet-sim-pack-' + fp; }
 
@@ -118,11 +136,14 @@ export class Pack {
       if (it.n) items[id].n = it.n;
       if (it.mineral !== undefined) items[id].mineral = it.mineral;
     }
-    return { v: PACK_VERSION, items };
+    return { v: PACK_VERSION, items, gear: [...this.gear] };
   }
   fromJSON(o) {
     this._empty();
+    this.gear = new Set(STARTER_KIT);
     if (!o || o.v !== PACK_VERSION || !o.items) return this;
+    // ORES: owned equipment (older saves have none: the starter set)
+    if (Array.isArray(o.gear)) for (const k of o.gear) if (EQUIPMENT.some((e) => e.id === k)) this.gear.add(k);
     for (const [id, it] of Object.entries(o.items)) {
       if (!it || !(Number(it.kg) > 0)) continue;
       this.items[id] = { name: String(it.name || id), kind: String(it.kind || 'ore'), kg: Number(it.kg) };
@@ -132,7 +153,7 @@ export class Pack {
     return this;
   }
   loadForPlanet(fp) {
-    this.fp = fp; this._empty(); this.dirty = false;
+    this.fp = fp; this._empty(); this.dirty = false; this.gear = new Set(STARTER_KIT);
     if (!this.storage || !fp) return this;
     try { this.fromJSON(JSON.parse(this.storage.getItem(Pack.key(fp)) || 'null')); } catch { this._empty(); }
     return this;

@@ -11,6 +11,11 @@
 //   session's models replace them shape by shape when they exist (readGlb).
 //   Each is cut from a ball by flat fracture planes, rounded off at the edges
 //   by weathering, and roughened by noise.
+// - ORES: ore outcrops (rockplace.js OUTCROP_KIND, outcrops.js): veined
+//   boulders streaked with their ore, solid lumps (star-iron with a rust rind,
+//   coal), and a 19th shape, a cluster of six-sided crystals, that glows
+//   faintly (gloamstone, tidal crystal). Mined ones shrink as they are chipped
+//   and are gone when worked out (outcropLedger, saved per planet).
 // - 6 pebble patches (4-10 pebbles each, rounded or angular, fine to coarse),
 //   so a gravel bar or a desert pavement looks dense without millions of objects.
 // - Each shape at 4 levels of detail (1280, 320, 80 and 20 triangles), picked
@@ -30,7 +35,8 @@
 import * as THREE from 'three';
 import { makeNoise3, mulberry32 } from '../noise.js';
 import { PER, R_SHAPE, R_X, R_Y, R_Z, R_SIZE, R_KIND, R_LAYER, R_YAW, R_NX, R_NY, R_NZ, R_MOSS, R_SNOW, R_SINK, R_CLASS, R_ID, R_MINERAL,
-  SH, SHAPE_COUNT, PATCH_ROUND, PATCH_ANGULAR, KIND_NAMES } from './rockplace.js';
+  SH, SHAPE_COUNT, PATCH_ROUND, PATCH_ANGULAR, KIND_NAMES, OUTCROP_KIND } from './rockplace.js';
+import { OUTCROP, outcropKey, outcropLedger } from './outcrops.js';   // ORES
 import graniteC from '../../assets/textures/rocks/granite_c.jpg';
 import graniteN from '../../assets/textures/rocks/granite_n.jpg';
 import basaltC from '../../assets/textures/rocks/basalt_c.jpg';
@@ -242,10 +248,13 @@ function rockGeometry(id, sub) {
 }
 
 // Normals, height-in-rock, index; recentre and scale so the rock is 2 across.
-function finish(pos, F, colors = null) {
+// (ORES: frame, if given, is { x0, x1, z0, z1 }: the extent to fit instead of this
+// geometry's own, so every level of detail of a crystal cluster has one size.)
+function finish(pos, F, colors = null, frame = null) {
   const n = pos.length / 3;
   let xm = 0, zm = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (let i = 0; i < n; i++) { x0 = Math.min(x0, pos[i * 3]); x1 = Math.max(x1, pos[i * 3]); z0 = Math.min(z0, pos[i * 3 + 2]); z1 = Math.max(z1, pos[i * 3 + 2]); y0 = Math.min(y0, pos[i * 3 + 1]); y1 = Math.max(y1, pos[i * 3 + 1]); }
+  if (frame) ({ x0, x1, z0, z1 } = frame);
   xm = (x0 + x1) / 2; zm = (z0 + z1) / 2;
   const sc = 2 / Math.max(x1 - x0, z1 - z0);
   for (let i = 0; i < n; i++) { pos[i * 3] = (pos[i * 3] - xm) * sc; pos[i * 3 + 1] *= sc; pos[i * 3 + 2] = (pos[i * 3 + 2] - zm) * sc; }
@@ -276,11 +285,67 @@ function finish(pos, F, colors = null) {
   return { geo: g, minY: y0, maxY: y1, tris: idx.length / 3 };
 }
 
+// ORES: a cluster of six-sided crystals with pointed tips (quartz-like
+// habit), one tall one and smaller ones leaning out round it; fewer at the far
+// levels of detail. Flat-faced (each face its own vertices), darker at the foot.
+function crystalGeometry(lod) {
+  const rnd = mulberry32(90917);
+  const count = [7, 5, 3, 2][lod];
+  const pos = [], col = [], F = [];
+  const frame = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+  let keepV = 0, keepF = 0;
+  const tri = (a, b, c, ax, b0, shade) => {
+    // wind each triangle outward from its crystal's axis
+    const cx = (a[0] + b[0] + c[0]) / 3 - b0[0], cy = (a[1] + b[1] + c[1]) / 3 - b0[1], cz = (a[2] + b[2] + c[2]) / 3 - b0[2];
+    const t = cx * ax[0] + cy * ax[1] + cz * ax[2];
+    const ox = cx - ax[0] * t, oy = cy - ax[1] * t, oz = cz - ax[2] * t;
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+    const base = pos.length / 3;
+    pos.push(...a, ...b, ...c);
+    for (const sh of shade) col.push(sh, sh, sh);
+    // finish() reverses the order it is given, then makes the whole outward
+    if (nx * ox + ny * oy + nz * oz >= 0) F.push([base, base + 1, base + 2]); else F.push([base, base + 2, base + 1]);
+  };
+  for (let q = 0; q < 7; q++) {
+    if (q === count) { keepV = pos.length; keepF = F.length; }
+    const lean = q === 0 ? 0.08 : 0.35 + 0.5 * rnd(), az = q * 0.9 + rnd() * 0.8;
+    const ax = [Math.sin(lean) * Math.cos(az), Math.cos(lean), Math.sin(lean) * Math.sin(az)];
+    const L = q === 0 ? 1.05 : 0.4 + 0.45 * rnd(), r = q === 0 ? 0.22 : 0.09 + 0.09 * rnd();
+    const off = q === 0 ? 0 : 0.15 + 0.2 * rnd();
+    const b0 = [Math.cos(az) * off, -0.3, Math.sin(az) * off];
+    // two axes across the crystal
+    let u = [ax[1], -ax[0], 0];
+    if (Math.hypot(u[0], u[1]) < 1e-3) u = [1, 0, 0];
+    const ul = Math.hypot(...u); u = u.map((x) => x / ul);
+    const v = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]];
+    const rot = rnd() * 1.05;
+    const ring = (h, rr) => [0, 1, 2, 3, 4, 5].map((k) => {
+      const a = rot + k * Math.PI / 3, c = Math.cos(a) * rr, s = Math.sin(a) * rr;
+      return [b0[0] + ax[0] * h + u[0] * c + v[0] * s, b0[1] + ax[1] * h + u[1] * c + v[1] * s, b0[2] + ax[2] * h + u[2] * c + v[2] * s];
+    });
+    const lo = ring(0, r), hi = ring(L, r * 0.92);
+    const tip = [b0[0] + ax[0] * (L + r * 1.3), b0[1] + ax[1] * (L + r * 1.3), b0[2] + ax[2] * (L + r * 1.3)];
+    for (let k = 0; k < 6; k++) {
+      const k2 = (k + 1) % 6;
+      tri(lo[k], lo[k2], hi[k2], ax, b0, [0.55, 0.55, 1]);
+      tri(lo[k], hi[k2], hi[k], ax, b0, [0.55, 1, 1]);
+      tri(hi[k], hi[k2], tip, ax, b0, [1, 1, 1.15]);
+    }
+  }
+  for (let i = 0; i < pos.length; i += 3) {
+    frame.x0 = Math.min(frame.x0, pos[i]); frame.x1 = Math.max(frame.x1, pos[i]);
+    frame.z0 = Math.min(frame.z0, pos[i + 2]); frame.z1 = Math.max(frame.z1, pos[i + 2]);
+  }
+  if (count < 7) { pos.length = keepV; col.length = keepV; F.length = keepF; }
+  return finish(new Float32Array(pos), F, new Float32Array(col), frame);
+}
+
 // A patch of pebbles (rounded or angular, fine/medium/coarse), in metres,
 // lying on the plane y = 0 with each pebble a third sunk in.
 function pebblePatch(id, lod) {
   const round = id < PATCH_ANGULAR, grade = id - (round ? PATCH_ROUND : PATCH_ANGULAR);
-  const rnd = mulberry32(31337 * (id + 1));
+  const rnd = mulberry32(31337 * (id - PATCH_ROUND + 18 + 1));   // ORES: the seed of its id before CRYSTAL came in
   const count = [20, 12, 7][grade], rMin = [0.01, 0.018, 0.032][grade], rMax = [0.02, 0.034, 0.06][grade];
   const keep = lod >= 2 ? Math.ceil(count * 0.4) : count;
   const sub = lod === 0 ? 1 : 0;
@@ -340,9 +405,9 @@ function pebblePatch(id, lod) {
 
 // ---------------------------------------------------------------- material
 // Triplanar photo texture + bumps, rock tint, moss / lichen / snow, soil line.
-function rockMaterial(tAlb, tNrm, mean, ready) {
+function rockMaterial(tAlb, tNrm, mean, ready, time = { value: 0 }) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const uniforms = { tRockAlb: { value: tAlb }, tRockNrm: { value: tNrm }, uRockMean: { value: mean }, uRockReady: ready };
+  const uniforms = { tRockAlb: { value: tAlb }, tRockNrm: { value: tNrm }, uRockMean: { value: mean }, uRockReady: ready, uRockTime: time };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -380,6 +445,7 @@ uniform sampler2DArray tRockAlb;
 uniform sampler2DArray tRockNrm;
 uniform vec3 uRockMean[6];
 uniform float uRockReady;
+uniform float uRockTime;
 varying vec4 vRock;
 varying vec3 vOP;
 varying vec3 vON;
@@ -395,7 +461,9 @@ vec3 rockTri(sampler2DArray t, vec3 p, vec3 w, float L) {
 vec3 rN = normalize(vON);
 vec3 rW = pow(abs(rN), vec3(4.0)); rW /= (rW.x + rW.y + rW.z);
 float rL = mod(floor(vRock.x + 0.5), 10.0);
-float rGlass = step(9.5, vRock.x);   // obsidian: glassy
+float rGlass = step(9.5, mod(floor(vRock.x + 0.5), 20.0));   // obsidian (and glinting ores): glassy
+// ORES: an ore outcrop (rockplace.js OUT_*): 1 veined, 2 crystal, 3 solid; 0 a plain rock
+float rOut = floor(floor(vRock.x + 0.5) / 20.0 + 0.01);
 // texture placement differs per rock (from instance colour only, not vertex AO), the photo tiles every 1.6 m
 vec2 rOff = vROff;
 vec3 rP = vOP / 1.6 + vec3(rOff, rOff.x * 1.7);
@@ -409,8 +477,25 @@ rAlb = mix(vec3(dot(rAlb, vec3(0.33))), rAlb, 0.55);              // the tint se
 diffuseColor.rgb *= rAlb;
 float rUp = rN.y;
 float rPat = dot(rockTri(tRockAlb, rP * 1.9 + 3.1, rW, 5.0), vec3(0.33)) * uRockReady + (1.0 - uRockReady) * 0.25;
+if (rOut > 0.5) {
+  // ORES: the instance colour is the ore's
+  float rLum = dot(rAlb, vec3(0.33));
+  if (rOut < 1.5) {
+    // veined: grey host rock crossed by bands of ore, a weathering stain round them
+    float rB = abs(fract(dot(vOP, vec3(0.8, 1.9, 0.45)) * 1.1 + rPat * 2.2) - 0.5);
+    float rVein = 1.0 - smoothstep(0.05, 0.11, rB);
+    float rStain = (1.0 - smoothstep(0.1, 0.24, rB)) * 0.35;
+    vec3 rHost = vec3(0.21, 0.205, 0.195) * rLum;
+    diffuseColor.rgb = mix(rHost, diffuseColor.rgb * 1.2, max(rVein, rStain));
+  } else if (rOut > 2.5 && vRock.y < 0.0) {
+    // solid with a rust rind (star-iron): rust in the hollows and on the tops
+    float rR = smoothstep(0.4, 0.75, rPat * 1.6 + rUp * 0.25 + (1.0 - vH) * 0.2) * -vRock.y;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.10, 0.03) * (0.7 + 0.6 * rPat), rR);
+  }
+}
 // moss on the tops (positive), pale lichen crusts (negative)
-if (vRock.y > 0.0) {
+if (rOut > 0.5) {
+} else if (vRock.y > 0.0) {
   vec3 moss = rockTri(tRockAlb, rP * 1.3, rW, 5.0) * uRockReady + (1.0 - uRockReady) * vec3(0.12, 0.16, 0.05);
   float mm = smoothstep(0.35, 0.65, rUp * 0.55 + vRock.y * 0.75 - 0.25 + (rPat - 0.25) * 1.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, moss * vec3(0.85, 1.0, 0.75), mm);
@@ -442,6 +527,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.45
   on = normalize(mix(rN, on, 0.9 * uRockReady));
   normal = normalize(mat3(vIX, vIY, vIZ) * on);
 }
+if (rOut > 1.5 && rOut < 2.5 && vRock.y > 0.0) {
+  // ORES: a glowing crystal (gloamstone: violet at the foot to green at the tips,
+  // the colours of the auroras it is said to drink; tidal crystal: its own teal),
+  // brightest at the tips, slowly pulsing; it only shows in the dark
+  vec3 rGc = vRock.y > 0.6 ? mix(vec3(0.30, 0.10, 0.55), vec3(0.12, 0.60, 0.30), smoothstep(0.2, 1.0, vH)) : vColor.rgb * 2.0;
+  float rPulse = 0.8 + 0.2 * sin(uRockTime * 0.9 + vROff.x * 3.0);
+  totalEmissiveRadiance += rGc * vRock.y * (0.02 + 0.10 * vH * vH) * rPulse;
+}
 if (rGlass > 0.5) {
   // glass: a sharp glint of the sun and a sheen of sky at grazing angles (on a nearly black body)
   vec3 rV = normalize(vViewPosition);
@@ -453,7 +546,7 @@ if (rGlass > 0.5) {
   #endif
 }`);
   };
-  m.customProgramCacheKey = () => 'moon-rock-2';
+  m.customProgramCacheKey = () => 'moon-rock-3';
   return m;
 }
 
@@ -614,13 +707,14 @@ export class Rocks {
     scene.add(this.group);
     this.ready = { value: 0 };
     const tx = loadTextures(() => { this.ready.value = 1; });
-    this.mat = rockMaterial(tx.alb, tx.nrm, tx.mean, this.ready);
+    this.time = { value: 0 };        // ORES: seconds, for the gloamstone's slow pulse
+    this.mat = rockMaterial(tx.alb, tx.nrm, tx.mean, this.ready, this.time);
     // every shape at every level of detail
     this.shapes = [];
     for (let id = 0; id < SHAPE_COUNT; id++) {
       const lods = [];
       for (let l = 0; l < LODS; l++) {
-        const g = id >= PATCH_ROUND ? pebblePatch(id, l) : rockGeometry(id, 3 - l);
+        const g = id >= PATCH_ROUND ? pebblePatch(id, l) : id === SH.CRYSTAL ? crystalGeometry(l) : rockGeometry(id, 3 - l);
         lods.push(g);
       }
       this.shapes.push(lods);
@@ -692,30 +786,72 @@ export class Rocks {
     const n = arr.length / PER;
     const shape = new Uint8Array(n), cls = new Uint8Array(n), size = new Float32Array(n);
     const mat = new Float32Array(n * 16), col = new Float32Array(n * 3), ext = new Float32Array(n * 4);
+    let outs = null;
     for (let i = 0; i < n; i++) {
       const o = i * PER, sh = arr[o + R_SHAPE], g = this.shapes[sh][0];
       shape[i] = sh; cls[i] = arr[o + R_CLASS]; size[i] = arr[o + R_SIZE];
-      _up.set(arr[o + R_NX], arr[o + R_NY], arr[o + R_NZ]);
-      _q.setFromUnitVectors(_Y, _up);
-      _qy.setFromAxisAngle(_Y, arr[o + R_YAW]);
-      _q.multiply(_qy);
-      const sc = g.patch ? arr[o + R_SIZE] : arr[o + R_SIZE] / 2;
-      _s.set(sc, sc, sc);
-      // the bottom sunk into the ground by a share of the rock's height
-      const lift = g.patch ? 0 : (-g.minY - arr[o + R_SINK] * (g.maxY - g.minY)) * sc;
-      _p.set(arr[o + R_X] + _up.x * lift, arr[o + R_Y] + _up.y * lift, arr[o + R_Z] + _up.z * lift);
-      _m.compose(_p, _q, _s);
-      mat.set(_m.elements, i * 16);
+      this.place(arr, o, g, arr[o + R_SIZE], mat, i * 16);
       // colour: the rock kind's, a little lighter or darker, warmer or cooler, per rock
-      const kc = KIND_LIN[arr[o + R_KIND]] || KIND_LIN[0];
+      const ore = arr[o + R_KIND] === OUTCROP_KIND ? OUTCROP[arr[o + R_MINERAL]] : null;   // ORES
+      const kc = ore ? ore.col : KIND_LIN[arr[o + R_KIND]] || KIND_LIN[0];
       const h = (arr[o + R_ID] * 0.6180339887) % 1, h2 = (arr[o + R_ID] * 0.7548776662) % 1;
       const tone = 0.78 + 0.4 * h, warm = (h2 - 0.5) * 0.16;
       col[i * 3] = kc[0] * tone * (1 + warm); col[i * 3 + 1] = kc[1] * tone; col[i * 3 + 2] = kc[2] * tone * (1 - warm);
       ext[i * 4] = arr[o + R_LAYER]; ext[i * 4 + 1] = arr[o + R_MOSS] * (g.patch ? 0.3 : 1); ext[i * 4 + 2] = arr[o + R_SNOW]; ext[i * 4 + 3] = g.patch ? 0 : arr[o + R_SINK];
+      if (ore) {
+        // ORES: no moss on an outcrop; its slot carries the glow (+) or a rust rind (-)
+        ext[i * 4 + 1] = ore.glow ? ore.glow : -(ore.rust || 0);
+        (outs || (outs = [])).push(i);
+      }
     }
     // the raw records are kept, so a rock can be found, picked up or moved later
     node.rocks = { n, shape, cls, size, mat, col, ext, rec: arr, id: ++this.uid };
+    if (outs) {
+      // ORES: each outcrop's key and full size, and how much of it is left
+      const d = node.rocks;
+      d.outs = Int32Array.from(outs);
+      d.keys = outs.map((i) => outcropKey(arr[i * PER + R_ID], node.ox + arr[i * PER + R_X], node.oy + arr[i * PER + R_Y], node.oz + arr[i * PER + R_Z]));
+      d.size0 = Float32Array.from(outs, (i) => arr[i * PER + R_SIZE]);
+      d.keep = outs.map(() => 1);
+      d.ledger = -1;
+      this.sizeOutcrops(node);
+    }
     this.live.add(node);
+  }
+
+  // The matrix of the rock record at arr[o] (shape geometry g) at `size` m, into M[m].
+  place(arr, o, g, size, M, m) {
+    _up.set(arr[o + R_NX], arr[o + R_NY], arr[o + R_NZ]);
+    _q.setFromUnitVectors(_Y, _up);
+    _qy.setFromAxisAngle(_Y, arr[o + R_YAW]);
+    _q.multiply(_qy);
+    const sc = g.patch ? size : size / 2;
+    _s.set(sc, sc, sc);
+    // the bottom sunk into the ground by a share of the rock's height
+    const lift = g.patch ? 0 : (-g.minY - arr[o + R_SINK] * (g.maxY - g.minY)) * sc;
+    _p.set(arr[o + R_X] + _up.x * lift, arr[o + R_Y] + _up.y * lift, arr[o + R_Z] + _up.z * lift);
+    _m.compose(_p, _q, _s);
+    M.set(_m.elements, m);
+  }
+
+  // ORES: shrink this node's outcrops to what the ledger says is left (a chipped
+  // outcrop keeps its shape, smaller by the cube root of the share left; a
+  // worked-out one has size 0: not drawn, not collided with).
+  sizeOutcrops(node) {
+    const d = node.rocks;
+    if (!d || !d.outs || d.ledger === outcropLedger.version) return false;
+    d.ledger = outcropLedger.version;
+    let changed = false;
+    for (let q = 0; q < d.outs.length; q++) {
+      const keep = outcropLedger.get(d.keys[q]);
+      if (keep === d.keep[q]) continue;
+      d.keep[q] = keep;
+      const i = d.outs[q], s = keep > 0 ? d.size0[q] * Math.cbrt(keep) : 0;
+      d.size[i] = s;
+      if (s > 0) this.place(d.rec, i * PER, this.shapes[d.shape[i]][0], s, d.mat, i * 16);
+      changed = true;
+    }
+    return changed;
   }
 
   drop(node) { node.rocks = null; this.live.delete(node); }
@@ -726,6 +862,14 @@ export class Rocks {
     let sig = 0, cnt = 0;
     for (const n of show) if (n.rocks) { sig = (sig * 31 + n.rocks.id) % 2147483647; cnt++; }
     sig = sig * 4096 + cnt;
+    // ORES: an outcrop was chipped or worked out (digging2.js): resize, redraw
+    if (this.ledgerV !== outcropLedger.version) {
+      this.ledgerV = outcropLedger.version;
+      let ch = false;
+      for (const n of this.live) if (n.rocks && n.rocks.outs && this.sizeOutcrops(n)) ch = true;
+      if (ch) { this.sig = -1; this.lastBuild = 0; }
+    }
+    this.time.value = (now / 1000) % 3600;
     const moved = this.anchor.distanceTo(cam);
     if ((sig !== this.sig || moved > MOVE) && now - this.lastBuild > 120) {
       this.sig = sig; this.lastBuild = now;
@@ -748,6 +892,7 @@ export class Rocks {
       const M = d.mat, cz = this.clearZones;
       for (let i = 0; i < d.n; i++) {
         const o = i * 16, c = d.cls[i];
+        if (d.size[i] <= 0) continue;          // ORES: a worked-out outcrop
         if (cz.length) {
           const wx = node.ox + M[o + 12], wy = node.oy + M[o + 13], wz = node.oz + M[o + 14];
           let cleared = false;
@@ -787,7 +932,7 @@ export class Rocks {
       for (let i = 0; i < d.n; i++) {
         const o = i * 16, x = node.ox + d.mat[o + 12], y = node.oy + d.mat[o + 13], z = node.oz + d.mat[o + 14];
         const dd = Math.hypot(x - p.x, y - p.y, z - p.z);
-        if (dd > r) continue;
+        if (dd > r || d.size[i] <= 0) continue;
         const ro = i * PER;
         found.push({ node, index: i, id: d.rec[ro + R_ID], shape: d.shape[i], kind: KIND_NAMES[d.rec[ro + R_KIND]], mineral: d.rec[ro + R_MINERAL], size: d.size[i], x, y, z, dist: dd });
       }

@@ -15,6 +15,14 @@
 //     time (10 min for a 30 cm trunk with an axe); the work done on each tree is
 //     kept while you look away. Digging under roots still topples trees
 //     (main.js modifyTerrainWithPhysics, once a hole is 25 cm deep).
+//   - ORES: aiming at an ore outcrop (a veined boulder, a crystal cluster, a
+//     lump of star-iron; rocks.js) with a pick (3) or the rite chips it away in
+//     real time (digrates.js chipRateM3h); each chip puts its ore in the pack
+//     and shrinks the outcrop (outcrops.js outcropLedger, saved per planet).
+//   - ORES: picks have tiers (digrates.js MIN_TIER: "Needs a star-iron pick");
+//     key 3 takes the pick chosen in the pack drawer, which also lists the
+//     Warded Gauntlets (gloamstone yields nothing without them) and the Gloam
+//     Lens (gloamlens.js). Debug: URL #kit=all, or __moon.dig.grant(id).
 // Note: the ground is meshed from 0.5 m voxels, so the first ~15 cm of a hole
 // barely shows on the mesh; the HUD shows the depth and the litres moved.
 
@@ -25,8 +33,12 @@ import {
   TOOLS, toolById, digRateM3h, packRateM3h, cannotDigReason, fellSeconds, trunkDiameter, timberFromTree,
   HOLE, MOUND, stepSphere, stepRadius, nextStep, litresPerMin, fmtDuration,
   setDigSpeedMultiplier, getDigSpeedMultiplier, addDigBuff, removeDigBuff, buffMul,
+  PICKS, GEAR, pickById, needsGauntlets, chipRateM3h, baseDigRate,
 } from './digrates.js';
 import { Pack, fmtMass, CARRY_COMFORT_KG } from './pack.js';
+import { OUTCROP, outcropLedger, outcropVolume, chipVolume } from './outcrops.js';   // ORES
+import { PER, R_MINERAL } from './rockplace.js';
+import { GloamLens } from './gloamlens.js';
 
 const OP_GAP_MS = 350;     // at most one terrain op this often
 const AIM_GAP_MS = 50;     // aim (raycast + tree search) at 20 Hz
@@ -56,6 +68,36 @@ export class DigController {
     this.getDigSpeedMultiplier = getDigSpeedMultiplier;
     this.addDigBuff = addDigBuff;
     this.removeDigBuff = removeDigBuff;
+    // ORES: the pick key 3 takes, the outcrop being chipped, the lens
+    this.pickId = 'iron_pick';
+    this.chip = null;          // { key, credit }
+    this.ledger = outcropLedger;
+    this.lens = null;
+    this.lastWarn = 0;
+  }
+  // ---------- ORES: equipment ----------
+  // The best pick owned (by tier).
+  bestPick() { let b = null; for (const p of PICKS) if (this.pack.owns(p.id)) b = p; return b || PICKS[0]; }
+  // Give equipment (an id from digrates.js EQUIPMENT, or 'all'): debug and,
+  // later, crafting. A better pick is taken up at once.
+  grant(id) {
+    const added = this.pack.grant(id);
+    const best = this.bestPick();
+    if (added.includes(best.id)) { this.pickId = best.id; if (this.tool.pick) this.tool = best; }
+    this.renderDrawer();
+    return added;
+  }
+  // #kit=all or #kit=steel_pick,gauntlets in the page's address
+  grantFromHash() {
+    const h = typeof location !== 'undefined' ? location.hash || '' : '';
+    const m = /(?:^#|&)kit=([\w,]+)/.exec(h);
+    if (m) for (const id of m[1].split(',')) this.grant(id);
+  }
+  setLens(on) {
+    if (on && !this.pack.owns('lens')) { this.toast('You have no Gloam Lens'); return; }
+    if (!this.lens && on) this.lens = new GloamLens(this.d.terrain && this.d.terrain.scene);
+    if (this.lens) this.lens.setOn(on);
+    this.renderDrawer();
   }
 
   // ---------- UI ----------
@@ -65,8 +107,12 @@ export class DigController {
   toast(s) { this.setText('digToast', s); }
 
   selectTool(idOrIdx) {
-    const t = typeof idOrIdx === 'number' ? TOOLS[idOrIdx] : toolById(idOrIdx);
+    let t = typeof idOrIdx === 'number' ? TOOLS[idOrIdx] : toolById(idOrIdx);
     if (!t) return;
+    // ORES: key 3 (and the Stone Pickaxe button) takes the pick chosen in the drawer
+    if (t.id === 'pickaxe' && typeof idOrIdx === 'number') t = pickById(this.pickId) || this.bestPick();
+    if (!this.pack.owns(t.id)) { this.toast(`You do not have the ${t.name} yet`); return; }
+    if (t.pick) this.pickId = t.id;
     this.tool = t;
     this.renderDrawer();
     if (this.active) this.toast(`Equipped ${t.name}${t.magic ? ' (placeholder spell: x40 digging and felling)' : ''}`);
@@ -82,7 +128,8 @@ export class DigController {
     const grid = this.$('toolGrid');
     if (grid) {
       grid.innerHTML = '';
-      for (const tl of TOOLS) {
+      for (const tl0 of TOOLS) {
+        const tl = tl0.id === 'pickaxe' ? pickById(this.pickId) || tl0 : tl0;   // ORES: key 3 is the chosen pick
         const b = document.createElement('button');
         b.textContent = `${tl.key}. ${tl.name}`;
         if (tl.id === this.tool.id) b.className = 'active';
@@ -90,6 +137,7 @@ export class DigController {
         b.onclick = () => this.selectTool(tl.id);
         grid.appendChild(b);
       }
+      this.renderEquipment(grid);
     }
     const list = this.$('invList');
     if (list) {
@@ -109,7 +157,61 @@ export class DigController {
     }
   }
 
+  // ORES: the picks (click to choose the one key 3 takes) and the special kit.
+  renderEquipment(grid) {
+    const head = (txt) => {
+      const h = document.createElement('div');
+      h.className = 'dim'; h.style.cssText = 'grid-column:1/-1;font-size:11px;margin-top:4px';
+      h.textContent = txt; grid.appendChild(h);
+    };
+    head('Picks (key 3 takes the one chosen)');
+    for (const p of PICKS) {
+      const own = this.pack.owns(p.id), b = document.createElement('button');
+      b.textContent = `${'I II III IV V'.split(' ')[p.tier - 1]} ${p.name}`;
+      if (p.id === this.pickId) b.className = 'active';
+      if (!own) { b.style.opacity = '0.4'; b.title = 'Not owned yet'; } else b.title = `Tier ${p.tier}: x${p.mul} on rock`;
+      b.onclick = () => { if (own) this.selectTool(p.id); else this.toast(`You do not have the ${p.name} yet`); };
+      grid.appendChild(b);
+    }
+    head('Special kit');
+    for (const g of GEAR) {
+      const own = this.pack.owns(g.id), b = document.createElement('button');
+      const on = g.id === 'lens' ? !!(this.lens && this.lens.on) : own;
+      b.textContent = g.id === 'lens' ? `${g.name}: ${on ? 'on' : 'off'}` : `${g.name}${own ? ' (worn)' : ''}`;
+      b.title = own ? g.info : `Not owned yet: ${g.info}`;
+      if (on) b.className = 'active';
+      if (!own) b.style.opacity = '0.4';
+      b.onclick = () => {
+        if (!own) { this.toast(`You do not have the ${g.name} yet`); return; }
+        if (g.id === 'lens') this.setLens(!(this.lens && this.lens.on));
+      };
+      grid.appendChild(b);
+    }
+  }
+
   // ---------- aiming ----------
+  // ORES: the nearest ore outcrop the view ray (from the eye, along F) meets
+  // within REACH: { node, q (index in node.rocks.outs), i, dist } or null.
+  aimOutcrop(pos, F) {
+    let best = null;
+    for (const node of this.d.terrain.shown) {
+      const d = node.rocks;
+      if (!d || !d.outs || node.l > NEAR_LEVEL) continue;
+      for (let q = 0; q < d.outs.length; q++) {
+        const i = d.outs[q], size = d.size[i];
+        if (!(size > 0)) continue;
+        const o = i * 16;
+        const cx = node.ox + d.mat[o + 12] - pos.x, cy = node.oy + d.mat[o + 13] - pos.y, cz = node.oz + d.mat[o + 14] - pos.z;
+        const t = cx * F.x + cy * F.y + cz * F.z, r = size * 0.5 + 0.1;
+        if (t < 0 || t > REACH + r) continue;
+        const d2 = cx * cx + cy * cy + cz * cz - t * t;
+        if (d2 > r * r) continue;
+        const dist = t - Math.sqrt(r * r - d2);
+        if (dist <= REACH && (!best || dist < best.dist)) best = { node, q, i, dist };
+      }
+    }
+    return best;
+  }
   aimGround(pos, F) {
     const ray = this.ray, terrain = this.d.terrain;
     ray.set(new THREE.Vector3(0, 0, 0), F);
@@ -147,17 +249,30 @@ export class DigController {
   step(dt, io) {
     const terrain = this.d.terrain;
     // the pack belongs to the planet: load it when the planet (fingerprint) changes
-    if (terrain.fp && terrain.fp !== this.pack.fp) { this.pack.loadForPlanet(terrain.fp); this.felling.clear(); this.hole = null; this.renderDrawer(); }
+    if (terrain.fp && terrain.fp !== this.pack.fp) {
+      this.pack.loadForPlanet(terrain.fp); this.felling.clear(); this.hole = null;
+      // ORES: the worked outcrops of this planet, the debug kit, the pick to take
+      this.ledger.loadForPlanet(terrain.fp); this.chip = null;
+      this.grantFromHash();
+      if (!this.pack.owns(this.pickId)) this.pickId = this.bestPick().id;
+      if (!this.pack.owns(this.tool.id)) this.tool = TOOLS[0];
+      if (this.lens && this.lens.on && !this.pack.owns('lens')) this.lens.setOn(false);
+      this.renderDrawer();
+    }
     const now = performance.now();
-    if (this.pack.dirty && now - this.lastSave > SAVE_GAP_MS) { this.pack.save(); this.lastSave = now; }
+    if (this.pack.dirty && now - this.lastSave > SAVE_GAP_MS) { this.pack.save(); this.ledger.save(); this.lastSave = now; }
+    if (this.ledger.dirty && now - this.lastSave > SAVE_GAP_MS) { this.ledger.save(); this.lastSave = now; }
+    if (this.lens) this.lens.update(io.pos, terrain, now);   // ORES: works outside dig mode too
     if (!this.active || !terrain.ready) return;
     const mode = io.held || (io.keys.KeyF ? 1 : io.keys.KeyR ? 2 : 0);
 
     if (now - this.aim.t > AIM_GAP_MS || (mode === 2) !== (this.aim.mode === 2)) {
       this.aim.t = now; this.aim.mode = mode;
-      this.aim.tree = mode !== 2 ? this.d.fallingTrees.findAimedTree(io.pos, io.F, REACH) : null;
-      this.aim.ground = this.aim.tree ? null : this.aimGround(io.pos, io.F);
+      this.aim.out = mode !== 2 ? this.aimOutcrop(io.pos, io.F) : null;   // ORES
+      this.aim.tree = mode !== 2 && !this.aim.out ? this.d.fallingTrees.findAimedTree(io.pos, io.F, REACH) : null;
+      this.aim.ground = this.aim.tree || this.aim.out ? null : this.aimGround(io.pos, io.F);
     }
+    if (this.aim.out) return this.stepOutcrop(dt, mode, this.aim.out, now);
     if (this.aim.tree) return this.stepFell(dt, mode, this.aim.tree, io);
     const t = this.aim.ground;
     if (!t) {
@@ -202,6 +317,46 @@ export class DigController {
     }
   }
 
+  // ORES: chipping an outcrop. Credit builds at the tool's rate on loose rock
+  // with free faces; each chip (4 % of the outcrop) puts its ore share in the
+  // pack (the waste rock is knocked off and left) and shrinks the outcrop.
+  stepOutcrop(dt, mode, a, now) {
+    const d = a.node.rocks;
+    if (!d || d.outs[a.q] !== a.i) { this.aim.t = -1e9; return; }
+    const mn = d.rec[a.i * PER + R_MINERAL], O = OUTCROP[mn], key = d.keys[a.q];
+    if (!O) return;
+    const keep = this.ledger.get(key);
+    const tool = this.tool.id;
+    if (needsGauntlets(mn) && !this.pack.owns('gauntlets')) {
+      this.setFill(0);
+      this.setText('digLabel', `${O.name} · raw gloamstone numbs bare hands: you need Warded Gauntlets`);
+      if (mode && now - this.lastWarn > 2500) { this.lastWarn = now; this.toast('Gloamstone burns cold through bare skin: no yield without Warded Gauntlets'); }
+      return;
+    }
+    const rate = chipRateM3h(tool, mn, now);
+    if (!(rate > 0)) {
+      this.setFill(0);
+      const why = baseDigRate(tool, mn) > 0 ? `the ${this.tool.name} cannot break up an outcrop: take a pick (3)` : cannotDigReason(tool, mn) || 'take a pick (3)';
+      this.setText('digLabel', `${O.name} · ${why}`);
+      return;
+    }
+    const v0 = outcropVolume(d.size0[a.q], O.mode), dv = chipVolume(v0);
+    if (!this.chip || this.chip.key !== key) this.chip = { key, credit: 0 };
+    const c = this.chip, rs = rate / 3600;
+    if (mode === 1) c.credit += rs * dt;
+    this.setFill(c.credit / dv);
+    this.setText('digLabel', `${O.name} · ${this.tool.name} · ${litresPerMin(rate).toFixed(rate < 0.06 ? 2 : 1)} L/min · ${Math.round(keep * 100)}% left · next chip ${fmtDuration(Math.max(0, dv - c.credit) / rs)}${mode ? '' : ' (hold to work)'}`);
+    if (c.credit < dv) return;
+    c.credit -= dv;
+    const left = this.ledger.set(key, keep - dv / v0);
+    const m3 = (keep - left) * v0 * O.frac;
+    const got = this.pack.addMineral(mn, m3);
+    this.renderDrawer();
+    const what = got.map((g) => `${fmtMass(g.kg)} ${g.name.toLowerCase()}`).join(', ');
+    this.toast(left > 0 ? `Chipped ${what} from the ${O.name} (${Math.round(left * 100)}% left)${this.overTxt()}` : `Worked out the ${O.name}: ${what}${this.overTxt()}`);
+    if (left <= 0) { this.chip = null; this.aim.t = -1e9; }
+  }
+
   overTxt() {
     const kg = this.pack.totalKg;
     return kg > CARRY_COMFORT_KG ? ` · pack ${fmtMass(kg)}: over a comfortable ${CARRY_COMFORT_KG} kg (piles on the ground are not modelled yet)` : '';
@@ -231,6 +386,7 @@ export class DigController {
       mn = this.mineralUnder(h);
       rate = digRateM3h(tool, mn);
       what = (MINERALS[mn] || MINERALS[1]).name;
+      if (needsGauntlets(mn) && !this.pack.owns('gauntlets')) what += ' (no yield without Warded Gauntlets)';   // ORES
     } else {
       mn = this.pack.earthForPacking();
       if (mn < 0) {
@@ -283,10 +439,15 @@ export class DigController {
         let m3 = 0;
         for (const v of Object.values(res.removed || {})) m3 += v;
         if (this.hole === h) h.credit += est - m3;   // pay for what was really moved
-        const got = this.pack.addRemoved(res.removed);
+        // ORES: gloamstone cannot be handled without Warded Gauntlets: it is lost
+        const rem = { ...(res.removed || {}) };
+        let lost = 0;
+        if (!this.pack.owns('gauntlets')) for (const k of Object.keys(rem)) if (needsGauntlets(+k)) { lost += rem[k]; delete rem[k]; }
+        if (lost > 1e-6) { this.lastWarn = performance.now(); this.toast(`Gloamstone burns cold through bare skin: ${(lost * 1000).toFixed(1)} L crumbled away. You need Warded Gauntlets`); }
+        const got = this.pack.addRemoved(rem);
         got.sort((a, b) => b.kg - a.kg);
         this.renderDrawer();
-        this.toast(m3 > 1e-5
+        if (!(lost > 1e-6)) this.toast(m3 > 1e-5
           ? `Dug ${(m3 * 1000).toFixed(1)} L: ${got.slice(0, 3).map((g) => `${fmtMass(g.kg)} ${g.name.toLowerCase()}`).join(', ')}${this.overTxt()}`
           : 'Cleared loose ground');
       } else {
@@ -305,6 +466,9 @@ export class DigController {
   // a summary for tools and the console
   state() {
     return { tool: this.tool.id, hole: this.hole && { mode: this.hole.mode, d: this.hole.d, credit: this.hole.credit },
-      packKg: this.pack.totalKg, digMul: buffMul('dig'), fellMul: buffMul('fell') };
+      packKg: this.pack.totalKg, digMul: buffMul('dig'), fellMul: buffMul('fell'),
+      // ORES
+      pick: this.pickId, tier: this.tool.tier || 0, gear: [...this.pack.gear], outcropsWorked: this.ledger.size,
+      lens: this.lens ? { on: this.lens.on, ...this.lens.stats } : null };
   }
 }

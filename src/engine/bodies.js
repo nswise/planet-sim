@@ -102,6 +102,12 @@ export const GROUND = [
   { e: 0.3, mu: 0.55, crr: 0.04 },   // 26 sulphur (soft, crumbly crystals)
   SOFTROCK,                          // 27 jet
   SOFTROCK,                          // 28 cinnabar
+  // ORES mythical ores (minerals.js 29-33)
+  ROCK,                              // 29 orichalcum (veins in hard quartz)
+  { e: 0.55, mu: 0.6, crr: 0.015 },  // 30 star-iron (a stone rings off metal: bouncy, rolls freely)
+  { e: 0.55, mu: 0.5, crr: 0.015 },  // 31 gloamstone (glassy crystal, as tidal crystal)
+  { e: 0.25, mu: 0.6, crr: 0.04 },   // 32 blood amber (soft resin: dull, little bounce)
+  SOFTROCK,                          // 33 drowned silver (cinnabar host)
 ];
 export const BARK = { e: 0.35, mu: 0.5, crr: 0.05 };   // trunks
 const BODY_E = 0.45, BODY_MU = 0.4;             // stone on stone (body-body)

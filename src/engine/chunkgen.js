@@ -12,6 +12,7 @@ import { CH, MeshBuf, meshDual, parseMask } from './mesher.js'; // VOXEL: the me
 import { Lattice } from './field.js';                            // VOXEL: planet-fixed height lattice
 import { WORKER_OPS, applyOps, OP } from './edits.js';           // VOXEL: digging
 import { mineralAt, dugLook } from './minerals.js';              // VOXEL: what a dug face shows (DIG: dugLook)
+import { SEAM_ORES } from './outcrops.js';                        // ORES: seams showing on natural cliffs
 
 export { CH };
 const TEX_P = 4096;              // texture coordinates wrap every 4096 m
@@ -202,6 +203,19 @@ export function buildChunk(shape, ox, oy, oz, s, opts = {}) {
           F.bio[vi * 4] *= 1 - k; F.bio[vi * 4 + 1] *= 1 - k;
         }
       }
+      // ORES: on the finest chunks, ore seams show where a natural cliff or a
+      // river cut exposes them (coal bands black in the shale, ore stains),
+      // asked of the rock just behind the face; the dug-face look below wins
+      if (s <= 1 && up < 0.55 && alt > -1) {
+        const mn = mineralAt(shape, wx - nx * 0.4, wy - ny * 0.4, wz - nz * 0.4);
+        if (SEAM_ORES[mn]) {
+          const lk = dugLook(mn), k = smooth(0.55, 0.3, up);
+          F.mat[vi * 4] *= 1 - k; F.mat[vi * 4 + 1] *= 1 - k; F.mat[vi * 4 + 2] *= 1 - k; F.mat[vi * 4 + 3] += (1 - F.mat[vi * 4 + 3]) * k;
+          if (lk.volc) F.geo[vi * 4] = Math.max(F.geo[vi * 4], k * lk.volc);
+          if (lk.ore) { F.col[vi * 3] = 1 + k * lk.ore[0]; F.col[vi * 3 + 1] = 1 + k * lk.ore[1]; F.col[vi * 3 + 2] = 1 + k * lk.ore[2]; }
+          if (lk.glo) F.col[vi * 3] = -k * lk.glo;
+        }
+      }
       // VOXEL: a dug face shows what the ground is made of there (minerals.js), bare
       if (nOps) {
         const below = LAT.heightWater(wx, wy, wz, cell, HW2)[0] - alt;
@@ -217,6 +231,7 @@ export function buildChunk(shape, ox, oy, oz, s, opts = {}) {
           if (lk.col) { F.col[vi * 3] = lk.col[0]; F.col[vi * 3 + 1] = lk.col[1]; F.col[vi * 3 + 2] = lk.col[2]; }
           // DIG: ore tints for ground.js, as 1 + weight in the vertex colour
           if (lk.ore) { F.col[vi * 3] = 1 + k * lk.ore[0]; F.col[vi * 3 + 1] = 1 + k * lk.ore[1]; F.col[vi * 3 + 2] = 1 + k * lk.ore[2]; }
+          if (lk.glo) F.col[vi * 3] = -k * lk.glo;   // ORES: gloamstone's violet-green, as a negative red (ground.js)
           F.bio[vi * 4] *= 1 - k; F.bio[vi * 4 + 1] *= 1 - k;
         }
       }

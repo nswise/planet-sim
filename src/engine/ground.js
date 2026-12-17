@@ -558,6 +558,14 @@ const BODY = /* glsl */`
     col = mix(col, vec3(0.52, 0.08, 0.06) * oL, clamp(vOre.z, 0.0, 1.0));
     gRough = mix(gRough, 0.35, clamp(vOre.y + vOre.x * 0.5, 0.0, 1.0));
   }
+  // ORES (see minerals.js DUG_LOOK glo): gloamstone, a violet glassy crystal shading
+  // into sickly green where it runs thick (LORE.md 6), glossy; it glows faintly (below)
+  if (vGlo > 0.004) {
+    float oL = clamp(dot(col, vec3(0.3, 0.59, 0.11)) * 3.0, 0.5, 1.5);
+    vec3 gc = mix(vec3(0.30, 0.16, 0.42), vec3(0.30, 0.42, 0.16), smoothstep(0.55, 0.8, n4));
+    col = mix(col, gc * oL, clamp(vGlo, 0.0, 1.0));
+    gRough = mix(gRough, 0.2, clamp(vGlo, 0.0, 1.0));
+  }
   diffuseColor.rgb = min(col, vec3(0.95));
 `;
 
@@ -581,10 +589,12 @@ export function groundMaterial(uCam, uWeather) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vBio = aBio; vGeo = aGeo; vTex = aTex;\nvNrmW = normal;\n{ vec3 wRel = (modelMatrix * vec4(transformed, 1.0)).xyz; vDist = length(wRel); vAbs = uCam.xyz + wRel; }');
     // DIG hook (see minerals.js DUG_LOOK): the ore tint rides in the vertex colour as 1 + weight
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n#ifndef USE_COLOR\nattribute vec3 color;\n#endif\nvarying vec3 vOre;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOre = max(color - 1.0, vec3(0.0));');
+      .replace('#include <common>', '#include <common>\n#ifndef USE_COLOR\nattribute vec3 color;\n#endif\nvarying vec3 vOre;\nvarying float vGlo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOre = max(color - 1.0, vec3(0.0));\nvGlo = max(-color.x, 0.0);'); // ORES: vGlo
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD + '\nvarying vec3 vOre;') // DIG: vOre
+      .replace('#include <common>', '#include <common>\n' + HEAD + '\nvarying vec3 vOre;\nvarying float vGlo;') // DIG: vOre, ORES: vGlo
+      // ORES: gloamstone faces glow faintly (seen at night and in caves)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.020, 0.010, 0.032) * clamp(vGlo, 0.0, 1.0);')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
@@ -595,6 +605,6 @@ export function groundMaterial(uCam, uWeather) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vRelG;')
       .replace('#include <project_vertex>', 'vRelG = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
   };
-  m.customProgramCacheKey = () => 'moon-ground-5';
+  m.customProgramCacheKey = () => 'moon-ground-6';
   return m;
 }
