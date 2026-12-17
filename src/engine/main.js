@@ -18,6 +18,7 @@ import { PropBodies } from './bodiesview.js'; // PROPS hook: thrown stones, roll
 import { FireSystem } from './fire.js';
 import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
+import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { riverSpawn } from './riverribbons.js'; // RIVERS: the default start is on a river bank
@@ -211,6 +212,8 @@ const digInventory = dig.pack.items; // kg by item (pack.js), saved per planet
 function renderInventory() { dig.renderDrawer(invOpen); }
 function selectTool(idOrIdx) { dig.selectTool(idOrIdx); }
 // ---------- end DIG hook ----------
+// GLOAM hook (see gloamfx.js): Gloam motes and ribbons, violet flames, the minimap needle, the Earth Rite's strength
+const gloamFx = new GloamFx(scene, { terrain, fire, minimap, dig, $ });
 function toggleInv(force) {
   invOpen = force !== undefined ? !!force : !invOpen;
   if (invOpen && buildMode) toggleBuild(false);
@@ -766,6 +769,8 @@ function step() {
   }
   sun.target.updateMatrixWorld();
 
+  // GLOAM hook (see gloamfx.js): the field here, its motes, ribbons and tint, the Earth Rite, the meter
+  gloamFx.update({ pos, U, N, E, dt, sunDir, alt, cave: caveShade, digHeld, keys, frameNo });
   // lazy=1 (for test pictures on machines without a graphics card): draw rarely while chunks load
   if (!LAZY || frameNo % 60 === 0 || (terrain.ready && !terrain.stats.queued && !terrain.stats.building)) renderer.render(scene, camera);
 

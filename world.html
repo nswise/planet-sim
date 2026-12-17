@@ -52,6 +52,13 @@
     .toolGrid button { font-size: 12px; padding: 6px; text-align: left; }
     .toolGrid button.active { background: #3b5878; border-color: #6899cf; color: #fff; }
     #invList { font-size: 12px; line-height: 1.7; color: #cfd6e0; font-variant-numeric: tabular-nums; }
+    /* GLOAM hook (gloamfx.js): the Gloam meter under the dig bar */
+    #gloamMeter { position: fixed; left: 50%; bottom: 5px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 2px 10px; background: rgba(18, 14, 30, 0.72); border: 1px solid #4a3a6e; border-radius: 999px; font-size: 11px; color: #cdbdf5; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #gloamMeter .gl { color: #b48cff; font-weight: 600; letter-spacing: 0.04em; }
+    #gloamMeter .bar { position: relative; width: 120px; height: 6px; background: #120d1f; border-radius: 4px; overflow: hidden; }
+    #gloamMeter .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6a3fc9, #a57cf2 60%, #cfe07a); transition: width 200ms linear; }
+    #gloamMeter .pool { position: absolute; left: 0; bottom: 0; height: 2px; width: 0%; background: #efe6ff; opacity: 0.75; }
+    #gloamTxt { color: #a99cc8; }
   </style>
 </head>
 <body>
@@ -63,6 +70,8 @@
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
     <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
     <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button></div>
+    <!-- GLOAM hook (gloamfx.js): show or hide the Gloam's motes, ribbons and tint -->
+    <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam effects</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
     <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · L lantern · E doors · I bag · M map · G fly/walk · Esc frees mouse<br>
@@ -75,6 +84,8 @@
     <div id="digToast">Hold Left-click (or F) to dig/fell · Hold Right-click (or R) to pack earth</div>
     <!-- DIG hook (digging2.js): digging and felling run in real time; tools 1-5, 5 = Earth Rite (placeholder spell) -->
   </div>
+  <!-- GLOAM hook (gloamfx.js): local Gloam strength, the pool you can draw (thin line), the Earth Rite's multiplier, how much the Choir has heard -->
+  <div id="gloamMeter"><span class="gl">Gloam</span><div class="bar"><div class="fill" id="gloamFill"></div><div class="pool" id="gloamPool"></div></div><span id="gloamTxt">…</span></div>
   <div id="invDrawer">
     <h2><span>Tools &amp; Pack</span><span id="activeToolLbl" class="dim">Bare Hands</span></h2>
     <div class="toolGrid" id="toolGrid"></div>

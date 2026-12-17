@@ -157,6 +157,8 @@ let SYSTEM = null;
 export function ignite(pos) { return SYSTEM ? SYSTEM.ignite(pos) : { ok: false, msg: 'fire not ready' }; }
 export function strikeLightning(pos) { return SYSTEM ? SYSTEM.lightning(pos) : false; }
 
+// GLOAM hook (gloamfx.js sets FireSystem.gloamViolet 0..1 where Gloam pools)
+const GLOAM_FIRE = new THREE.Color(0x9a5cff), clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const _ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _dirV = new THREE.Vector3(), _dir3 = [0, 0, 0];
 const _t1 = [0, 0, 0], _t2 = [0, 0, 0];
 // two directions along the ground at a place (unit up ux, uy, uz)
@@ -645,6 +647,7 @@ export class FireSystem {
     ra.set(A.x - cam.x, A.y - cam.y, A.z - cam.z);
     this.group.position.copy(ra);
     const pp = F.aPos.array, pc = F.aCol.array, ps = F.aSize.array;
+    const vg = clamp01(this.gloamViolet || 0);   // GLOAM hook (gloamfx.js): flames burn violet where Gloam pools
     for (let i = 0; i < F.count; i++) {
       F.age[i] += dt;
       const t = F.age[i] / F.life[i];
@@ -656,6 +659,9 @@ export class FireSystem {
       const q = i * 4;
       pc[q] = 1.0; pc[q + 1] = Math.max(0.12, 0.85 - 0.75 * t); pc[q + 2] = Math.max(0.03, 0.45 - 0.6 * t);
       pc[q + 3] = Math.min(1, t * 10) * Math.pow(1 - t, 1.1) * (0.55 + 0.4 * (1 - light));
+      if (vg > 0) {   // GLOAM hook: pale lilac at the root, violet, then a sickly green-gold as it dies
+        pc[q] += (0.85 - 0.5 * t + 0.2 * t * t - pc[q]) * vg; pc[q + 1] += (0.62 - 1.2 * t + 1.15 * t * t - pc[q + 1]) * vg; pc[q + 2] += (1.0 - 0.3 * t - 0.5 * t * t - pc[q + 2]) * vg;
+      }
       ps[i] = F.s0[i] + (F.s1[i] - F.s0[i]) * t;
     }
     const sp = S.aPos.array, sc = S.aCol.array, ss = S.aSize.array;
@@ -718,6 +724,7 @@ export class FireSystem {
       const ph = l.userData.phase, sp = 7.5;
       const fl = 1 + 0.3 * (0.65 * Math.sin(now * sp + ph) + 0.35 * Math.sin(now * sp * 2.3 + ph * 1.7));
       l.intensity = (torch ? 40 : 14) * fl * (c.rainOut ? 0.4 : 1);
+      l.color.setHex(0xff8a33).lerp(GLOAM_FIRE, clamp01(this.gloamViolet || 0));   // GLOAM hook (gloamfx.js)
       l.distance = torch ? 70 : 40;
     }
     void dt;

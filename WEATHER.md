@@ -119,6 +119,8 @@ Three small heat terms on top of the sunshine. They are pure functions in `heat.
    - The air warms by 0.25 °C per W/m² above the 2.0 mean, which is already part of the base climate. That is about 1.5 °C at the bulges. A `vent` layer (0..1), if the map has one, adds up to 3 °C.
    - Hot ground and vents also make steam fog (`steamFog`, strongest in cold, calm air) and let less snow lie (`snowKeep`).
 
+**Gloam, the winds of magic** (`src/engine/gloam.js`, `gloamfx.js`, GLOAM.md). A field of its own on top of the weather: strongest on the Watched Hemisphere, under the aurora near the poles, over the tidal corridors and vents, and in the Wink (the blood-eclipse); it flows down the giant's tilted dipole field lines (wobbling every 12.8 h), plus the plasma's drift and the ordinary wind here (`weatherState().here.u, v`). Read it with `gloamAt(pos, t)`.
+
 **The spin.** The moon turns once per orbit, so its sidereal period is `ORBIT_HOURS` = 59.9 h (not the 60.35 h solar day, and not Earth's 24 h). This gives Ω = 2π/(59.9 h) = 2.91×10⁻⁵ s⁻¹, and f = 2Ω sin(lat) is 0.40 of Earth's (`coriolisF`).
 - The low wind's angle across the isobars is now atan(r/|f|). The friction rates r are Earth-calibrated: 20° at sea and 35° on land at 45° on Earth. Here the angle is about 42° at sea and 60° on land at 45°, and the wind blows straight down the gradient at the equator. Before this change, the angles were fixed latitude ramps tuned to Earth.
 - Wind speeds stay as tuned, because the pressure belts are set in hPa for Earth-like winds.
