@@ -6,6 +6,12 @@
 //
 // VOXEL: restricted 2:1 octree (splitAt >= sqrt(3)) with crack-free transition
 // cells via each chunk's 26-bit finer-neighbour mask, plus digging (edits.js).
+//
+// STREAM (fast flight, stream.js): the camera's velocity is estimated here from
+// its successive positions; chunks are chosen and queued by their distance to
+// the camera's path over the next 1.5 s; at speed the finest levels are not
+// built (and a shown finer chunk only gives way to a parent that is built, so
+// no holes open); a worker gets chunks next to the ones it built lately.
 
 import * as THREE from 'three';
 import { R, MAX_UP, MAX_DOWN, PlanetShape } from './planet.js';
@@ -22,6 +28,9 @@ import { OpList, WORKER_OPS, OP, SHAPE, MODE, fingerprint, loadOpsGuarded, saveO
   setActiveTerrain, opBound, MINERAL_NAMES, measureOp, applyOps,
   octree, finestVoxelFrom, finerMask, opAffectsChunk, boxDist, chunkKey } from './edits.js';
 import { Lattice } from './field.js';
+// STREAM (fast flight, VOXEL.md "Fast flight"): speed estimate, look-ahead,
+// finest level by speed, queue order, worker affinity, worker count
+import { Motion, minSplitLevel, lookAhead, effDist, priority, pickForWorker, workerCount } from './stream.js';
 
 // VOXEL (0.5 m level, VOXEL.md 1.3): the finest voxel is 0.5 m; #voxel=1 (or
 // ?voxel=1) in the page's address falls back to 1 m. Level 0 is the finest.
@@ -46,6 +55,7 @@ const MAX_FINEST = 768;                         // 0.5 m chunks kept in the cach
 
 const sizeOf = TREE.sizeOf;
 const keyOf = chunkKey;
+const PICK_I = new Int32Array(16), PICK_N = new Array(16); // STREAM: dispatch's candidates
 
 export class Terrain {
   constructor(scene, seed, groundMat, waterMat, workerSrc, useWorkers = true) {
@@ -65,13 +75,17 @@ export class Terrain {
     this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0, finest: 0 };
     this.workers = [];
     this.idle = [];
-    const n = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+    const n = workerCount(navigator.hardwareConcurrency); // STREAM: up to 8, keeping 1-2 cores free
+    this.motion = new Motion();        // STREAM: the camera's velocity
+    this.minSplit = 1;                 // STREAM: finest level that may split at this speed
+    this.ahead = { x: 0, y: 0, z: 0 }; this.mid = { x: 0, y: 0, z: 0 }; this.hasAhead = false;
     if (useWorkers) try {
       const url = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
       for (let i = 0; i < n; i++) {
         const w = new Worker(url);
         w.onmessage = (e) => this.onDone(e.data, w);
         w.onerror = (e) => { console.warn('Chunk worker failed; building on the page instead.', e.message); this.workers = []; this.idle = []; for (const nd of this.nodes.values()) if (nd.state === 2) nd.state = 1; if (!this.ready) this.makeMapHere(); };
+        w.recent = [];                 // STREAM: the chunks it built last (pickForWorker)
         this.workers.push(w); this.idle.push(w);
       }
     } catch (err) {
@@ -162,6 +176,8 @@ export class Terrain {
   }
 
   dist(n, p) { return boxDist(n.ox, n.oy, n.oz, n.size, p); }
+  // STREAM: distance to the camera's path over the next 1.5 s (just the camera when standing still)
+  pathDist(n, cam) { return effDist(n.ox, n.oy, n.oz, n.size, cam, this.mid, this.hasAhead ? this.ahead : null); }
 
   request(n, want, frame) {
     if (n.state === 0) { n.state = 1; }
@@ -177,6 +193,10 @@ export class Terrain {
   // Call every frame with the camera's position (metres from the planet's centre).
   update(cam, frame) {
     const show = [], want = [];
+    // STREAM: velocity, the point ahead, and the finest level worth building at this speed
+    this.motion.update(cam.x, cam.y, cam.z, performance.now());
+    this.hasAhead = lookAhead(cam, this.motion, this.ahead, this.mid);
+    this.minSplit = minSplitLevel(this.motion.speed, splitAt, sizeOf, LEVELS, this.minSplit);
     if (!this.ready) { this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0, finest: 0 }; return; }
     this.finestLeft = FINEST_PER_FRAME;
     // anything farther than the horizon (plus the tallest mountains behind it) can't be seen
@@ -216,7 +236,12 @@ export class Terrain {
         n.used = frame;
         if (n.l < LEVELS - 3 && this.dist(n, cam) > horizon) continue;
         if (n.state === 3 && n.empty && !n.remesh) continue;
-        const wantsSplit = n.l > 0 && (this.dist(n, cam) < splitAt(n.l) * n.size || n.forceSplit >= frame - 1);
+        const forced = n.forceSplit >= frame - 1;
+        let wantsSplit = n.l > 0 && (this.pathDist(n, cam) < splitAt(n.l) * n.size || forced); // STREAM: path, not just the camera
+        // STREAM: below the speed's finest level a chunk splits only to keep finer
+        // chunks that are already built on screen until it is built itself (no holes)
+        let keepOnly = false;
+        if (wantsSplit && !forced && n.l < this.minSplit) { if (n.state === 3) wantsSplit = false; else keepOnly = true; }
         if (wantsSplit) {
           const kids = [];
           let ready = true;
@@ -226,7 +251,7 @@ export class Terrain {
             if (!this.inShell(c)) continue;
             c.used = frame;
             kids.push(c);
-            if (c.state !== 3) { ready = false; this.request(c, want, frame); }
+            if (c.state !== 3) { ready = false; if (!keepOnly) this.request(c, want, frame); }
           }
           if (ready && !parentBlocked(n)) {
             splitSet.add(n.key);
@@ -288,8 +313,11 @@ export class Terrain {
     // build the most needed chunks first: urgent edits, then smallest angular
     // distance (so nearby ground refines to 1 m AND nearby visible seam remeshes
     // stitch immediately instead of waiting behind 500 horizon chunks!)
+    // STREAM: by distance to the camera's path (chunk sizes), chunks behind last at speed
+    const M = this.motion, A = this.hasAhead ? this.ahead : null;
+    for (const n of want) n.prio = priority(n.ox, n.oy, n.oz, n.size, cam, this.mid, A, M);
     want.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)
-      || (this.dist(a, cam) / a.size) - (this.dist(b, cam) / b.size)
+      || a.prio - b.prio
       || (a.remesh ? 0 : 1) - (b.remesh ? 0 : 1)
       || b.l - a.l);
     if (this.workers.length) {
@@ -329,7 +357,8 @@ export class Terrain {
       old.sort((a, b) => a.used - b.used);
       for (let i = 0; i < old.length && finestCached > MAX_FINEST * 0.8; i++, finestCached--) { this.dispose(old[i]); this.nodes.delete(old[i].key); }
     }
-    this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris, finest: finestShown, finestCached };
+    this.stats = { shown: show.length, building, queued: want.length, nodes: this.nodes.size, tris, finest: finestShown, finestCached,
+      speed: this.motion.speed, finestBuilt: this.minSplit - 1, workers: this.workers.length }; // STREAM: speed (m/s), finest level built
   }
 
   // VOXEL: may chunk n be built now? 0.5 m chunks: at most FINEST_PER_FRAME
@@ -355,28 +384,40 @@ export class Terrain {
   }
 
   // Give worker w the most needed chunk still waiting; false if there is none.
+  // STREAM: of the next few (about the same priority), one next to a chunk this
+  // worker built lately, so its height cache holds most of the nodes (field.js).
   dispatch(w) {
     const want = this.want || [];
-    let i = 0;
-    while (i < want.length) {
+    const look = Math.min(8, this.workers.length + 2);
+    const ci = PICK_I, cn = PICK_N;
+    let nc = 0, i = 0;
+    while (i < want.length && nc < look) {
       const n = want[i];
       if (!this.nodes.has(n.key)) { want.splice(i, 1); continue; }
       const isInitial = n.state === 1;
       const isRemesh = n.state === 3 && n.remesh === true;
       if (!isInitial && !isRemesh) { want.splice(i, 1); continue; }
-      if (!this.takeFinest(n)) { i++; continue; }   // VOXEL: left for the next frame
-      want.splice(i, 1);
-      const doPlace = isInitial || n.urgent;
-      const mask = n.wantMask || NO_FINER;
-      if (isInitial) n.state = 2;
-      else n.remesh = 'building';
-      n.urgent = false;
-      // VOXEL: 0.5 m chunks place rocks but no plants (their 1 m parent hosts those)
-      w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH, mask, place: doPlace,
-        plants: !(HALF && n.l === 0) });
-      return true;
+      if (HALF && n.l === 0 && !n.urgent && this.finestLeft <= 0) { i++; continue; } // VOXEL: left for the next frame
+      if (n.urgent && nc === 0) { ci[0] = i; cn[0] = n; nc = 1; break; }            // a dig's rebuild: at once
+      if (n.urgent) break;
+      ci[nc] = i; cn[nc] = n; nc++; i++;
     }
-    return false;
+    if (!nc) return false;
+    const pick = nc > 1 && w.recent ? pickForWorker(cn, nc, w.recent) : 0;
+    const n = cn[pick];
+    want.splice(ci[pick], 1);
+    this.takeFinest(n);
+    if (w.recent) { w.recent.push(n); if (w.recent.length > 24) w.recent.shift(); }
+    const isInitial = n.state === 1;
+    const doPlace = isInitial || n.urgent;
+    const mask = n.wantMask || NO_FINER;
+    if (isInitial) n.state = 2;
+    else n.remesh = 'building';
+    n.urgent = false;
+    // VOXEL: 0.5 m chunks place rocks but no plants (their 1 m parent hosts those)
+    w.postMessage({ type: 'build', key: n.key, gen: this.gen, ox: n.ox, oy: n.oy, oz: n.oz, s: n.size / CH, mask, place: doPlace,
+      plants: !(HALF && n.l === 0) });
+    return true;
   }
 
   finish(n, res, mask = NO_FINER, doPlace = true) {
