@@ -35,6 +35,8 @@
     #digbar .bar { height: 6px; background: #10141c; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
     #digbar .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d99b43, #6ee7b7); transition: width 40ms linear; }
     #digToast { font-size: 11px; color: #a7f3d0; min-height: 15px; }
+    /* DIG hook (digging2.js): room for the real-rate line */
+    #digbar { width: min(560px, 92vw); } #digLabel { font-size: 12px; }
     #doorPrompt { display: none; position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%); padding: 6px 14px; background: rgba(18, 22, 30, 0.9); border: 1px solid #d6b272; border-radius: 999px; font-size: 12px; color: #f6e3ba; pointer-events: none; }
     #doorPrompt.open { display: block; }
     #minimapWrap { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(14, 18, 26, 0.86); border: 1px solid #39404d; border-radius: 14px; user-select: none; }
@@ -63,7 +65,7 @@
     <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–4 tools · L lantern · E doors · I bag · M map · G fly/walk · Esc frees mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · L lantern · E doors · I bag · M map · G fly/walk · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
   <div id="doorPrompt">Press E to open Door</div>
@@ -71,6 +73,7 @@
     <div id="digLabel">Dig / Fell — aim at ground or tree trunk</div>
     <div class="bar"><div class="fill" id="digFill"></div></div>
     <div id="digToast">Hold Left-click (or F) to dig/fell · Hold Right-click (or R) to pack earth</div>
+    <!-- DIG hook (digging2.js): digging and felling run in real time; tools 1-5, 5 = Earth Rite (placeholder spell) -->
   </div>
   <div id="invDrawer">
     <h2><span>Tools &amp; Pack</span><span id="activeToolLbl" class="dim">Bare Hands</span></h2>

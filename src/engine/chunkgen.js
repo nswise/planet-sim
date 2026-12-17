@@ -11,7 +11,7 @@ import { prepareCaves, caveFull } from './caves.js'; // LANDFORMS: caves, arches
 import { CH, MeshBuf, meshDual, parseMask } from './mesher.js'; // VOXEL: the mesher (VOXEL.md)
 import { Lattice } from './field.js';                            // VOXEL: planet-fixed height lattice
 import { WORKER_OPS, applyOps, OP } from './edits.js';           // VOXEL: digging
-import { mineralAt } from './minerals.js';                       // VOXEL: what a dug face shows
+import { mineralAt, dugLook } from './minerals.js';              // VOXEL: what a dug face shows (DIG: dugLook)
 
 export { CH };
 const TEX_P = 4096;              // texture coordinates wrap every 4096 m
@@ -209,12 +209,14 @@ export function buildChunk(shape, ox, oy, oz, s, opts = {}) {
         if (k > 0) {
           const mn = mineralAt(shape, wx, wy, wz);
           // soil, sand, gravel, rock channels: loose cover by kind, bedrock and ore as rock
-          const ch = mn === 2 || mn === 19 || mn === 21 ? 1 : mn === 3 ? 2 : mn === 1 || mn === 4 || mn === 18 ? 0 : 3;
+          // DIG: one table per MineralId (minerals.js DUG_LOOK), so new ids never break the look
+          const lk = dugLook(mn), ch = lk.ch;
           for (let q = 0; q < 4; q++) F.mat[vi * 4 + q] = F.mat[vi * 4 + q] * (1 - k) + (q === ch ? k : 0);
-          // Gothic & volcanic dug faces: dark volcanic basalt/obsidian/tuff, pale salt/ice, glowing tidal crystal tint
-          if (mn === 9 || mn === 10 || mn === 20) F.geo[vi * 4] = Math.max(F.geo[vi * 4], k);
-          else if (mn === 16) { F.col[vi * 3] = 0.25; F.col[vi * 3 + 1] = 0.65; F.col[vi * 3 + 2] = 0.72; }
-          else if (mn === 21 || mn === 17) { F.col[vi * 3] = 0.78; F.col[vi * 3 + 1] = 0.80; F.col[vi * 3 + 2] = 0.84; }
+          // Gothic & volcanic dug faces: dark volcanic basalt/obsidian/tuff (and coal, jet), pale salt/ice, glowing tidal crystal tint
+          if (lk.volc) F.geo[vi * 4] = Math.max(F.geo[vi * 4], k * lk.volc);
+          if (lk.col) { F.col[vi * 3] = lk.col[0]; F.col[vi * 3 + 1] = lk.col[1]; F.col[vi * 3 + 2] = lk.col[2]; }
+          // DIG: ore tints for ground.js, as 1 + weight in the vertex colour
+          if (lk.ore) { F.col[vi * 3] = 1 + k * lk.ore[0]; F.col[vi * 3 + 1] = 1 + k * lk.ore[1]; F.col[vi * 3 + 2] = 1 + k * lk.ore[2]; }
           F.bio[vi * 4] *= 1 - k; F.bio[vi * 4 + 1] *= 1 - k;
         }
       }

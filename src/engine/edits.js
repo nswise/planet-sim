@@ -225,7 +225,12 @@ export function measureOp(shape, field, op) {
       if (w <= 0) continue;
       const bk = (i >> 1) + 1024 * ((j >> 1) + 1024 * (k >> 1));
       let m = mcache.get(bk);
-      if (m === undefined) { m = mineralAt(shape, px, py, pz); if (m === 0) m = 1; mcache.set(bk, m); }
+      if (m === undefined) {
+        // DIG: the shape's own mineralAt when it has one (river bars, placer gold, salt flats, gothic covers)
+        m = typeof shape.mineralAt === 'function' ? shape.mineralAt(px, py, pz) : mineralAt(shape, px, py, pz);
+        if (m === 0) m = 1;
+        mcache.set(bk, m);
+      }
       removed[m] += w;
     } else added += inShape * (1 - occ) * dV;
   }

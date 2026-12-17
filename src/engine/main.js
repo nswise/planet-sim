@@ -8,6 +8,7 @@ import { R } from './planet.js';
 import { Terrain, LEVELS, NEAR_LEVEL } from './lod.js';
 import { ModifyTerrain } from './edits.js';
 import { MINERALS } from './minerals.js';
+import { DigController } from './digging2.js'; // DIG hook
 import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { Footprints } from './footprints.js';
@@ -186,57 +187,20 @@ let buildPad = false;
 const buildRay = new THREE.Raycaster();
 const buildAim = new THREE.Vector3();
 
-// ---------- interactive digging / felling (V) + RPG tool tiers (1-4) & bag (I) ----------
-const TOOLS = [
-  { id: 'hands',   key: '1', name: 'Bare Hands',     softMul: 1.0, rockMul: 1.0, treeMul: 1.0 },
-  { id: 'shovel',  key: '2', name: 'Iron Shovel',    softMul: 3.4, rockMul: 1.1, treeMul: 1.0 },
-  { id: 'pickaxe', key: '3', name: 'Stone Pickaxe',  softMul: 1.3, rockMul: 3.2, treeMul: 1.1 },
-  { id: 'axe',     key: '4', name: 'Woodcutter Axe', softMul: 1.0, rockMul: 1.0, treeMul: 3.6 },
-];
-let activeTool = TOOLS[0];
+// ---------- DIG hook (see digging2.js, digrates.js, pack.js): real-time digging & felling (V), tools 1-5, pack (I) ----------
+const dig = new DigController({
+  terrain, fallingTrees, $,
+  modifyWithPhysics: (c, r, op, fill) => modifyTerrainWithPhysics(c, r, op, fill),
+  modifyRaw: (c, r, op, fill) => ModifyTerrain(c, r, op, fill).then((res) => { minimap.invalidate(); return res; }),
+});
+const TOOLS = dig.tools;
 let invOpen = false;
 let digMode = false;
 let digHeld = 0; // 0 none, 1 subtract (dig/fell), 2 add (pack earth)
-let digProg = 0;
-let digBusy = false;
-const digInventory = {};
-const digRay = new THREE.Raycaster();
-const digHitPos = new THREE.Vector3();
-
-function renderInventory() {
-  const grid = $('toolGrid'), list = $('invList'), lbl = $('activeToolLbl');
-  if (lbl) lbl.textContent = activeTool.name;
-  if (grid) {
-    grid.innerHTML = '';
-    for (const tl of TOOLS) {
-      const b = document.createElement('button');
-      b.textContent = `${tl.key}. ${tl.name}`;
-      if (tl.id === activeTool.id) b.className = 'active';
-      b.onclick = () => selectTool(tl.id);
-      grid.appendChild(b);
-    }
-  }
-  if (list) {
-    const entries = Object.entries(digInventory).filter(([, v]) => v > 0.01);
-    if (!entries.length) {
-      list.className = 'dim';
-      list.textContent = 'Nothing gathered yet. Press V to dig earth or fell trees.';
-    } else {
-      list.className = '';
-      list.innerHTML = entries
-        .sort((a, b) => b[1] - a[1])
-        .map(([k, v]) => `<div><b>${k.charAt(0).toUpperCase() + k.slice(1)}</b>: ${k === 'timber' ? `${Math.round(v)} logs` : `${v.toFixed(2)} m³`}</div>`)
-        .join('');
-    }
-  }
-}
-function selectTool(idOrIdx) {
-  const found = typeof idOrIdx === 'number' ? TOOLS[idOrIdx] : TOOLS.find((t) => t.id === idOrIdx);
-  if (!found) return;
-  activeTool = found;
-  renderInventory();
-  if ($('digToast') && digMode) $('digToast').textContent = `Equipped ${activeTool.name}`;
-}
+const digInventory = dig.pack.items; // kg by item (pack.js), saved per planet
+function renderInventory() { dig.renderDrawer(invOpen); }
+function selectTool(idOrIdx) { dig.selectTool(idOrIdx); }
+// ---------- end DIG hook ----------
 function toggleInv(force) {
   invOpen = force !== undefined ? !!force : !invOpen;
   if (invOpen && buildMode) toggleBuild(false);
@@ -258,97 +222,14 @@ renderInventory();
 function toggleDig(force) {
   digMode = force !== undefined ? !!force : !digMode;
   if (digMode && buildMode) toggleBuild(false);
-  digHeld = 0; digProg = 0;
+  digHeld = 0;
+  dig.setActive(digMode); // DIG hook
   if ($('digbar')) $('digbar').classList.toggle('open', digMode);
   if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode || digMode);
   if ($('digBtn')) $('digBtn').classList.toggle('active', digMode);
-  if ($('digFill')) $('digFill').style.width = '0%';
 }
-function aimDigGround() {
-  digRay.set(new THREE.Vector3(0, 0, 0), F);
-  digRay.near = 0.5; digRay.far = 6.5;
-  const nearGround = [];
-  for (const n of terrain.shown) {
-    if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
-    const g = n.group.position, s = n.size;
-    if (g.x > 8 || g.x + s < -8 || g.y > 8 || g.y + s < -8 || g.z > 8 || g.z + s < -8) continue;
-    for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) nearGround.push(c);
-  }
-  const hits = nearGround.length ? digRay.intersectObjects(nearGround, false) : [];
-  if (!hits.length) return null;
-  digHitPos.copy(pos).add(hits[0].point);
-  const mn = terrain.shape && terrain.shape.mineralAt ? terrain.shape.mineralAt(digHitPos.x, digHitPos.y, digHitPos.z) : 1;
-  const info = MINERALS[mn] || MINERALS[1];
-  return { pos: digHitPos, mn, name: info.name, hardness: info.hardness, dist: hits[0].distance };
-}
-function stepDig(dt) {
-  if (!digMode || !terrain.ready) return;
-  const lbl = $('digLabel'), fill = $('digFill'), toast = $('digToast');
-  const active = digHeld || (keys.KeyF ? 1 : keys.KeyR ? 2 : 0);
-
-  // Check if aiming directly at a standing tree trunk first (when not packing earth)
-  const aimedTree = active !== 2 ? fallingTrees.findAimedTree(pos, F, 6.5) : null;
-  if (aimedTree) {
-    const dur = Math.max(0.75, Math.min(7.5, (1.8 + (aimedTree.T.H || 8) * 0.25) / activeTool.treeMul));
-    if (lbl) lbl.textContent = `Fell ${aimedTree.T.name || 'tree'} · ${activeTool.name} (${dur.toFixed(1)} s)`;
-    if (!active || digBusy) {
-      digProg = Math.max(0, digProg - dt * 2.5);
-      if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
-      return;
-    }
-    digProg += dt / dur;
-    if (fill) fill.style.width = `${Math.min(100, Math.round(digProg * 100))}%`;
-    if (digProg >= 1) {
-      digProg = 0;
-      const felled = fallingTrees.fellTree(aimedTree, H, { leaveStump: true });
-      if (felled) {
-        digInventory.timber = (digInventory.timber || 0) + felled.timberYield;
-        if (invOpen) renderInventory();
-        if (toast) toast.textContent = `Felled ${felled.species} (+${felled.timberYield} timber)`;
-      }
-    }
-    return;
-  }
-
-  const t = aimDigGround();
-  if (!t) {
-    digProg = 0;
-    if (fill) fill.style.width = '0%';
-    if (lbl) lbl.textContent = `${activeTool.name} — aim closer at ground or tree trunk`;
-    return;
-  }
-  const softGround = t.hardness <= 0.32;
-  const toolMul = active === 2 ? activeTool.softMul : (softGround ? activeTool.softMul : activeTool.rockMul);
-  const dur = Math.max(0.45, (active === 2 ? 1.4 : 1.2 + t.hardness * 4.4) / toolMul);
-  if (lbl) lbl.textContent = `${active === 2 ? 'Pack earth' : activeTool.name}: ${t.name} (${dur.toFixed(1)} s)`;
-  if (!active || digBusy) {
-    digProg = Math.max(0, digProg - dt * 2.5);
-    if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
-    return;
-  }
-  digProg += dt / dur;
-  if (fill) fill.style.width = `${Math.min(100, Math.round(digProg * 100))}%`;
-  if (digProg >= 1) {
-    digProg = 0;
-    digBusy = true;
-    const pCopy = t.pos.clone();
-    const isAdd = active === 2;
-    modifyTerrainWithPhysics(pCopy, isAdd ? 0.62 : 0.72, isAdd ? 'add' : 'subtract', isAdd ? 1 : 0).then((res) => {
-      digBusy = false;
-      if (isAdd) {
-        if (toast) toast.textContent = `Packed +${(res.added || 0).toFixed(2)} m³ earth`;
-      } else {
-        const parts = [];
-        for (const [k, v] of Object.entries(res.removedByName || {})) {
-          digInventory[k] = (digInventory[k] || 0) + v;
-          parts.push(`${v.toFixed(2)} m³ ${k}`);
-        }
-        if (invOpen) renderInventory();
-        if (toast) toast.textContent = parts.length ? `Dug ${parts.slice(0, 3).join(', ')}` : 'Cleared surface hollow';
-      }
-    }).catch(() => { digBusy = false; });
-  }
-}
+// DIG hook (see digging2.js): the dig mode's frame
+function stepDig(dt) { dig.step(dt, { pos, F, H, keys, held: digHeld }); }
 
 function renderBuilderPalette() {
   const catsEl = $('buildCats'), palEl = $('buildPalette');
@@ -497,6 +378,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2') selectTool(1);
   if (e.code === 'Digit3') selectTool(2);
   if (e.code === 'Digit4') selectTool(3);
+  if (e.code === 'Digit5') selectTool(4); // DIG hook: Earth Rite (placeholder spell)
   if (buildMode) {
     if (e.code === 'KeyQ') buildYaw -= (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
     if (e.code === 'KeyE') buildYaw += (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
@@ -894,3 +776,4 @@ window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, 
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;
+window.__moon.dig = dig; // DIG hook: dig.setDigSpeedMultiplier(x), dig.addDigBuff(id, { dig, fell, seconds }), dig.pack

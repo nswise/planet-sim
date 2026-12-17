@@ -519,6 +519,15 @@ const BODY = /* glsl */`
         * apD.w * (0.6 + 0.4 * n256);
   gNrm = normalize(nAcc);
   gRough = clamp(rough, puddleK > 0.05 ? 0.04 : 0.3, 1.0);
+  // DIG hook (see minerals.js DUG_LOOK): ore showing on dug faces (yellow: gold, sulphur;
+  // grey: galena, jet's sheen; red: cinnabar), kept to the photo's detail by its brightness
+  if (vOre.x + vOre.y + vOre.z > 0.004) {
+    float oL = clamp(dot(col, vec3(0.3, 0.59, 0.11)) * 3.0, 0.45, 1.6);
+    col = mix(col, vec3(0.62, 0.50, 0.14) * oL, clamp(vOre.x, 0.0, 1.0));
+    col = mix(col, vec3(0.30, 0.31, 0.33) * oL, clamp(vOre.y, 0.0, 1.0));
+    col = mix(col, vec3(0.52, 0.08, 0.06) * oL, clamp(vOre.z, 0.0, 1.0));
+    gRough = mix(gRough, 0.35, clamp(vOre.y + vOre.x * 0.5, 0.0, 1.0));
+  }
   diffuseColor.rgb = min(col, vec3(0.95));
 `;
 
@@ -540,8 +549,12 @@ export function groundMaterial(uCam, uWeather) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nattribute vec4 aBio;\nattribute vec4 aGeo;\nattribute vec3 aTex;\nuniform vec4 uCam;\nvarying vec4 vMat;\nvarying vec4 vBio;\nvarying vec4 vGeo;\nvarying vec3 vTex;\nvarying vec3 vNrmW;\nvarying vec3 vAbs;\nvarying float vDist;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vBio = aBio; vGeo = aGeo; vTex = aTex;\nvNrmW = normal;\n{ vec3 wRel = (modelMatrix * vec4(transformed, 1.0)).xyz; vDist = length(wRel); vAbs = uCam.xyz + wRel; }');
+    // DIG hook (see minerals.js DUG_LOOK): the ore tint rides in the vertex colour as 1 + weight
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n#ifndef USE_COLOR\nattribute vec3 color;\n#endif\nvarying vec3 vOre;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOre = max(color - 1.0, vec3(0.0));');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD)
+      .replace('#include <common>', '#include <common>\n' + HEAD + '\nvarying vec3 vOre;') // DIG: vOre
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
