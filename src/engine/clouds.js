@@ -158,37 +158,79 @@ void main() {
   vec2 nA = fbm2(p - drift * (t1 * P), fw, oct);
   vec2 nB = fbm2(p - drift * (t2 * P) + 31.7, fw, oct);
   vec2 n = nA * w1 + nB * (1.0 - w1);
+  // Ground-scale vs orbit-scale cloud detail:
+  // From orbit (alt > 60 km) use the macro planetary storm/band scale (f0 = 8..12).
+  // From the ground and flight (alt < 60 km) blend in real sky-scale cloud puffs,
+  // cumulus billows, altostratus waves, and high wind-streaked cirrus (2..20 km wide)
+  // so clouds are vividly visible overhead in every weather state.
+  float altCam = max(0.0, camR - Rm);
+  float groundF = 1.0 - smoothstep(18000.0, 90000.0, altCam);
+  float fLocal = layer < 0.5 ? 240.0 : layer < 1.5 ? 140.0 : 95.0;
+  vec3 pLoc = d * fLocal;
+  vec3 driftLoc = (wv.x * east + wv.y * north) / Rm * fLocal;
+  if (layer > 1.5 && dot(driftLoc, driftLoc) > 1e-20) {
+    vec3 wd2 = normalize(driftLoc);
+    pLoc -= wd2 * dot(pLoc, wd2) * 0.72;
+  }
+  vec2 nLoc = vec2(0.5);
+  if (groundF > 0.005) {
+    float fwL = length(fwidth(pLoc));
+    float tL1 = fract(flowT / 1800.0), tL2 = fract(flowT / 1800.0 + 0.5);
+    float wL1 = 1.0 - abs(2.0 * tL1 - 1.0);
+    vec2 lA = fbm2(pLoc - driftLoc * (tL1 * 1800.0) + 19.4, fwL, 7);
+    vec2 lB = fbm2(pLoc - driftLoc * (tL2 * 1800.0) + 57.1, fwL, 7);
+    nLoc = lA * wL1 + lB * (1.0 - wL1);
+  }
+  vec2 nMix = mix(n, n * 0.35 + nLoc * 0.65, groundF);
+
   vec3 st = storms(d);
-  float cover, nn, dark;
+  float cover, nn, dark, puff = nMix.y;
   if (layer < 0.5) {
     float sCov = max(c.r, st.x), cuCov = c.g;
-    float nSt = n.x * 0.75 + n.y * 0.25, nCu = n.y * 0.65 + n.x * 0.35;
-    float tS = mix(0.97, 0.05, sCov), tC = mix(0.98, 0.25, cuCov);
-    float dS = smoothstep(tS - 0.06, tS + 0.18, nSt), dC = smoothstep(tC - 0.04, tC + 0.12, nCu);
+    float sEff = mix(sCov, pow(clamp(sCov, 0.0, 1.0), 0.78), groundF);
+    float cEff = mix(cuCov, pow(clamp(cuCov, 0.0, 1.0), 0.72), groundF);
+    float nSt = nMix.x * 0.70 + nMix.y * 0.30;
+    float nCu = nMix.y * 0.62 + nMix.x * 0.38;
+    float tS = mix(0.92, 0.08, sEff), tC = mix(0.90, 0.22, cEff);
+    float dS = smoothstep(tS - 0.07, tS + 0.16, nSt), dC = smoothstep(tC - 0.06, tC + 0.14, nCu);
     nn = max(dS, dC);
     cover = max(sCov, cuCov);
-    dark = clamp(sCov * 0.7 + cuCov * 0.9 + st.x * 0.4, 0.0, 1.0);
+    dark = clamp(sCov * 0.72 + cuCov * 0.85 + st.x * 0.45, 0.0, 1.0);
   } else if (layer < 1.5) {
     float m = max(c.b, st.y);
-    float t = mix(0.97, 0.05, m);
-    nn = smoothstep(t - 0.06, t + 0.18, n.x * 0.6 + n.y * 0.4);
-    cover = m; dark = m * 0.6;
+    float mEff = mix(m, pow(clamp(m, 0.0, 1.0), 0.74), groundF);
+    float t = mix(0.88, 0.10, mEff);
+    nn = smoothstep(t - 0.08, t + 0.18, nMix.x * 0.58 + nMix.y * 0.42);
+    cover = m; dark = m * 0.55;
   } else {
     float h = max(c.a, st.z);
-    float t = mix(0.97, 0.1, h);
-    nn = smoothstep(t - 0.08, t + 0.2, n.x * 0.5 + n.y * 0.5);
-    cover = h; dark = 0.1;
+    float hEff = mix(h, pow(clamp(h, 0.0, 1.0), 0.75), groundF);
+    float t = mix(0.88, 0.14, hEff);
+    nn = smoothstep(t - 0.09, t + 0.20, nMix.x * 0.48 + nMix.y * 0.52);
+    cover = h; dark = 0.08;
   }
-  if (nn < 0.003) discard;
-  // light: daylight where the sun is up over that spot; sunset tints
-  float sh = dot(d, sunDir);
-  float lit = smoothstep(-0.06, 0.1, sh);
-  vec3 sunCol = mix(vec3(1.0, 0.55, 0.32), vec3(1.0), smoothstep(0.02, 0.25, sh));
+  if (nn < 0.004) discard;
+  // Soft horizon fade when seen from below so distant clouds melt naturally into sky haze
   bool below = camR < vR;
-  // from below: thick parts dark, thin edges bright, lumpy with the fine noise
-  vec3 col = below ? mix(vec3(0.93, 0.94, 0.96), vec3(0.3, 0.32, 0.37), clamp(dark * nn * (0.55 + 0.9 * n.x), 0.0, 1.0)) * (0.8 + 0.35 * n.y)
-                   : vec3(0.82 + 0.18 * nn);
-  col = col * (sunCol * lit) + vec3(0.02, 0.025, 0.04);
+  float viewEl = below ? max(0.0, dot(normalize(vFogRel), normalize(apA.xyz))) : 1.0;
+  float horizFade = below ? smoothstep(0.015, 0.16, viewEl) : 1.0;
+  if (horizFade < 0.004) discard;
+
+  // Sun, giant-moonlight, sunset, and blood-eclipse cloud lighting
+  float sh = dot(d, sunDir);
+  float lit = smoothstep(-0.08, 0.12, sh);
+  float fwdSun = pow(max(dot(normalize(vFogRel), sunDir), 0.0), 5.0) * lit;
+  vec3 sunCol = mix(vec3(1.15, 0.52, 0.26), vec3(1.18, 1.16, 1.12), smoothstep(0.0, 0.26, sh));
+  // From below: crisp sunlit silver-white edges, shadowed puffy undersides; from above: bright cloud tops
+  float shade = clamp(dark * nn * (0.45 + 0.75 * nMix.x), 0.0, 0.85);
+  vec3 baseC = below
+    ? mix(vec3(0.98, 0.99, 1.02), vec3(0.32, 0.36, 0.43), shade) * (0.88 + 0.24 * puff)
+    : vec3(0.86 + 0.16 * nn);
+  vec3 col = baseC * (sunCol * lit * (1.0 - apD.z * 0.85))
+           + baseC * (vec3(0.04, 0.048, 0.07) + vec3(0.10, 0.11, 0.15) * apD.y)
+           + baseC * vec3(0.45, 0.06, 0.03) * apD.z;
+  // Silver lining glow toward the sun
+  if (below) col += sunCol * fwdSun * (1.0 - shade * 0.7) * 0.42 * (1.0 - apD.z);
   // lightning: from below the whole cloud lights up; from above, flickers in thunderheads
   if (layer < 0.5) {
     col += flash * vec3(0.8, 0.85, 1.0) * nn;
@@ -196,8 +238,10 @@ void main() {
     float fl = step(0.992, h13(floor(d * 700.0) + floor(realT * 7.0))) * storm;
     col += fl * vec3(1.6, 1.7, 2.0);
   }
-  gl_FragColor = vec4(col, nn * opacity);
-  #include <fog_fragment>
+  // Tone-map clouds with apGrade (light aerial haze only so high clouds stay crisp against blue sky)
+  vec3 lin = below ? mix(col, apHaze(col, vFogRel), 0.35 * (1.0 - smoothstep(0.05, 0.35, viewEl))) : col;
+  vec3 outCol = sRGBTransferOETF(vec4(apGrade(lin), 1.0)).rgb;
+  gl_FragColor = vec4(outCol, nn * opacity * horizFade);
 }`;
 
 export class Clouds {

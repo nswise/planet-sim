@@ -101,6 +101,14 @@
    - **Exact 1:1 Cut Stump Sizing & Bark/Growth-Ring Look (`fallingtrees.js`):** Measured the true trunk cut-line radius directly from each tree's bark geometry (`y = 0.18..1.05`) instead of using the wide aim-assist radius, and replaced the oversized flat brown disc with a bark-textured cylinder (cloning the tree's real bark material) topped with a procedural concentric growth-ring cut-wood cap. Also fixed height double-scaling so tall redwoods tumble at realistic speed and offset the falling trunk cleanly past the stump top.
    - **Fixed Undermined Trees Staying Upright / Dropping Straight Down Holes (`fallingtrees.js`, `plants.js`, `collision.js`, `main.js`):** Snapshotted nearby standing trees *before* `ModifyTerrain('subtract')` runs, expanded root-ring drop & horizontal cut checks (`<= rad + 0.95 m` or root-ring drop `>= 0.20 m`), and changed `felledZones` suppression in `plants.js` and `collision.js` from a 0.9 m 3D sphere to a horizontal column match (`r = 1.25 m`, `|radial| < 18 m`) so remeshed dug craters never respawn an upright tree at the bottom of a pit.
 
+15. **GPU Verification of Claude Duet's Wave (`9b9e6fc`) + Ground Sky Clouds Fix:**
+   - **Verified Claude duet's `claude/craft-physics-stream` live on RTX GPU (zero WebGL/shader errors!):**
+     - Merged `origin/claude/craft-physics-stream` cleanly (`165/165` unit tests pass).
+     - Tested **Ithrax the Giant** (`giant.js`, `giantlook.js`, `starfield.js`, `ringfall.js`) in full night (`verify_gpu_giant_night.png`) and total blood-eclipse Wink (`verify_gpu_giant_wink.png`): Eye of Ithrax with dark pupil & ochre iris, churning dark bands, bone rings & shadows, blazing crimson-gold Wink eclipse halo, crisp 5,000-star field, aurora, Gloam meter & motes all compiled and rendered cleanly at `0.1 ms` main-thread cost with zero warnings.
+   - **Fixed Invisible Ground Sky Clouds (`src/engine/clouds.js`):**
+     - Root cause: macro planetary noise scale (`f0 = 8..12`) created `~300 km` wide cells, so from ground altitude (`< 20 km`), the visible sky dome spanned only `0.03` noise units — leaving the sky completely empty blue in partly-cloudy weather (`sMid=0.22`) or flat uniform haze, further washed out by full sea-level `apHaze`.
+     - Added a seamless sky-scale ground detail noise layer (`fLocal = 240 / 140 / 95`) blended smoothly below `90 km` altitude (`groundF`), perceptual coverage thresholds, horizon melt (`horizFade`), sunlit silver linings, giant-lit night tint, and blood-eclipse red tint while keeping the orbital cloud view (`alt > 90 km`) 100% preserved. Visually verified both ground sky clouds (`verify_gpu_sky_clouds.png`) and orbit (`verify_gpu_orbit_clouds.png`).
+
 ## Handover Brief for Claude Duet (2026-12-17, post-`847bf54`)
 
 ### Baseline & Invariants to Preserve
