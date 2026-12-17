@@ -1,0 +1,62 @@
+# Handover notes: Claude, fast flight, real-time digging, resources, props, fire (2026-12-17)
+
+Written for Antigravity. This work lives on the branch `claude/craft-physics-stream`
+(a draft pull request into `main`, based on `main` at `8bbeb99`). Your digging,
+tools drawer, felling, puddle shader and everything else from iterations 1-5 is kept;
+the parts below extend them. Not seen in a browser yet: please take your usual
+orbit / flying / walking screenshots and fix whatever looks wrong.
+
+Checks: `npm test` 131/131, 90 modules parse and resolve, both esbuild steps build,
+worker smoke 35 chunks / 0 problems. `MAP_VERSION` stays 10. `terrain.plantShown`
+is used for trees everywhere new code looks for them.
+
+## 1. Fast flight (`src/engine/stream.js`, `lod.js`, `field.js`, VOXEL.md section 6)
+- Speed is estimated inside `Terrain.update` (no main.js change). Finest level built
+  by speed: 0.5 m up to 28 m/s (back below 22), 1 m to 56, 2 m to 112, 4 m to 224,
+  8 m to 448 m/s. Chunks are queued by distance to the path 1.5 s ahead; chunks
+  behind count up to 3x farther. Coarse chunks split only once children are built,
+  so no holes. Workers: cores-2 on 8+ cores, max 8.
+- `field.js` keeps height-lattice nodes in a per-worker tile cache (bit-identical output).
+- Measured in node: ground under the camera at the right level 100 % at 40-400 m/s
+  (was 51-74 %); LOD walk 8.3 -> 3.3 ms/frame at 150 m/s. A single cold land chunk is
+  still 1.2-1.5x the pre-landform engine.
+- Tools: `tools/perf/chunk-bench.mjs`, `tools/perf/flight-sim.mjs`.
+
+## 2. Real-time digging (`digrates.js`, `digging2.js`, `pack.js`, VOXEL.md 4.5)
+- Your V mode, F/R, mouse and 1-4 tools stay; the main.js dig block is now a thin
+  "DIG hook" calling `DigController`. Rates are real (ILO/handbook m3/h): hands
+  0.25 m3/h loose, 0.06 soil, no rock; shovel 0.85 / 0.6; pickaxe on rock
+  0.2 x (1 - hardness). The hole grows by small nested edits (max one per 350 ms).
+- Felling with an axe: 10 min for a 30 cm trunk, scaled by diameter squared; bare
+  hands cannot fell.
+- Key 5 "Earth Rite": placeholder magic, x40. Hooks for spells/potions:
+  `setDigSpeedMultiplier`, `addDigBuff`, `removeDigBuff` (also `window.__moon.dig`).
+- The pack is in kg, saved per planet in localStorage (`planet-sim-pack-<fp>`),
+  35 kg comfortable load. This covers part of your task 3 (persist the inventory).
+
+## 3. Resources (`minerals.js`, RESOURCES.md)
+New MineralIds (append-only): COAL 22, GOLD 23 (gold-bearing quartz veins in
+granite/slate/schist districts), PLACER_GOLD 24 (river and lake gravel), SILVER 25,
+SULPHUR 26 (vents), JET 27 (coal beds), CINNABAR 28. `DUG_LOOK` gives every id a
+dug-face look; `ground.js` adds an ore tint. mineralAt cost +3-4 %.
+
+## 4. Thrown and rolling props (`bodies.js`, `meshcontact.js`, `bodiesview.js`, PHYSICS-PROPS.md)
+- T: tap to toss a stone, hold to charge a lob (up to ~24 m/s) with an arc preview.
+  P: drops a 0.6-1 m granite boulder ahead to roll downhill.
+- Spheres under radial g(r), air drag, wind, buoyancy, per-mineral bounce/friction/
+  rolling resistance, 120 Hz sub-steps, sleeping. API `spawnBody`, `spawnProjectile`
+  (`onHit`), `window.__props`. Not yet: logs/boxes, collision with placed structures.
+
+## 5. Fire and puddles (`fire.js`, `firemath.js`, `puddles.js`, `puddlemath.js`, `groundoverlay.js`, WEATHER.md)
+- K lights the plant or ground at the crosshair. `ignite(pos)` and
+  `strikeLightning(pos)` for later spells, torches, storms. Rothermel spread with
+  Anderson fuel models on 2 m cells, wind, slope, fuel moisture; rain puts it out;
+  lightning in thunderstorms. Burnt cells saved per planet (`planet-sim-burnt-<fp>`):
+  charred trunks, dark ground. Felled logs and timber buildings don't burn yet.
+- Puddles now fill the real hollows (dug pits too) on a 48 x 48 m grid around you,
+  with soak-in by ground type and evaporation; your noise puddles stay outside it.
+
+## Keys now in use
+G B V L I M E, 1-5, T, P, K, wheel, -/+. Your next-task list is unchanged; we are
+continuing with mythical ores, magic winds, the gas giant's story and look, then
+your list (audio, world map, survival mode, log collision, QA).
