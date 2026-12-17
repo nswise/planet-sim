@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { R } from './planet.js';
 import { Terrain, LEVELS, NEAR_LEVEL } from './lod.js';
 import { ModifyTerrain } from './edits.js';
+import { MINERALS } from './minerals.js';
 import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
@@ -155,8 +156,84 @@ let buildCat = 'Buildings';
 let buildPrefab = 'cottage_small';
 let buildYaw = 0;
 let buildSnap = true;
+let buildPad = false;
 const buildRay = new THREE.Raycaster();
 const buildAim = new THREE.Vector3();
+
+// ---------- interactive bare-hand digging (V) ----------
+let digMode = false;
+let digHeld = 0; // 0 none, 1 subtract (dig), 2 add (pack earth)
+let digProg = 0;
+let digBusy = false;
+const digInventory = {};
+const digRay = new THREE.Raycaster();
+const digHitPos = new THREE.Vector3();
+function toggleDig(force) {
+  digMode = force !== undefined ? !!force : !digMode;
+  if (digMode && buildMode) toggleBuild(false);
+  digHeld = 0; digProg = 0;
+  if ($('digbar')) $('digbar').classList.toggle('open', digMode);
+  if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode || digMode);
+  if ($('digBtn')) $('digBtn').classList.toggle('active', digMode);
+  if ($('digFill')) $('digFill').style.width = '0%';
+}
+function aimDigGround() {
+  digRay.set(new THREE.Vector3(0, 0, 0), F);
+  digRay.near = 0.5; digRay.far = 6.5;
+  const nearGround = [];
+  for (const n of terrain.shown) {
+    if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
+    const g = n.group.position, s = n.size;
+    if (g.x > 8 || g.x + s < -8 || g.y > 8 || g.y + s < -8 || g.z > 8 || g.z + s < -8) continue;
+    for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) nearGround.push(c);
+  }
+  const hits = nearGround.length ? digRay.intersectObjects(nearGround, false) : [];
+  if (!hits.length) return null;
+  digHitPos.copy(pos).add(hits[0].point);
+  const mn = terrain.shape && terrain.shape.mineralAt ? terrain.shape.mineralAt(digHitPos.x, digHitPos.y, digHitPos.z) : 1;
+  const info = MINERALS[mn] || MINERALS[1];
+  return { pos: digHitPos, mn, name: info.name, hardness: info.hardness, dist: hits[0].distance };
+}
+function stepDig(dt) {
+  if (!digMode || !terrain.ready) return;
+  const t = aimDigGround();
+  const lbl = $('digLabel'), fill = $('digFill'), toast = $('digToast');
+  if (!t) {
+    digProg = 0;
+    if (fill) fill.style.width = '0%';
+    if (lbl) lbl.textContent = 'Bare-hand dig — aim closer at ground (<=6.5 m)';
+    return;
+  }
+  const dur = digHeld === 2 ? 1.4 : 1.2 + t.hardness * 4.4; // bare hands: soft soil ~1.5 s, hard granite ~5 s
+  if (lbl) lbl.textContent = `${digHeld === 2 ? 'Packing earth' : 'Bare-hand dig'}: ${t.name} (${dur.toFixed(1)} s)`;
+  const active = digHeld || (keys.KeyF ? 1 : keys.KeyR ? 2 : 0);
+  if (!active || digBusy) {
+    digProg = Math.max(0, digProg - dt * 2.5);
+    if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
+    return;
+  }
+  digProg += dt / dur;
+  if (fill) fill.style.width = `${Math.min(100, Math.round(digProg * 100))}%`;
+  if (digProg >= 1) {
+    digProg = 0;
+    digBusy = true;
+    const pCopy = t.pos.clone();
+    const isAdd = active === 2;
+    ModifyTerrain(pCopy, isAdd ? 0.62 : 0.72, isAdd ? 'add' : 'subtract', isAdd ? 1 : 0).then((res) => {
+      digBusy = false;
+      if (isAdd) {
+        if (toast) toast.textContent = `Packed +${(res.added || 0).toFixed(2)} m³ earth`;
+      } else {
+        const parts = [];
+        for (const [k, v] of Object.entries(res.removedByName || {})) {
+          digInventory[k] = (digInventory[k] || 0) + v;
+          parts.push(`${v.toFixed(2)} m³ ${k}`);
+        }
+        if (toast) toast.textContent = parts.length ? `Dug ${parts.slice(0, 3).join(', ')}` : 'Cleared surface hollow';
+      }
+    }).catch(() => { digBusy = false; });
+  }
+}
 
 function renderBuilderPalette() {
   const catsEl = $('buildCats'), palEl = $('buildPalette');
@@ -185,10 +262,12 @@ function updateBuildCount() {
   if (el) el.textContent = `${worldObjects.items.length} placed`;
 }
 worldObjects.onChange = updateBuildCount;
+worldObjects.onRegistry = () => { if (buildMode) renderBuilderPalette(); };
 function toggleBuild(force) {
   buildMode = force !== undefined ? !!force : !buildMode;
+  if (buildMode && digMode) toggleDig(false);
   if ($('builder')) $('builder').classList.toggle('open', buildMode);
-  if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode);
+  if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode || digMode);
   if ($('buildBtn')) $('buildBtn').classList.toggle('active', buildMode);
   if (!buildMode) worldObjects.setGhost(null, null, 0);
   else renderBuilderPalette();
@@ -226,7 +305,14 @@ function aimBuildTarget() {
 function placeAimedBuild() {
   if (!buildMode || !worldObjects.ghostPose) return;
   const gp = worldObjects.ghostPose;
-  worldObjects.place(gp.prefab, gp.pos, gp.yaw);
+  const inst = worldObjects.place(gp.prefab, gp.pos, gp.yaw);
+  // Optional ground-pad flattening: carve a gentle flat terrace around buildings/foundations!
+  if (buildPad && inst && inst.def.clearRadius >= 2.2) {
+    const rad = Math.min(6.0, inst.def.clearRadius * 0.9);
+    const up = gp.pos.clone().normalize();
+    ModifyTerrain(gp.pos.clone().addScaledVector(up, rad * 0.55), { x: rad, y: rad * 0.55, z: rad }, 'subtract', 0, 'box');
+    ModifyTerrain(gp.pos.clone().addScaledVector(up, -0.85), { x: rad * 0.95, y: 0.85, z: rad * 0.95 }, 'add', 1, 'box');
+  }
 }
 function deleteAimedBuild() {
   if (!buildMode) return;
@@ -234,11 +320,26 @@ function deleteAimedBuild() {
   if (t.hitObjId) worldObjects.remove(t.hitObjId);
 }
 if ($('buildBtn')) $('buildBtn').onclick = () => toggleBuild();
+if ($('digBtn')) $('digBtn').onclick = () => toggleDig();
 if ($('closeBuildBtn')) $('closeBuildBtn').onclick = () => toggleBuild(false);
 if ($('snapBtn')) $('snapBtn').onclick = () => {
   buildSnap = !buildSnap;
   $('snapBtn').classList.toggle('active', buildSnap);
   $('snapBtn').textContent = `Snap: ${buildSnap ? 'ON' : 'OFF'} (R)`;
+};
+if ($('padBtn')) $('padBtn').onclick = () => {
+  buildPad = !buildPad;
+  $('padBtn').classList.toggle('active', buildPad);
+  $('padBtn').textContent = `Pad: ${buildPad ? 'ON' : 'OFF'}`;
+};
+if ($('saveBpBtn')) $('saveBpBtn').onclick = () => {
+  const bp = worldObjects.saveGroupAsBlueprint(null, pos, headingYaw(), 28);
+  if (bp) {
+    buildCat = 'Buildings';
+    buildPrefab = bp.id;
+    renderBuilderPalette();
+    if ($('buildStatus')) $('buildStatus').textContent = `Saved "${bp.name}" (${bp.parts.length} pieces) — ready to stamp anywhere!`;
+  } else if ($('buildStatus')) $('buildStatus').textContent = 'Place pieces within 28 m first to save a group blueprint.';
 };
 if ($('undoBtn')) $('undoBtn').onclick = () => worldObjects.undo();
 if ($('clearBuildBtn')) $('clearBuildBtn').onclick = () => worldObjects.clearAll();
@@ -267,6 +368,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyB') toggleBuild();
+  if (e.code === 'KeyV') toggleDig();
   if (buildMode) {
     if (e.code === 'KeyQ') buildYaw -= (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
     if (e.code === 'KeyE') buildYaw += (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
@@ -284,9 +386,15 @@ renderer.domElement.addEventListener('mousedown', (e) => {
     else if (e.button === 2) deleteAimedBuild();
     return;
   }
+  if (document.pointerLockElement === renderer.domElement && digMode) {
+    if (e.button === 0) digHeld = 1;
+    else if (e.button === 2) digHeld = 2;
+    return;
+  }
   if (e.button === 0) renderer.domElement.requestPointerLock();
 });
-renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode) e.preventDefault(); });
+addEventListener('mouseup', () => { digHeld = 0; });
+renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode || digMode) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
   yawIn += e.movementX * 0.0022;
@@ -458,6 +566,7 @@ function step() {
     worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
   }
   worldObjects.update(pos);
+  stepDig(dt);
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
 
@@ -588,6 +697,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain };
+window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain, inventory: digInventory };
 window.__modifyTerrain = ModifyTerrain;
 window.__worldObjects = worldObjects;
+window.__inventory = digInventory;

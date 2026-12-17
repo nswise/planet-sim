@@ -30,6 +30,11 @@
     #crosshair::before { left: 6px; top: 0; width: 2px; height: 14px; }
     #crosshair::after { left: 0; top: 6px; width: 14px; height: 2px; }
     #crosshair.open { display: block; }
+    #digbar { display: none; position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: 280px; padding: 9px 13px; background: rgba(18, 22, 30, 0.9); border: 1px solid #39404d; border-radius: 10px; text-align: center; pointer-events: none; }
+    #digbar.open { display: block; }
+    #digbar .bar { height: 6px; background: #10141c; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
+    #digbar .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d99b43, #6ee7b7); transition: width 40ms linear; }
+    #digToast { font-size: 11px; color: #a7f3d0; min-height: 15px; }
   </style>
 </head>
 <body>
@@ -39,17 +44,23 @@
     <h1>The moon, full size</h1>
     <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
-    <div class="row"><button id="buildBtn">Build (B)</button><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
+    <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
+    <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space up / jump · C down · Shift faster · B world builder · G fly/walk · Esc frees the mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space up / jump · C down · Shift faster · B world builder · V bare-hand dig · G fly/walk · Esc frees the mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
+  </div>
+  <div id="digbar">
+    <div id="digLabel">Bare-hand digging — aim at ground (&le;6 m)</div>
+    <div class="bar"><div class="fill" id="digFill"></div></div>
+    <div id="digToast">Hold Left-click (or F) to dig · Hold Right-click (or R) to pack earth</div>
   </div>
   <div id="builder">
     <h2><span>World Builder</span><span id="buildCount" class="dim">0 placed</span></h2>
     <div class="cats" id="buildCats"></div>
     <div class="palette" id="buildPalette"></div>
-    <div class="row"><button id="snapBtn" class="active">Snap: ON (R)</button><button id="undoBtn">Undo</button></div>
-    <div class="row"><button id="exportBtn">Export JSON</button><button id="importBtn">Import JSON</button></div>
+    <div class="row"><button id="snapBtn" class="active">Snap: ON (R)</button><button id="padBtn">Pad: OFF</button><button id="undoBtn">Undo</button></div>
+    <div class="row"><button id="saveBpBtn">Save Group</button><button id="exportBtn">Export JSON</button><button id="importBtn">Import JSON</button></div>
     <div class="row"><button id="clearBuildBtn">Clear All</button><button id="closeBuildBtn">Close (B)</button></div>
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
     <div class="help" id="buildStatus">Aim &amp; Left-click (or F) to place · Q / E rotate · Right-click or X delete aimed · R toggle socket snap · Esc free mouse to pick another piece.</div>

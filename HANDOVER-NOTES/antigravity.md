@@ -67,15 +67,21 @@
    - **Local tidal quakes wired (`weatherhook.js`):** Passes `[U.x, U.y, U.z]` observer direction into `W.events.update` and applies a subtle decaying camera ground-tremor shake on local `M >= 3` tidal quakes.
    - **Added `MineralId.SALT` (id 21, append-only) & gothic dug faces (`minerals.js`, `dry-util.js`, `dry-desert.js`, `chunkgen.js`, `tests/landforms-drylands.test.mjs`):** Salt flats now report `SALT` instead of `CLAY`, and dug faces expose volcanic/basalt/obsidian rock, pale salt/ice, and cyan-tinted tidal crystal. All 73 unit tests pass.
 
-## What is still open / suggested next steps
+10. **Iteration 2 (Interactive Bare-Hand Digging, River Bridges, Gothic Ruins, Flickering Lights & Custom Blueprints):**
+   - **Interactive Slow Bare-Hand Digging (`main.js`, `world.html`):** Added `V` key / `Dig (V)` toggle + bottom-center `#digbar` HUD progress bar and toast. Raycasts `<= 6.5 m` onto nearby terrain (`NEAR_LEVEL`), queries `mineralAt` & `MINERALS[mn].hardness` for realistic slow bare-hand dig duration (`1.2 + hardness * 4.4` s), carves persistent `ModifyTerrain` hollows (Left-click or `F`) or packs earthen mounds (Right-click or `R`), and tallies excavated materials into `window.__inventory`.
+   - **Ground-Pad Flattening (`Pad: ON/OFF` in World Builder):** Optional toggle that grades a flat building pad (`ModifyTerrain` box subtract above + fill below) when placing structures on uneven hills.
+   - **New Dark-Fantasy / RPG Modular Prefabs (`worldobjects.js`):** Added `stone_bridge` (10×3.2 m arched gothic stone bridge with deep river piers & walkable deck colliders), `timber_bridge` (8×2.8 m walkable plank footbridge), `ruin_arch` (4.2×4.0 m walkable gothic pointed archway), and `ritual_altar` (obsidian altar with glowing eldritch runes & turquoise `PointLight`).
+   - **Live Flickering Lights (`worldobjects.js`):** Fire pits, lanterns, candles, and eldritch altars now softly flicker in `worldObjects.update(cam)` within 80 m.
+   - **Custom Blueprint Grouping (`worldobjects.js`, `main.js`, `world.html`):** Added `Save Group` (`saveGroupAsBlueprint`) to capture any multi-piece cluster within 28 m as a reusable composite blueprint saved in `localStorage` (`planet-sim-blueprints`).
+   - Visually verified in headless Edge (RTX GPU): real 0.5 m dug pit (`2.95 m³ soil`), packed mound (`1.07 m³`), arched stone bridge, gothic ruin arch, glowing ritual altar, fire pit glow, and blueprint grouping (`bpParts: 4`). All 73 tests pass.
 
-1. **Remaining Blender species & small plants**
-   - Rebuild the remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `dwarfshrub`) with the new denser `cards.py` recipe if desired, and add dedicated models for `jungle`, `redwood`, `cypress`, `olive`, `juniper`, `treefern`, and `cactus`.
-   - Build `blender-v1` sculpted rock models into `assets/rocks/` (`ROCKS.md` contract) — `pack-rocks.mjs` is already wired into `npm run build:world`.
-   - Build `blender-v1` small undergrowth models (ferns, grass, bilberry, reeds, fallen logs) to replace `plants-v0` `small.glb`.
+## What is still open / next in Iteration 3
 
-2. **Remaining `PACK.md` gaps**
-   - **Landforms (`tectonics.js`, `LANDFORMS.md`):** add `tidal`, `quakeRate`, `quakeMax`, `vents`, `geotherm`, `ash` map layers (bump `MAP_VERSION` in `mapcache.js` when adding these!), gothic landform profiles (`aLand`: basalt columns, obsidian ridges, slate cliffs, ash steppes, peat bogs, geothermal valleys), and vector river splines (`rivers.js`).
-   - **Digging UI & tools:** `ModifyTerrain` is wired and persisted in IndexedDB, but needs player-facing slow bare-hand digging interaction (click/hold with progress, rock pickup).
-   - **Caves:** add cave-wall lighting/ambient darkening and sea-cave flora (`ASSETS.md`), and verify seam continuity on chunks straddling cube edges (`VOXEL.md` §5).
-   - **Browser QA gate:** run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision, VRAM budget (`<= 5 GB`), and 60 FPS frame-time budget (`<= 4 ms` main-thread planet time).
+1. **Iteration 3 (in progress):**
+   - Polar sea ice shader transition for freezing high-latitude oceans.
+   - Live geothermal geyser steam plumes & hot-spring mist driven by `dry-thermal.js` + `events.js`.
+   - Cave & roofed building interior ambient darkening so fire pits, lanterns, and eldritch altars shine dramatically.
+   - Wave 2 Poly Haven CC0 3D dark-fantasy/horror props (chandeliers, wall sconces, hanging cages, ladders, shields, ancient tomes, barrels, stools, tree stumps).
+2. **Later:**
+   - Remaining Blender broadleaf/small undergrowth species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`, `small.glb`).
+   - Full browser QA gate (`node tools/qa/browser-probe.mjs all --gpu`).

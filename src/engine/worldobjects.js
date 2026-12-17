@@ -277,6 +277,85 @@ function buildWoodenCrate() {
   return g;
 }
 
+function buildStoneBridge() {
+  const g = new THREE.Group(), M = getMats();
+  // 10 m long x 3.2 m wide gently arched gothic stone river bridge with deep piers
+  const segs = [
+    { z: -4.0, y: 0.18, rx: -0.14 },
+    { z: -2.0, y: 0.50, rx: -0.10 },
+    { z: 0.0, y: 0.66, rx: 0.0 },
+    { z: 2.0, y: 0.50, rx: 0.10 },
+    { z: 4.0, y: 0.18, rx: 0.14 },
+  ];
+  for (const s of segs) {
+    addBox(g, M.stone, 3.2, 0.42, 2.25, 0, s.y, s.z, s.rx, 0, 0);
+    // Low weathered stone side parapets
+    addBox(g, M.darkStone, 0.32, 0.88, 2.25, -1.48, s.y + 0.58, s.z, s.rx, 0, 0);
+    addBox(g, M.darkStone, 0.32, 0.88, 2.25, 1.48, s.y + 0.58, s.z, s.rx, 0, 0);
+  }
+  // Deep stone abutment piers reaching down into riverbeds (-3.5 m)
+  for (const pz of [-4.4, -2.2, 2.2, 4.4]) {
+    addBox(g, M.darkStone, 3.3, 3.8, 0.72, 0, -1.7, pz);
+  }
+  // Corner stone bollards
+  for (const sx of [-1.48, 1.48]) for (const sz of [-4.95, 4.95]) {
+    addBox(g, M.darkStone, 0.48, 1.25, 0.48, sx, 0.62, sz);
+  }
+  return g;
+}
+
+function buildTimberBridge() {
+  const g = new THREE.Group(), M = getMats();
+  // 8 m long x 2.8 m wide timber plank footbridge with log side rails & river pilings
+  for (let i = -8; i <= 8; i++) {
+    const z = i * 0.46;
+    const arch = 0.28 * Math.cos((i / 9) * Math.PI * 0.5);
+    addBox(g, M.plank, 2.75, 0.12, 0.40, 0, 0.22 + arch, z);
+  }
+  // Heavy longitudinal stringer beams
+  for (const sx of [-1.15, 0, 1.15]) addBox(g, M.timber, 0.22, 0.24, 8.2, sx, 0.16, 0);
+  // Handrail posts & top rails + pilings into riverbed
+  for (const sx of [-1.32, 1.32]) {
+    addBox(g, M.timber, 0.12, 0.12, 8.2, sx, 1.15, 0);
+    for (const pz of [-3.9, -1.95, 0, 1.95, 3.9]) {
+      addBox(g, M.timber, 0.16, 1.15, 0.16, sx, 0.65, pz);
+      addCyl(g, M.timber, 0.14, 0.16, 3.6, 7, sx * 0.92, -1.65, pz);
+    }
+  }
+  return g;
+}
+
+function buildRuinArch() {
+  const g = new THREE.Group(), M = getMats();
+  // 4.2 m wide x 4.0 m tall weathered gothic pointed stone arch (walkable open center!)
+  for (const sx of [-1.85, 1.85]) {
+    addBox(g, M.darkStone, 0.82, 0.42, 0.82, sx, 0.21, 0);
+    addBox(g, M.stone, 0.64, 2.85, 0.64, sx, 1.82, 0);
+    addBox(g, M.darkStone, 0.78, 0.26, 0.78, sx, 3.28, 0);
+  }
+  // Pointed gothic voussoir arch ribs + keystone
+  addBox(g, M.stone, 1.95, 0.55, 0.62, -0.95, 3.62, 0, 0, 0, 0.34);
+  addBox(g, M.stone, 1.95, 0.55, 0.62, 0.95, 3.62, 0, 0, 0, -0.34);
+  addBox(g, M.darkStone, 0.56, 0.78, 0.72, 0, 3.92, 0);
+  return g;
+}
+
+function buildRitualAltar(withLight = true) {
+  const g = new THREE.Group(), M = getMats();
+  addBox(g, M.darkStone, 2.4, 0.28, 1.6, 0, 0.14, 0);
+  addBox(g, M.obsidian, 1.7, 0.78, 0.92, 0, 0.66, 0);
+  addBox(g, M.obsidian, 2.05, 0.18, 1.18, 0, 1.12, 0);
+  // Glowing eldritch rune inlay strip along the altar edge
+  addBox(g, M.runeGlow, 1.82, 0.06, 0.98, 0, 1.01, 0);
+  if (withLight) {
+    const pt = new THREE.PointLight(0x4ee6bd, 6, 14, 1.7);
+    pt.position.set(0, 1.55, 0);
+    pt.userData.flicker = { base: 6, amp: 0.18, speed: 2.8, phase: Math.random() * 6.28 };
+    g.add(pt);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------- composite prefab builders
 // Demonstrates assembling modular pieces into complete RPG buildings!
 function buildComposite(parts, isGhost) {
@@ -440,6 +519,54 @@ export const PREFABS = {
     colliders: [{ type: 'box', min: [-0.49, 0, -0.49], max: [0.49, 0.94, 0.49], walkable: true }],
     snapPoints: [{ pos: [0, 0.94, 0], yaw: 0, kind: 'prop' }],
   },
+  stone_bridge: {
+    id: 'stone_bridge', name: 'Stone River Bridge', category: 'Buildings',
+    clearRadius: 4.5,
+    build: () => buildStoneBridge(),
+    colliders: [
+      // Walkable arched deck steps across 10 m span
+      { type: 'box', min: [-1.4, -0.5, -5.2], max: [1.4, 0.32, -3.0], walkable: true },
+      { type: 'box', min: [-1.4, -0.2, -3.1], max: [1.4, 0.68, -1.0], walkable: true },
+      { type: 'box', min: [-1.4, 0.0, -1.1], max: [1.4, 0.88, 1.1], walkable: true },
+      { type: 'box', min: [-1.4, -0.2, 1.0], max: [1.4, 0.68, 3.1], walkable: true },
+      { type: 'box', min: [-1.4, -0.5, 3.0], max: [1.4, 0.32, 5.2], walkable: true },
+      // Side stone parapets
+      { type: 'box', min: [-1.68, 0.2, -5.1], max: [-1.32, 1.5, 5.1], walkable: false },
+      { type: 'box', min: [1.32, 0.2, -5.1], max: [1.68, 1.5, 5.1], walkable: false },
+    ],
+    snapPoints: [{ pos: [0, 0, 10], yaw: 0, kind: 'floor' }, { pos: [0, 0, -10], yaw: 0, kind: 'floor' }],
+  },
+  timber_bridge: {
+    id: 'timber_bridge', name: 'Timber Footbridge', category: 'Buildings',
+    clearRadius: 3.8,
+    build: () => buildTimberBridge(),
+    colliders: [
+      { type: 'box', min: [-1.22, -0.4, -4.2], max: [1.22, 0.42, -1.8], walkable: true },
+      { type: 'box', min: [-1.22, -0.2, -1.9], max: [1.22, 0.56, 1.9], walkable: true },
+      { type: 'box', min: [-1.22, -0.4, 1.8], max: [1.22, 0.42, 4.2], walkable: true },
+      { type: 'box', min: [-1.45, 0.2, -4.1], max: [-1.20, 1.25, 4.1], walkable: false },
+      { type: 'box', min: [1.20, 0.2, -4.1], max: [1.45, 1.25, 4.1], walkable: false },
+    ],
+    snapPoints: [{ pos: [0, 0, 8], yaw: 0, kind: 'floor' }, { pos: [0, 0, -8], yaw: 0, kind: 'floor' }],
+  },
+  ruin_arch: {
+    id: 'ruin_arch', name: 'Gothic Ruin Arch', category: 'Modular',
+    clearRadius: 2.5,
+    build: () => buildRuinArch(),
+    colliders: [
+      { type: 'box', min: [-2.26, 0, -0.42], max: [-1.44, 3.4, 0.42], walkable: false },
+      { type: 'box', min: [1.44, 0, -0.42], max: [2.26, 3.4, 0.42], walkable: false },
+      { type: 'box', min: [-1.6, 3.35, -0.36], max: [1.6, 4.3, 0.36], walkable: true },
+    ],
+    snapPoints: [{ pos: [4.2, 0, 0], yaw: 0, kind: 'wall' }, { pos: [-4.2, 0, 0], yaw: 0, kind: 'wall' }],
+  },
+  ritual_altar: {
+    id: 'ritual_altar', name: 'Eldritch Altar', category: 'Props',
+    clearRadius: 1.8,
+    build: (isGhost) => buildRitualAltar(!isGhost),
+    colliders: [{ type: 'box', min: [-1.2, 0, -0.8], max: [1.2, 1.22, 0.8], walkable: true }],
+    snapPoints: [],
+  },
 };
 
 // ---- Assembled Composite Prefabs (built from the modular pieces above!) ----
@@ -590,7 +717,60 @@ export class WorldObjects {
     this.snapped = false;
     this.onChange = null;
     this.onRegistry = null;
+    this.loadSavedBlueprints();
     this.propsReady = this.loadPropRegistry();
+  }
+
+  // Load any user-created custom modular blueprints saved in localStorage
+  loadSavedBlueprints() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const list = JSON.parse(localStorage.getItem('planet-sim-blueprints') || '[]');
+      for (const bp of list) this.registerBlueprint(bp, false);
+    } catch {}
+  }
+
+  registerBlueprint(bp, persist = true) {
+    if (!bp || !bp.id || !Array.isArray(bp.parts) || !bp.parts.length) return null;
+    const def = {
+      id: bp.id,
+      name: bp.name || bp.id,
+      category: 'Buildings',
+      clearRadius: bp.clearRadius || 5.0,
+      parts: bp.parts,
+      build: (isGhost) => buildComposite(bp.parts, isGhost),
+      colliders: transformColliders(bp.parts),
+      snapPoints: [],
+      custom: true,
+    };
+    PREFABS[bp.id] = def;
+    if (persist && typeof localStorage !== 'undefined') {
+      try {
+        const list = JSON.parse(localStorage.getItem('planet-sim-blueprints') || '[]').filter((x) => x.id !== bp.id);
+        list.push(bp);
+        localStorage.setItem('planet-sim-blueprints', JSON.stringify(list));
+      } catch {}
+    }
+    if (this.onRegistry) this.onRegistry();
+    return def;
+  }
+
+  // Group all placed pieces within `radius` m of `center` into a reusable blueprint!
+  saveGroupAsBlueprint(name, center, baseYaw = 0, radius = 26) {
+    const near = this.near(center, radius);
+    if (!near.length) return null;
+    const up = new THREE.Vector3(), right = new THREE.Vector3(), fwd = new THREE.Vector3();
+    tangentFrame(center, baseYaw, up, right, fwd);
+    const parts = [];
+    let maxR = 2.0;
+    for (const it of near) {
+      const d = it.pos.clone().sub(center);
+      const lx = d.dot(right), ly = d.dot(up), lz = d.dot(fwd);
+      parts.push({ prefab: it.prefab, pos: [+lx.toFixed(3), +ly.toFixed(3), +lz.toFixed(3)], yaw: +(it.yaw - baseYaw).toFixed(4), scale: it.scale || 1 });
+      maxR = Math.max(maxR, Math.hypot(lx, lz) + (it.def.clearRadius || 1.5));
+    }
+    const slug = 'bp_' + Date.now().toString(36);
+    return this.registerBlueprint({ id: slug, name: name || `Blueprint #${Object.values(PREFABS).filter((p) => p.custom).length + 1}`, clearRadius: Math.min(18, +maxR.toFixed(1)), parts }, true);
   }
 
   async loadPropRegistry() {
@@ -637,6 +817,7 @@ export class WorldObjects {
             const L = def.light;
             const pt = new THREE.PointLight(L.color || 0xffa448, L.intensity || 8, L.dist || 16, 1.6);
             pt.position.set(0, L.y || 1.0, 0);
+            pt.userData.flicker = { base: L.intensity || 8, amp: def.id.includes('fire') ? 0.28 : 0.14, speed: def.id.includes('fire') ? 7.5 : 4.2, phase: Math.random() * 6.28 };
             holder.add(pt);
           }
         });
@@ -820,13 +1001,24 @@ export class WorldObjects {
   }
 
   // Floating-origin update every frame: position every object relative to `cam`
+  // and animate subtle fire/lantern/altar flickering lights.
   update(cam) {
+    const t = performance.now() / 1000;
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
       const dx = it.pos.x - cam.x, dy = it.pos.y - cam.y, dz = it.pos.z - cam.z;
-      const far = dx * dx + dy * dy + dz * dz > 12000 * 12000;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const far = d2 > 12000 * 12000;
       it.mesh.visible = !far;
-      if (!far) it.mesh.position.set(dx, dy, dz);
+      if (!far) {
+        it.mesh.position.set(dx, dy, dz);
+        if (d2 < 80 * 80) {
+          it.mesh.traverse((o) => {
+            const fl = o.isPointLight && o.userData.flicker;
+            if (fl) o.intensity = fl.base * (1 + fl.amp * (0.65 * Math.sin(t * fl.speed + fl.phase) + 0.35 * Math.sin(t * fl.speed * 2.3 + fl.phase * 1.7)));
+          });
+        }
+      }
     }
     if (this.ghost && this.ghost.visible && this.ghostPose) {
       this.ghost.position.set(this.ghostPose.pos.x - cam.x, this.ghostPose.pos.y - cam.y, this.ghostPose.pos.z - cam.z);
