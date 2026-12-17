@@ -169,6 +169,15 @@ function buildDoorwayWall() {
   addBox(g, M.timber, 1.68, 0.24, 0.4, 0, 2.42, 0);
   addBox(g, M.plaster, 1.44, 0.52, 0.26, 0, 2.74, 0);
   addBox(g, M.timber, 4.04, 0.22, 0.36, 0, 2.94, 0);
+  // Hinged dark-timber gothic door leaf with iron strap hinges & ring pull (opens smoothly on E!)
+  const pivot = new THREE.Group();
+  pivot.position.set(-0.61, 0, 0);
+  pivot.userData.isDoorPivot = true;
+  addBox(pivot, M.plank, 1.22, 2.26, 0.09, 0.61, 1.13, 0);
+  addBox(pivot, M.iron, 1.16, 0.08, 0.12, 0.60, 0.46, 0);
+  addBox(pivot, M.iron, 1.16, 0.08, 0.12, 0.60, 1.82, 0);
+  addBox(pivot, M.iron, 0.11, 0.16, 0.16, 1.06, 1.06, 0);
+  g.add(pivot);
   return g;
 }
 
@@ -390,7 +399,7 @@ function transformColliders(parts) {
           if (rx < x0) x0 = rx; if (rx > x1) x1 = rx;
           if (rz < z0) z0 = rz; if (rz > z1) z1 = rz;
         }
-        out.push({ type: 'box', min: [x0, oy + col.min[1] * sc, z0], max: [x1, oy + col.max[1] * sc, z1], walkable: col.walkable });
+        out.push({ type: 'box', min: [x0, oy + col.min[1] * sc, z0], max: [x1, oy + col.max[1] * sc, z1], walkable: col.walkable, isDoor: !!col.isDoor });
       } else if (col.type === 'cyl') {
         const x = col.pos[0] * sc, z = col.pos[2] * sc;
         out.push({ type: 'cyl', pos: [ox + x * c + z * s, oy + col.pos[1] * sc, oz - x * s + z * c], r: col.r * sc, h: col.h * sc, walkable: col.walkable });
@@ -459,6 +468,7 @@ export const PREFABS = {
       { type: 'box', min: [-2.0, 0, -0.2], max: [-0.66, 3.05, 0.2], walkable: false },
       { type: 'box', min: [0.66, 0, -0.2], max: [2.0, 3.05, 0.2], walkable: false },
       { type: 'box', min: [-0.7, 2.30, -0.22], max: [0.7, 3.05, 0.22], walkable: true },
+      { type: 'box', min: [-0.64, 0, -0.14], max: [0.64, 2.30, 0.14], walkable: false, isDoor: true },
     ],
     snapPoints: [
       { pos: [4, 0, 0], yaw: 0, kind: 'wall' }, { pos: [-4, 0, 0], yaw: 0, kind: 'wall' },
@@ -894,9 +904,14 @@ export class WorldObjects {
       return origAdd(...objs);
     };
     this.root.add(mesh);
+    const doorPivots = [];
+    mesh.traverse((o) => { if (o.userData && o.userData.isDoorPivot) doorPivots.push(o); });
+    const isGate = prefabId === 'large_castle_door' || prefabId === 'large_iron_gate';
     const inst = {
       id, prefab: prefabId, def, pos: p, baseR: p.length(), yaw, scale,
       up, right, fwd, quat, mesh, colliders: def.colliders || [],
+      doorPivots, isGate, hasDoor: doorPivots.length > 0 || isGate,
+      doorOpen: false, doorAngle: 0,
     };
     this.items.push(inst);
     if (opts.save !== false) {
@@ -1000,10 +1015,38 @@ export class WorldObjects {
     this.ghostPose = { prefab: prefabId, pos: pos.clone(), yaw, snapped };
   }
 
-  // Floating-origin update every frame: position every object relative to `cam`
-  // and animate subtle fire/lantern/altar flickering lights.
-  update(cam) {
+  // Find closest placed structure with an interactive hinged door/gate within `maxDist` m
+  findNearestDoor(camPos, maxDist = 4.2) {
+    let best = null, bestD = maxDist;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      if (!it.hasDoor) continue;
+      if (it.doorPivots.length) {
+        for (const pv of it.doorPivots) {
+          const lp = new THREE.Vector3();
+          pv.getWorldPosition(lp);
+          const d = lp.length();
+          if (d < bestD) { bestD = d; best = it; }
+        }
+      } else {
+        const d = it.pos.distanceTo(camPos);
+        if (d < bestD) { bestD = d; best = it; }
+      }
+    }
+    return best;
+  }
+
+  toggleDoor(inst) {
+    if (!inst || !inst.hasDoor) return false;
+    inst.doorOpen = !inst.doorOpen;
+    return inst.doorOpen;
+  }
+
+  // Floating-origin update every frame: position every object relative to `cam`,
+  // animate flickering fire/lantern/altar lights, and swing hinged doors smoothly.
+  update(cam, dt = 0.016) {
     const t = performance.now() / 1000;
+    const doorStep = Math.min(1, (dt || 0.016) * 7.0);
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
       const dx = it.pos.x - cam.x, dy = it.pos.y - cam.y, dz = it.pos.z - cam.z;
@@ -1012,6 +1055,14 @@ export class WorldObjects {
       it.mesh.visible = !far;
       if (!far) {
         it.mesh.position.set(dx, dy, dz);
+        if (it.hasDoor) {
+          const tgt = it.doorOpen ? -1.68 : 0;
+          if (Math.abs(it.doorAngle - tgt) > 0.002) {
+            it.doorAngle += (tgt - it.doorAngle) * doorStep;
+            for (const pv of it.doorPivots) pv.rotation.y = it.doorAngle;
+            if (it.isGate && it.mesh.children[0]) it.mesh.children[0].rotation.y = it.doorAngle;
+          }
+        }
         if (d2 < 80 * 80) {
           it.mesh.traverse((o) => {
             const fl = o.isPointLight && o.userData.flicker;

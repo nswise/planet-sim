@@ -35,6 +35,21 @@
     #digbar .bar { height: 6px; background: #10141c; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
     #digbar .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d99b43, #6ee7b7); transition: width 40ms linear; }
     #digToast { font-size: 11px; color: #a7f3d0; min-height: 15px; }
+    #doorPrompt { display: none; position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%); padding: 6px 14px; background: rgba(18, 22, 30, 0.9); border: 1px solid #d6b272; border-radius: 999px; font-size: 12px; color: #f6e3ba; pointer-events: none; }
+    #doorPrompt.open { display: block; }
+    #minimapWrap { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(14, 18, 26, 0.86); border: 1px solid #39404d; border-radius: 14px; user-select: none; }
+    #minimapWrap.hidden { display: none; }
+    #minimap { display: block; border-radius: 50%; }
+    .mmRow { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 11px; color: #b8c1ce; font-variant-numeric: tabular-nums; }
+    .mmRow button { flex: 0 0 24px; padding: 2px 0; font-size: 12px; line-height: 1.2; }
+    .mmRow span { flex: 1; text-align: center; }
+    #invDrawer { display: none; position: fixed; top: 12px; right: 12px; width: 256px; max-height: calc(100vh - 260px); overflow-y: auto; padding: 12px 14px; background: rgba(18, 22, 30, 0.92); border: 1px solid #39404d; border-radius: 10px; }
+    #invDrawer.open { display: block; }
+    #invDrawer h2 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .toolGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 10px; }
+    .toolGrid button { font-size: 12px; padding: 6px; text-align: left; }
+    .toolGrid button.active { background: #3b5878; border-color: #6899cf; color: #fff; }
+    #invList { font-size: 12px; line-height: 1.7; color: #cfd6e0; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
@@ -45,15 +60,27 @@
     <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
     <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
+    <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space up / jump · C down · Shift faster · B world builder · V bare-hand dig · G fly/walk · Esc frees the mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–4 tools · L lantern · E doors · I bag · M map · G fly/walk · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
+  <div id="doorPrompt">Press E to open Door</div>
   <div id="digbar">
-    <div id="digLabel">Bare-hand digging — aim at ground (&le;6 m)</div>
+    <div id="digLabel">Dig / Fell — aim at ground or tree trunk</div>
     <div class="bar"><div class="fill" id="digFill"></div></div>
-    <div id="digToast">Hold Left-click (or F) to dig · Hold Right-click (or R) to pack earth</div>
+    <div id="digToast">Hold Left-click (or F) to dig/fell · Hold Right-click (or R) to pack earth</div>
+  </div>
+  <div id="invDrawer">
+    <h2><span>Tools &amp; Pack</span><span id="activeToolLbl" class="dim">Bare Hands</span></h2>
+    <div class="toolGrid" id="toolGrid"></div>
+    <div class="dim" style="font-size:11px;margin-bottom:4px;">Gathered Materials</div>
+    <div id="invList" class="dim">Nothing gathered yet. Press V to dig earth or fell trees.</div>
+  </div>
+  <div id="minimapWrap">
+    <canvas id="minimap" width="176" height="176"></canvas>
+    <div class="mmRow"><button id="mmOut" title="Zoom out">&minus;</button><span id="mmRange">180 m</span><button id="mmIn" title="Zoom in">+</button></div>
   </div>
   <div id="builder">
     <h2><span>World Builder</span><span id="buildCount" class="dim">0 placed</span></h2>

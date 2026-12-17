@@ -58,6 +58,8 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
 
         for (let ci = 0; ci < cols.length; ci++) {
           const c = cols[ci];
+          // Skip closed-door / gate colliders once the door is swung open!
+          if ((c.isDoor || inst.isGate) && inst.doorOpen) continue;
           if (c.type === 'box') {
             const x0 = c.min[0], y0 = c.min[1], z0 = c.min[2];
             const x1 = c.max[0], y1 = c.max[1], z1 = c.max[2];

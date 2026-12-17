@@ -12,6 +12,7 @@ import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { Footprints } from './footprints.js';
 import { FallingTrees } from './fallingtrees.js';
+import { Minimap } from './minimap.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { riverSpawn } from './riverribbons.js'; // RIVERS: the default start is on a river bank
@@ -67,11 +68,19 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 const worldObjects = new WorldObjects(scene, terrain);
 const footprints = new Footprints(scene);
 const fallingTrees = new FallingTrees(scene, terrain);
+const minimap = new Minimap($('minimap'), {
+  onZoomChange: (rng) => { if ($('mmRange')) $('mmRange').textContent = rng >= 1000 ? `${(rng / 1000).toFixed(1)} km` : `${rng} m`; },
+});
+// Handheld player lantern (toggle with L): illuminates dark caves, gothic halls & pitch-black Far Side nights
+let lanternOn = false;
+const handLantern = new THREE.PointLight(0xffa94a, 0, 28, 1.45);
+scene.add(handLantern);
 
 // Wrap ModifyTerrain so any terrain subtraction under a tree's roots makes it tumble naturally!
 async function modifyTerrainWithPhysics(center, radius, op = 'subtract', fill = 0, shape) {
   const res = await ModifyTerrain(center, radius, op, fill, shape);
   if (op === 'subtract') fallingTrees.checkUndermined(center, radius);
+  minimap.invalidate();
   return res;
 }
 
@@ -175,14 +184,75 @@ let buildPad = false;
 const buildRay = new THREE.Raycaster();
 const buildAim = new THREE.Vector3();
 
-// ---------- interactive bare-hand digging (V) ----------
+// ---------- interactive digging / felling (V) + RPG tool tiers (1-4) & bag (I) ----------
+const TOOLS = [
+  { id: 'hands',   key: '1', name: 'Bare Hands',     softMul: 1.0, rockMul: 1.0, treeMul: 1.0 },
+  { id: 'shovel',  key: '2', name: 'Iron Shovel',    softMul: 3.4, rockMul: 1.1, treeMul: 1.0 },
+  { id: 'pickaxe', key: '3', name: 'Stone Pickaxe',  softMul: 1.3, rockMul: 3.2, treeMul: 1.1 },
+  { id: 'axe',     key: '4', name: 'Woodcutter Axe', softMul: 1.0, rockMul: 1.0, treeMul: 3.6 },
+];
+let activeTool = TOOLS[0];
+let invOpen = false;
 let digMode = false;
-let digHeld = 0; // 0 none, 1 subtract (dig), 2 add (pack earth)
+let digHeld = 0; // 0 none, 1 subtract (dig/fell), 2 add (pack earth)
 let digProg = 0;
 let digBusy = false;
 const digInventory = {};
 const digRay = new THREE.Raycaster();
 const digHitPos = new THREE.Vector3();
+
+function renderInventory() {
+  const grid = $('toolGrid'), list = $('invList'), lbl = $('activeToolLbl');
+  if (lbl) lbl.textContent = activeTool.name;
+  if (grid) {
+    grid.innerHTML = '';
+    for (const tl of TOOLS) {
+      const b = document.createElement('button');
+      b.textContent = `${tl.key}. ${tl.name}`;
+      if (tl.id === activeTool.id) b.className = 'active';
+      b.onclick = () => selectTool(tl.id);
+      grid.appendChild(b);
+    }
+  }
+  if (list) {
+    const entries = Object.entries(digInventory).filter(([, v]) => v > 0.01);
+    if (!entries.length) {
+      list.className = 'dim';
+      list.textContent = 'Nothing gathered yet. Press V to dig earth or fell trees.';
+    } else {
+      list.className = '';
+      list.innerHTML = entries
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => `<div><b>${k.charAt(0).toUpperCase() + k.slice(1)}</b>: ${k === 'timber' ? `${Math.round(v)} logs` : `${v.toFixed(2)} m³`}</div>`)
+        .join('');
+    }
+  }
+}
+function selectTool(idOrIdx) {
+  const found = typeof idOrIdx === 'number' ? TOOLS[idOrIdx] : TOOLS.find((t) => t.id === idOrIdx);
+  if (!found) return;
+  activeTool = found;
+  renderInventory();
+  if ($('digToast') && digMode) $('digToast').textContent = `Equipped ${activeTool.name}`;
+}
+function toggleInv(force) {
+  invOpen = force !== undefined ? !!force : !invOpen;
+  if (invOpen && buildMode) toggleBuild(false);
+  if ($('invDrawer')) $('invDrawer').classList.toggle('open', invOpen);
+  if ($('invBtn')) $('invBtn').classList.toggle('active', invOpen);
+  if (invOpen) renderInventory();
+}
+function toggleLantern(force) {
+  lanternOn = force !== undefined ? !!force : !lanternOn;
+  if ($('lanternBtn')) $('lanternBtn').classList.toggle('active', lanternOn);
+  if (!lanternOn) handLantern.intensity = 0;
+}
+function toggleMinimap(force) {
+  const next = force !== undefined ? !!force : !minimap.visible;
+  minimap.setVisible(next);
+  if ($('mapBtn')) $('mapBtn').classList.toggle('active', next);
+}
+renderInventory();
 function toggleDig(force) {
   digMode = force !== undefined ? !!force : !digMode;
   if (digMode && buildMode) toggleBuild(false);
@@ -217,8 +287,8 @@ function stepDig(dt) {
   // Check if aiming directly at a standing tree trunk first (when not packing earth)
   const aimedTree = active !== 2 ? fallingTrees.findAimedTree(pos, F, 4.8) : null;
   if (aimedTree) {
-    const dur = Math.max(2.2, Math.min(7.5, 1.8 + (aimedTree.T.H || 8) * 0.25));
-    if (lbl) lbl.textContent = `Fell ${aimedTree.T.name || 'tree'} — bare hands (${dur.toFixed(1)} s)`;
+    const dur = Math.max(0.75, Math.min(7.5, (1.8 + (aimedTree.T.H || 8) * 0.25) / activeTool.treeMul));
+    if (lbl) lbl.textContent = `Fell ${aimedTree.T.name || 'tree'} · ${activeTool.name} (${dur.toFixed(1)} s)`;
     if (!active || digBusy) {
       digProg = Math.max(0, digProg - dt * 2.5);
       if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
@@ -231,6 +301,7 @@ function stepDig(dt) {
       const felled = fallingTrees.fellTree(aimedTree, H, { leaveStump: true });
       if (felled) {
         digInventory.timber = (digInventory.timber || 0) + felled.timberYield;
+        if (invOpen) renderInventory();
         if (toast) toast.textContent = `Felled ${felled.species} (+${felled.timberYield} timber)`;
       }
     }
@@ -241,11 +312,13 @@ function stepDig(dt) {
   if (!t) {
     digProg = 0;
     if (fill) fill.style.width = '0%';
-    if (lbl) lbl.textContent = 'Dig / Fell — aim closer at ground or tree trunk';
+    if (lbl) lbl.textContent = `${activeTool.name} — aim closer at ground or tree trunk`;
     return;
   }
-  const dur = active === 2 ? 1.4 : 1.2 + t.hardness * 4.4; // bare hands: soft soil ~1.5 s, hard granite ~5 s
-  if (lbl) lbl.textContent = `${active === 2 ? 'Packing earth' : 'Bare-hand dig'}: ${t.name} (${dur.toFixed(1)} s)`;
+  const softGround = t.hardness <= 0.32;
+  const toolMul = active === 2 ? activeTool.softMul : (softGround ? activeTool.softMul : activeTool.rockMul);
+  const dur = Math.max(0.45, (active === 2 ? 1.4 : 1.2 + t.hardness * 4.4) / toolMul);
+  if (lbl) lbl.textContent = `${active === 2 ? 'Pack earth' : activeTool.name}: ${t.name} (${dur.toFixed(1)} s)`;
   if (!active || digBusy) {
     digProg = Math.max(0, digProg - dt * 2.5);
     if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
@@ -268,6 +341,7 @@ function stepDig(dt) {
           digInventory[k] = (digInventory[k] || 0) + v;
           parts.push(`${v.toFixed(2)} m³ ${k}`);
         }
+        if (invOpen) renderInventory();
         if (toast) toast.textContent = parts.length ? `Dug ${parts.slice(0, 3).join(', ')}` : 'Cleared surface hollow';
       }
     }).catch(() => { digBusy = false; });
@@ -305,6 +379,7 @@ worldObjects.onRegistry = () => { if (buildMode) renderBuilderPalette(); };
 function toggleBuild(force) {
   buildMode = force !== undefined ? !!force : !buildMode;
   if (buildMode && digMode) toggleDig(false);
+  if (buildMode && invOpen) toggleInv(false);
   if ($('builder')) $('builder').classList.toggle('open', buildMode);
   if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode || digMode);
   if ($('buildBtn')) $('buildBtn').classList.toggle('active', buildMode);
@@ -360,6 +435,11 @@ function deleteAimedBuild() {
 }
 if ($('buildBtn')) $('buildBtn').onclick = () => toggleBuild();
 if ($('digBtn')) $('digBtn').onclick = () => toggleDig();
+if ($('lanternBtn')) $('lanternBtn').onclick = () => toggleLantern();
+if ($('invBtn')) $('invBtn').onclick = () => toggleInv();
+if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
+if ($('mmIn')) $('mmIn').onclick = () => minimap.cycleZoom(-1);
+if ($('mmOut')) $('mmOut').onclick = () => minimap.cycleZoom(1);
 if ($('closeBuildBtn')) $('closeBuildBtn').onclick = () => toggleBuild(false);
 if ($('snapBtn')) $('snapBtn').onclick = () => {
   buildSnap = !buildSnap;
@@ -408,6 +488,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyB') toggleBuild();
   if (e.code === 'KeyV') toggleDig();
+  if (e.code === 'KeyL') toggleLantern();
+  if (e.code === 'KeyI') toggleInv();
+  if (e.code === 'KeyM') toggleMinimap();
+  if (e.code === 'Digit1') selectTool(0);
+  if (e.code === 'Digit2') selectTool(1);
+  if (e.code === 'Digit3') selectTool(2);
+  if (e.code === 'Digit4') selectTool(3);
   if (buildMode) {
     if (e.code === 'KeyQ') buildYaw -= (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
     if (e.code === 'KeyE') buildYaw += (e.shiftKey ? Math.PI / 4 : Math.PI / 12);
@@ -415,6 +502,9 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyF') placeAimedBuild();
     if (e.code === 'KeyX') deleteAimedBuild();
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); worldObjects.undo(); }
+  } else if (e.code === 'KeyE') {
+    const d = worldObjects.findNearestDoor(pos, 4.2);
+    if (d) worldObjects.toggleDoor(d);
   }
   if (e.code === 'Space' && walking && onGround) { vUp = JUMP_MS; onGround = false; }
 });
@@ -614,8 +704,25 @@ function step() {
     const sn = worldObjects.findSnap(buildPrefab, t.pos, headingYaw() + buildYaw, buildSnap);
     worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
   }
-  worldObjects.update(pos);
+  worldObjects.update(pos, dt);
   fallingTrees.update(pos, dt);
+  // Update player handheld lantern (warm flickering glow anchored beside the camera)
+  if (lanternOn) {
+    const lt = performance.now() / 1000;
+    const bob = walking && onGround ? Math.sin(lt * 6.5) * 0.035 : 0;
+    handLantern.position.copy(Rt).multiplyScalar(0.42).addScaledVector(F, 0.55).addScaledVector(U, -0.24 + bob);
+    handLantern.intensity = 12.5 * (1 + 0.12 * Math.sin(lt * 8.2) + 0.06 * Math.sin(lt * 19.3));
+  }
+  // Interactive hinged door prompt when standing near any cottage/castle door or gate
+  if (frameNo % 4 === 0 && $('doorPrompt')) {
+    const nd = !buildMode ? worldObjects.findNearestDoor(pos, 4.2) : null;
+    $('doorPrompt').classList.toggle('open', !!nd);
+    if (nd) $('doorPrompt').textContent = `Press E to ${nd.doorOpen ? 'close' : 'open'} ${nd.def.name || 'Door'}`;
+  }
+  // Full-sphere compass minimap refresh
+  if (frameNo % 3 === 0 && terrain.ready) {
+    minimap.update({ terrain, pos, U, N, E, headingYaw: headingYaw(), worldObjects, fallingTrees });
+  }
   if (fallingTrees.impactShake > 0.002) {
     const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
     camera.position.set(Math.sin(ti * 47) * im, Math.cos(ti * 39) * im, Math.sin(ti * 59) * im);
@@ -781,7 +888,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

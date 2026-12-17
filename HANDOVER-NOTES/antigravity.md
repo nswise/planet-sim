@@ -89,10 +89,20 @@
    - **Tumbling / Falling Trees (`fallingtrees.js`, `realismmath.js`, `plants.js`, `collision.js`, `main.js`):** Standing trees now detach cleanly from the instanced forest (`felledZones`) and tumble under full-sphere planet gravity (`7.8 m/s²`) with ground-slope impact bounce & camera thump — triggered BOTH when **digging under a tree's roots** (`ModifyTerrain('subtract')`) AND when **felling directly** in Dig/Harvest mode (`V`, leaving a cut stump and awarding Timber). Felled trees persist per planet fingerprint.
    - Added `tests/realism.test.mjs` (77/77 `npm test` pass) and visually verified snow accumulation, snow & mud footprints, rain puddles with ripples, and live undermined tree tumbling in headless Edge (RTX GPU).
 
-## What is still open / next in Iteration 5
+13. **Iteration 5 (Full-Sphere Compass Minimap, Handheld Lantern, RPG Tool Tiers & Inventory, and Interactive Hinged Doors):**
+   - **Full-Sphere Compass Minimap (`minimap.js`, `world.html`, `main.js`):** Added a bottom-right circular compass minimap (`M` toggle, `-`/`+` zoom across `180 m`, `650 m`, `2.4 km`) rendered in local planet tangent space (`E, N, U`, pole-safe!) showing terrain relief hillshade, oceans, rivers, lakes, snowlines, placed buildings/bridges, geothermal vents, felled trees, and player compass heading + view cone.
+   - **Handheld Player Lantern (`L` key / `Lantern (L)` button in `main.js`, `world.html`):** Toggleable warm flickering player-carried `PointLight` with subtle walking bob for exploring dark caves, roofed gothic halls, and pitch-black Far Side nights.
+   - **RPG Tool Tiers & Inventory Drawer (`I` key / `1–4` hotkeys in `main.js`, `world.html`):** Added 4 selectable tools — **Bare Hands (`1`)**, **Iron Shovel (`2`, 3.4× soft ground)**, **Stone Pickaxe (`3`, 3.2× hard rock/minerals)**, and **Woodcutter Axe (`4`, 3.6× tree felling)** — plus a live **Tools & Pack** drawer showing gathered Timber, Soil, Granite, Salt, etc.
+   - **Interactive Hinged Doors (`E` key in `worldobjects.js`, `collision.js`, `main.js`, `world.html`):** Added dark-timber iron-strapped hinged door leaves to `doorway_wall` (used in `cottage_small`, `watchtower`, and modular doorways) plus swingable `large_castle_door` & `large_iron_gate` with smooth opening/closing animation (`-96°`), dynamic open/closed collision toggle, and bottom-center `"Press E to open / close ..."` prompt.
+   - Visually verified all 4 systems together in headless Edge (RTX GPU) (`verify_iter5_minimap_lantern_doors.png`). All 77 unit tests pass (`0 fail`).
 
-1. **Iteration 5 (in progress):**
-   - Full-sphere circular compass **Minimap (`M`)** with live terrain relief, rivers, coasts, placed buildings, geothermal vents, and zoom levels (`src/engine/minimap.js` already drafted).
-   - Player-carried **Handheld Lantern (`L`)** for caves, gothic halls, and Far Side pitch-black nights.
-   - **RPG Tool Tiers & Inventory Drawer (`I`)** (Bare Hands, Stone Pickaxe, Iron Shovel, Woodcutter Axe) scaling digging & tree-felling speed + displaying gathered Soil, Timber, Stone, Salt, Obsidian.
-   - **Interactive Hinged Doors (`E`)** on cottages, watchtowers, castle doors, and iron gates with live collision toggle.
+## What is still open / suggested next steps
+
+1. **Remaining Blender flora & undergrowth:**
+   - Rebuild remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and upgrade `small.glb` undergrowth to `blender-v1`.
+2. **Next RPG & world-building milestones:**
+   - Crafting recipes using gathered Timber/Stone/Soil (e.g. spending inventory materials to build structures in survival mode vs free creative mode).
+   - World map overlay (full-screen expandable globe/regional map view from the minimap with fast-travel waypoints / custom map pins).
+   - Ambient soundscape (wind, rain patter, distant thunder, crackling fire pits, footsteps in snow/mud/stone, tree-fall crash).
+3. **Full browser QA gate:**
+   - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision, VRAM budget (`<= 5 GB`), and 60 FPS frame-time budget.
