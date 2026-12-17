@@ -28,7 +28,7 @@ import { riverSpawn } from './riverribbons.js'; // RIVERS: the default start is 
 import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
 import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
-import { weatherFrame, weatherHud, weatherState } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
+import { weatherFrame, weatherHud, weatherState, WEATHER_PRESETS, setWeatherPreset, setWeatherCustom, triggerQuake, setAuroraBoost, jumpToBloodEclipse } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 import { winkGround } from './giant.js'; // GIANT hook: the Wink's red dimness on the ground (see giant.js, GIANT.md)
 
 const $ = (id) => document.getElementById(id);
@@ -243,6 +243,9 @@ const dig = new DigController({
 });
 const TOOLS = dig.tools;
 let invOpen = false;
+let wxOpen = false;
+let wxActivePreset = 'auto';
+let wxSnowMode = false;
 let digMode = false;
 let digHeld = 0; // 0 none, 1 subtract (dig/fell), 2 add (pack earth)
 const digInventory = dig.pack.items; // kg by item (pack.js), saved per planet
@@ -254,9 +257,57 @@ const gloamFx = new GloamFx(scene, { terrain, fire, minimap, dig, $ });
 function toggleInv(force) {
   invOpen = force !== undefined ? !!force : !invOpen;
   if (invOpen && buildMode) toggleBuild(false);
+  if (invOpen && wxOpen) toggleWeatherMenu(false);
   if ($('invDrawer')) $('invDrawer').classList.toggle('open', invOpen);
   if ($('invBtn')) $('invBtn').classList.toggle('active', invOpen);
   if (invOpen) renderInventory();
+}
+function renderWeatherMenu() {
+  const grid = $('wxPresets');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (const [key, def] of Object.entries(WEATHER_PRESETS)) {
+    const b = document.createElement('button');
+    b.textContent = def.label;
+    if (key === wxActivePreset) b.className = 'active';
+    b.onclick = () => {
+      wxActivePreset = setWeatherPreset(key);
+      if (def.speedKmh !== undefined && $('wxWindSlider')) {
+        $('wxWindSlider').value = String(def.speedKmh);
+        if ($('wxWindVal')) $('wxWindVal').textContent = `${def.speedKmh} km/h`;
+      }
+      if (def.rate !== undefined && $('wxRateSlider')) {
+        $('wxRateSlider').value = String(Math.round(def.rate));
+        if ($('wxRateVal')) $('wxRateVal').textContent = `${Math.round(def.rate)} mm/h`;
+      }
+      wxSnowMode = !!(def.snowF >= 0.5);
+      if ($('wxRainTypeBtn')) $('wxRainTypeBtn').classList.toggle('active', !wxSnowMode);
+      if ($('wxSnowTypeBtn')) $('wxSnowTypeBtn').classList.toggle('active', wxSnowMode);
+      if ($('wxModeLbl')) $('wxModeLbl').textContent = key === 'auto' ? 'Auto' : def.label;
+      if ($('wxAuroraBtn')) $('wxAuroraBtn').classList.toggle('active', !!weatherState().auroraBoost);
+      renderWeatherMenu();
+    };
+    grid.appendChild(b);
+  }
+}
+function toggleWeatherMenu(force) {
+  wxOpen = force !== undefined ? !!force : !wxOpen;
+  if (wxOpen && buildMode) toggleBuild(false);
+  if (wxOpen && invOpen) toggleInv(false);
+  if ($('weatherDrawer')) $('weatherDrawer').classList.toggle('open', wxOpen);
+  if ($('weatherBtn')) $('weatherBtn').classList.toggle('active', wxOpen);
+  if (wxOpen) {
+    const h = weatherState().here;
+    if (wxActivePreset === 'auto' && h && $('wxWindSlider')) {
+      const kmh = Math.round((h.speed || 0) * 3.6);
+      $('wxWindSlider').value = String(Math.min(180, kmh));
+      if ($('wxWindVal')) $('wxWindVal').textContent = `${kmh} km/h`;
+      if ($('wxRateSlider')) $('wxRateSlider').value = String(Math.min(60, Math.round(h.rate || 0)));
+      if ($('wxRateVal')) $('wxRateVal').textContent = `${Math.round(h.rate || 0)} mm/h`;
+    }
+    renderWeatherMenu();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
 }
 function toggleLantern(force) {
   lanternOn = force !== undefined ? !!force : !lanternOn;
@@ -336,6 +387,7 @@ function toggleBuild(force) {
   buildMode = force !== undefined ? !!force : !buildMode;
   if (buildMode && digMode) toggleDig(false);
   if (buildMode && invOpen) toggleInv(false);
+  if (buildMode && wxOpen) toggleWeatherMenu(false);
   if ($('builder')) $('builder').classList.toggle('open', buildMode);
   if ($('crosshair')) $('crosshair').classList.toggle('open', buildMode || digMode);
   if ($('buildBtn')) $('buildBtn').classList.toggle('active', buildMode);
@@ -405,6 +457,62 @@ if ($('lanternBtn')) $('lanternBtn').onclick = () => toggleLantern();
 if ($('invBtn')) $('invBtn').onclick = () => toggleInv();
 if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
 if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
+if ($('weatherBtn')) $('weatherBtn').onclick = () => toggleWeatherMenu();
+if ($('wxCloseBtn')) $('wxCloseBtn').onclick = () => toggleWeatherMenu(false);
+if ($('wxWindSlider')) $('wxWindSlider').oninput = (e) => {
+  const kmh = +e.target.value;
+  if ($('wxWindVal')) $('wxWindVal').textContent = `${kmh} km/h`;
+  wxActivePreset = 'custom';
+  setWeatherCustom({ speedKmh: kmh, gust: kmh > 60 ? 1.52 : 1.35 });
+  if ($('wxModeLbl')) $('wxModeLbl').textContent = 'Custom';
+  renderWeatherMenu();
+};
+if ($('wxRateSlider')) $('wxRateSlider').oninput = (e) => {
+  const r = +e.target.value;
+  if ($('wxRateVal')) $('wxRateVal').textContent = `${r} mm/h`;
+  wxActivePreset = 'custom';
+  setWeatherCustom({ rate: r, snowF: wxSnowMode ? 1 : 0, overcast: r > 0 ? Math.min(1, 0.55 + r / 40) : 0.25, tempC: wxSnowMode ? -5 : 15 });
+  if ($('wxModeLbl')) $('wxModeLbl').textContent = 'Custom';
+  renderWeatherMenu();
+};
+if ($('wxRainTypeBtn')) $('wxRainTypeBtn').onclick = () => {
+  wxSnowMode = false;
+  $('wxRainTypeBtn').classList.add('active');
+  if ($('wxSnowTypeBtn')) $('wxSnowTypeBtn').classList.remove('active');
+  wxActivePreset = 'custom';
+  setWeatherCustom({ snowF: 0, tempC: 15 });
+  if ($('wxModeLbl')) $('wxModeLbl').textContent = 'Custom';
+};
+if ($('wxSnowTypeBtn')) $('wxSnowTypeBtn').onclick = () => {
+  wxSnowMode = true;
+  $('wxSnowTypeBtn').classList.add('active');
+  if ($('wxRainTypeBtn')) $('wxRainTypeBtn').classList.remove('active');
+  wxActivePreset = 'custom';
+  setWeatherCustom({ snowF: 1, tempC: -6 });
+  if ($('wxModeLbl')) $('wxModeLbl').textContent = 'Custom';
+};
+if ($('wxQuakeBtn')) $('wxQuakeBtn').onclick = () => {
+  triggerQuake(6.5);
+  soundscape.playQuake(6.5);
+};
+if ($('wxEclipseBtn')) $('wxEclipseBtn').onclick = () => {
+  const h = jumpToBloodEclipse();
+  if (h !== null) hour = h;
+};
+if ($('wxAuroraBtn')) $('wxAuroraBtn').onclick = () => {
+  const on = !weatherState().auroraBoost;
+  setAuroraBoost(on);
+  $('wxAuroraBtn').classList.toggle('active', on);
+};
+if ($('wxFireBtn')) $('wxFireBtn').onclick = () => {
+  fire.igniteAimed(pos, F);
+};
+if ($('wxDayNightBtn')) $('wxDayNightBtn').onclick = () => {
+  const curLon = Math.atan2(U.z, U.x) / deg;
+  const noonH = (((180 - curLon) / 360) * DAY_HOURS + DAY_HOURS) % DAY_HOURS;
+  const sdNow = U.dot(sunDir);
+  hour = sdNow > 0 ? (noonH + DAY_HOURS * 0.5) % DAY_HOURS : (noonH + 2.5) % DAY_HOURS;
+};
 if ($('mmIn')) $('mmIn').onclick = () => minimap.cycleZoom(-1);
 if ($('mmOut')) $('mmOut').onclick = () => minimap.cycleZoom(1);
 if ($('minimap')) $('minimap').onclick = () => toggleWorldMap(true);
@@ -472,6 +580,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyL') toggleLantern();
   if (e.code === 'KeyI') toggleInv();
   if (e.code === 'KeyM') toggleMinimap();
+  if (e.code === 'KeyO') toggleWeatherMenu();
   if (e.code === 'KeyU') soundscape.toggleMute();
   if (e.code === 'Digit1') selectTool(0);
   if (e.code === 'Digit2') selectTool(1);
@@ -648,6 +757,11 @@ function step() {
     if (keys.KeyW || keys.ArrowUp) mv.add(fw); if (keys.KeyS || keys.ArrowDown) mv.sub(fw);
     if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
+    // Physical gale / violent storm wind shove when outdoors (fighting a 105+ km/h headwind or being buffeted by gusts!)
+    const wfPrev = weatherState().windFeel;
+    if (wfPrev && !swim && (wfPrev.pushE || wfPrev.pushN)) {
+      pos.addScaledVector(E, wfPrev.pushE * dt).addScaledVector(N, wfPrev.pushN * dt);
+    }
     pos.setLength(r);
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
     if (hit && hit.floorNrm) floorNrm = hit.floorNrm;
@@ -711,9 +825,19 @@ function step() {
     const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
     camera.position.set(Math.sin(ti * 47) * im, Math.cos(ti * 39) * im, Math.sin(ti * 59) * im);
   }
+  // Turbulent storm-gust camera buffet outdoors in gale / violent storm winds
+  const wfCam = weatherState().windFeel;
+  if (wfCam && wfCam.shake > 0.001) {
+    const tw = performance.now() / 1000, ws = wfCam.shake;
+    camera.position.x += (Math.sin(tw * 23.1) * 0.6 + Math.sin(tw * 41.7) * 0.4) * ws;
+    camera.position.y += (Math.cos(tw * 19.4) * 0.6 + Math.cos(tw * 37.3) * 0.4) * ws;
+    camera.position.z += (Math.sin(tw * 29.8) * 0.5 + Math.cos(tw * 47.1) * 0.5) * ws;
+  }
   stepDig(dt);
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
-  weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
+  const shelterNow = Math.max(caveShade, indoorShade);
+  const underNow = r < R + wl && gH < wl;
+  weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo, shelter: shelterNow, underwater: underNow });
   // FIRE hook (see fire.js, puddles.js): spread, flames and smoke, burnt ground; puddles
   fire.update({ pos, U, N, E, dt, timeScale });
   puddles.update({ pos, U, N, E, dt });
@@ -835,9 +959,10 @@ function step() {
       }
     }
     const nearWater = (wl > gH - 4 && alt < 60) ? Math.max(0, 1 - alt / 60) : (gH < 18 && alt < 90 ? Math.max(0, 1 - gH / 18) * (1 - alt / 90) : 0);
+    const lw = ws && ws.liveWind;
     soundscape.update({
-      windSpeed: hereW ? hereW.speed : 3,
-      gust: hereW ? hereW.gust : 1.1,
+      windSpeed: lw && lw.speed > 0 ? lw.speed : (hereW ? hereW.speed : 3),
+      gust: lw ? (1 + 0.55 * lw.pulse) : (hereW ? hereW.gust : 1.1),
       rainRate: effRate,
       snowFrac: effSnow,
       alt,
@@ -922,7 +1047,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, livingWorld, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, livingWorld, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, toggleWeatherMenu, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

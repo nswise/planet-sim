@@ -15,6 +15,8 @@ export class Soundscape {
     this.pinkBuf = null;
     this.windGain = null;
     this.windFilt = null;
+    this.galeGain = null;
+    this.galeFilt = null;
     this.rainGain = null;
     this.surfGain = null;
     this.fireGain = null;
@@ -76,8 +78,12 @@ export class Soundscape {
         return { src, flt, g };
       };
 
-      const wind = loopNoise(this.pinkBuf, 'bandpass', 260, 1.3, this.muffle);
+      const wind = loopNoise(this.pinkBuf, 'bandpass', 260, 1.1, this.muffle);
       this.windFilt = wind.flt; this.windGain = wind.g;
+
+      // High-Q howling gale whistle over ridges & violent storms
+      const gale = loopNoise(this.pinkBuf, 'bandpass', 680, 6.5, this.muffle);
+      this.galeFilt = gale.flt; this.galeGain = gale.g;
 
       const rain = loopNoise(this.noiseBuf, 'bandpass', 3400, 0.55, this.muffle);
       this.rainGain = rain.g;
@@ -130,8 +136,12 @@ export class Soundscape {
     const now = this.ctx.currentTime;
     const mix = computeAmbientMix(state);
 
-    this.windGain.gain.setTargetAtTime(mix.windGain, now, 0.25);
-    this.windFilt.frequency.setTargetAtTime(mix.windFreq, now, 0.35);
+    this.windGain.gain.setTargetAtTime(mix.windGain, now, 0.14);
+    this.windFilt.frequency.setTargetAtTime(mix.windFreq, now, 0.20);
+    if (this.galeGain && this.galeFilt) {
+      this.galeGain.gain.setTargetAtTime(mix.galeGain, now, 0.16);
+      this.galeFilt.frequency.setTargetAtTime(mix.galeFreq, now, 0.22);
+    }
     this.rainGain.gain.setTargetAtTime(mix.rainGain, now, 0.25);
     this.surfGain.gain.setTargetAtTime(mix.surfGain, now, 0.35);
     this.fireGain.gain.setTargetAtTime(mix.fireGain, now, 0.18);
@@ -297,6 +307,24 @@ export class Soundscape {
       osc.connect(g); g.connect(this.master);
       osc.start(t); osc.stop(t + 0.12);
     }
+  }
+
+  playQuake(mag = 6.5) {
+    if (!this.ensureActive()) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const dur = 3.2 + Math.min(2.5, (mag - 4) * 0.7);
+    const src = ctx.createBufferSource();
+    src.buffer = this.pinkBuf; src.loop = true;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(115, t);
+    flt.frequency.exponentialRampToValueAtTime(42, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.55, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + dur + 0.05);
   }
 
   playCreatureCall(id, distM = 40) {

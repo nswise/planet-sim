@@ -40,6 +40,7 @@ import { Tides } from './tides.js';
 import { EnvEvents } from './events.js';
 import { GeothermalPlumes } from './geysers.js';
 import { setWaterDisplacement } from './water.js'; // VOXEL: move sea surface with tide and waves
+import { liveWindGust, computeWindFeel } from './windfeel.js';
 
 const D2R = Math.PI / 180;
 const hp = new URLSearchParams(location.hash.slice(1));
@@ -59,6 +60,91 @@ const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun
   eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
 let TERRAIN = null, SEED = 'Talveno';
 let quakeShake = 0, quakeLast = null;
+let liveWind = { speed: 0, u: 0, v: 0, pulse: 0 };
+let windFeel = { pushE: 0, pushN: 0, shake: 0, driftIntensity: 0, streakIntensity: 0 };
+let weatherOv = null;       // Weather/Disaster test menu override (null = Natural / Auto)
+let auroraBoost = 0;        // 0 = natural, 1 = forced Aurora Storm
+
+export const WEATHER_PRESETS = {
+  auto:       { label: 'Natural (Auto)', override: null },
+  clear:      { label: 'Clear & Calm', speedKmh: 9, gust: 1.2, rate: 0, snowF: 0, thunder: 0, fog: 0, ash: 0, overcast: 0.08, tempC: 19, wet: 0, puddle: 0, snow: 0 },
+  fog:        { label: 'Dense Mist / Fog', speedKmh: 12, gust: 1.2, rate: 0, snowF: 0, thunder: 0, fog: 0.92, ash: 0, overcast: 0.65, tempC: 9, wet: 0.45, puddle: 0.1, snow: 0 },
+  light_rain: { label: 'Light Rain (36 km/h)', speedKmh: 36, gust: 1.35, rate: 3.5, snowF: 0, thunder: 0, fog: 0.18, ash: 0, overcast: 0.72, tempC: 14, wet: 0.85, puddle: 0.45, snow: 0 },
+  monsoon:    { label: 'Monsoon Storm', speedKmh: 58, gust: 1.5, rate: 34, snowF: 0, thunder: 0.9, fog: 0.35, ash: 0, overcast: 0.96, tempC: 16, wet: 1.0, puddle: 0.92, snow: 0 },
+  snow:       { label: 'Snowfall', speedKmh: 26, gust: 1.3, rate: 7.5, snowF: 1, thunder: 0, fog: 0.25, ash: 0, overcast: 0.85, tempC: -4, wet: 0, puddle: 0, snow: 0.85 },
+  blizzard:   { label: 'Alpine Blizzard', speedKmh: 118, gust: 1.58, rate: 18, snowF: 1, thunder: 0.2, fog: 0.55, ash: 0, overcast: 0.95, tempC: -14, wet: 0, puddle: 0, snow: 1.0 },
+  gale:       { label: 'Dry Violent Gale', speedKmh: 112, gust: 1.55, rate: 0, snowF: 0, thunder: 0, fog: 0.12, ash: 0, overcast: 0.35, tempC: 10, wet: 0, puddle: 0, snow: 0 },
+  typhoon:    { label: 'Typhoon / Superstorm', speedKmh: 155, gust: 1.48, rate: 55, snowF: 0, thunder: 1.0, fog: 0.48, ash: 0, overcast: 1.0, tempC: 18, wet: 1.0, puddle: 1.0, snow: 0 },
+  ashfall:    { label: 'Volcanic Ashfall', speedKmh: 38, gust: 1.4, rate: 0, snowF: 1, thunder: 0.45, fog: 0.68, ash: 14, overcast: 0.98, tempC: 24, wet: 0, puddle: 0, snow: 0 },
+};
+
+export function setWeatherPreset(key) {
+  if (!key || key === 'auto' || !WEATHER_PRESETS[key]) {
+    weatherOv = null;
+    surface.override = null;
+    auroraBoost = 0;
+    return 'auto';
+  }
+  const p = WEATHER_PRESETS[key];
+  weatherOv = { key, ...p };
+  surface.override = {
+    wet: p.wet, puddle: p.puddle, snow: p.snow,
+    rain: p.snowF < 0.5 ? clamp(p.rate / 8, 0, 1) : 0,
+    rate: p.rate, snowF: p.snowF,
+  };
+  surface.wet = p.wet; surface.puddle = p.puddle; surface.snow = p.snow;
+  surface.rain = surface.override.rain;
+  return key;
+}
+
+export function setWeatherCustom(patch) {
+  if (!weatherOv) {
+    const h = here || {};
+    weatherOv = {
+      key: 'custom',
+      speedKmh: Math.round((h.speed || 5) * 3.6),
+      gust: h.gust || 1.35,
+      rate: h.rate || 0,
+      snowF: h.snow || 0,
+      thunder: h.thunderHere || 0,
+      fog: h.fog || 0,
+      ash: h.ash || 0,
+      overcast: h.overDens || 0.3,
+      tempC: h.T !== undefined ? h.T : 14,
+      wet: surface.wet, puddle: surface.puddle, snow: surface.snow,
+    };
+  }
+  Object.assign(weatherOv, patch, { key: 'custom' });
+  surface.override = {
+    wet: weatherOv.rate > 0.2 && weatherOv.snowF < 0.5 ? clamp(0.4 + weatherOv.rate * 0.04, 0, 1) : weatherOv.wet,
+    puddle: weatherOv.rate > 1.5 && weatherOv.snowF < 0.5 ? clamp(weatherOv.rate * 0.03, 0, 0.95) : weatherOv.puddle,
+    snow: weatherOv.rate > 0.2 && weatherOv.snowF >= 0.5 ? clamp(0.45 + weatherOv.rate * 0.05, 0, 1) : weatherOv.snow,
+    rain: weatherOv.snowF < 0.5 ? clamp(weatherOv.rate / 8, 0, 1) : 0,
+    rate: weatherOv.rate,
+    snowF: weatherOv.snowF,
+  };
+  return weatherOv;
+}
+
+export function triggerQuake(mag = 6.5) {
+  quakeShake = Math.max(quakeShake, clamp((mag - 2.4) / 4.2, 0.25, 1.35));
+  quakeLast = { local: true, mag, distKm: 4, manual: true };
+  return quakeShake;
+}
+
+export function setAuroraBoost(v) {
+  auroraBoost = v ? 1 : 0;
+  return auroraBoost;
+}
+
+export function jumpToBloodEclipse() {
+  if (!clock) return null;
+  const e = nextEclipse(clock.t + 0.05);
+  if (!e) return null;
+  clock.t = e.peak;
+  clock.last = ((e.peak % DAY_HOURS) + DAY_HOURS) % DAY_HOURS;
+  return clock.last;
+}
 // Dynamic ground surface state: rain wetness, pooled puddles, piled-up snow, active ripple rate
 const surface = { wet: 0, puddle: 0, snow: 0, rain: 0, inited: false, override: null };
 if (hp.get('rain') === '1') surface.override = { wet: 0.95, puddle: 0.85, snow: 0, rain: 0.9, rate: 14, snowF: 0 };
@@ -215,6 +301,27 @@ export function weatherFrame(ctx) {
     L.aurora = skyState.aurora;
     here = L;
   }
+  // Apply Weather / Disaster test menu override if active (keeps natural simulation intact when cleared)
+  if (weatherOv && here) {
+    const spd = Math.max(0, (weatherOv.speedKmh || 0) / 3.6);
+    const dirAng = (weatherOv.windDeg !== undefined ? weatherOv.windDeg : 315) * D2R; // default NW wind
+    here.speed = spd;
+    here.u = Math.sin(dirAng + Math.PI) * spd;
+    here.v = Math.cos(dirAng + Math.PI) * spd;
+    here.gust = weatherOv.gust || 1.35;
+    here.rate = weatherOv.rate || 0;
+    here.snow = weatherOv.snowF || 0;
+    here.thunderHere = weatherOv.thunder || 0;
+    here.fog = weatherOv.fog || 0;
+    here.ash = weatherOv.ash || 0;
+    if (weatherOv.tempC !== undefined) here.T = weatherOv.tempC;
+    if (weatherOv.overcast !== undefined) {
+      here.sLow = weatherOv.overcast;
+      here.sMid = weatherOv.overcast * 0.85;
+      here.overDens = weatherOv.overcast;
+    }
+    here.waves = Math.max(here.waves || 0, clamp(spd * 0.28, 0.2, 12));
+  }
   // cloud shadows: is there cloud where the sunbeam crosses the layers?
   const below = alt < SHELLS[0].h + 200;
   let block = 0;
@@ -229,7 +336,7 @@ export function weatherFrame(ctx) {
       const d = clouds.density(k, tmpV.x, tmpV.y, tmpV.z).dens;
       block = 1 - (1 - block) * (1 - d * [0.8, 0.55, 0.2][k]);
     }
-    fx.shade = block;
+    fx.shade = weatherOv && weatherOv.overcast !== undefined ? Math.max(block, weatherOv.overcast * 0.82) : block;
   } else if (camR >= R + SHELLS[2].h + 4000) fx.shade = 0;
 
   // ---------- rain, snow, lightning + surface accumulation (puddles & snow pile-up) ----------
@@ -239,7 +346,21 @@ export function weatherFrame(ctx) {
   const effRate = ov && ov.rate !== undefined ? ov.rate : here.rate;
   const effSnow = ov && ov.snowF !== undefined ? ov.snowF : here.snow;
   const ashy = here.ash > 0.05 && here.ash > effRate;
-  fx.flash = precip.update(dt, realT, ashy ? here.ash : effRate, ashy ? 1 : effSnow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
+  // Live turbulent gust wave & physical wind feel (spindrift, streaks, player shove, camera buffet)
+  liveWind = liveWindGust(here.u, here.v, here.speed, here.gust || 1.3, realT);
+  windFeel = computeWindFeel({
+    windU: liveWind.u, windV: liveWind.v, liveSpeed: liveWind.speed, gustPulse: liveWind.pulse,
+    shelter: ctx.shelter || 0, underwater: !!ctx.underwater, alt,
+  });
+  const shape = terrain.shape;
+  const moHere = shape && shape.moisture ? shape.moisture(U.x, U.y, U.z) : 0.5;
+  const snowyGround = (here.T < 2.2) || (surface.snow > 0.22);
+  const dustyGround = !snowyGround && (moHere < 0.36 || gH > 1800 || ashy);
+  fx.flash = precip.update(
+    dt, realT, ashy ? here.ash : effRate, ashy ? 1 : effSnow,
+    liveWind.u, liveWind.v, U, N, E, light, here.thunderHere, groundNear,
+    { driftIntensity: windFeel.driftIntensity, streakIntensity: windFeel.streakIntensity, snowy: snowyGround, dusty: dustyGround },
+  );
   // Step live surface wetness, gathering rain puddles, and fallen snow accumulation
   const rainMm = effRate * (1 - effSnow);
   const snowMm = effRate * effSnow;
@@ -306,6 +427,11 @@ export function weatherFrame(ctx) {
     if (here.ash > 0.05) vis = Math.min(vis, 3000 / (1 + here.ash * 2));
     const mist = here.fog * (1 - sstep(300, 1500, alt));
     if (mist > 0.05) vis = Math.min(vis, 200 + 3000 * (1 - mist));
+    // Blowing ground snow / dust haze in gale & violent storm winds
+    if (windFeel.driftIntensity > 0.3) {
+      const blowVis = snowyGround ? (950 + 3200 * (1 - windFeel.driftIntensity)) : (2400 + 5000 * (1 - windFeel.driftIntensity));
+      vis = Math.min(vis, blowVis);
+    }
   }
   if (inCloud > 0.2) vis = Math.min(vis, 60 + 400 * (1 - inCloud));
   fx.fog = vis < 59000 ? 2 / vis : 0;
@@ -332,7 +458,7 @@ function skyFrame(scene, pos, U, sunDir, gH, wl) {
   s.air = 1 - sstep(2e4, 1.2e5, alt);
   s.realT = performance.now() / 1000;
   s.giantVisible = camR - R > 60e3 || s.watched > 0;
-  s.aurora = auroraAt(U.x, U.y, U.z, t, U.dot(sunDir), s.eclipse, SEED);
+  s.aurora = Math.max(auroraAt(U.x, U.y, U.z, t, U.dot(sunDir), s.eclipse, SEED), auroraBoost);
   fx.aurora = s.aurora;
   if (!s.next || t > s.next.end) s.next = nextEclipse(t);
   SKY.giant.update(s);
@@ -517,6 +643,8 @@ window.__sky = () => ({ ...skyState, light: skyState.light && { ...skyState.ligh
 window.__onEnvironmentEvent = onEnvironmentEvent;
 
 // for tests and later code (the game can ask what the weather is anywhere)
-export function weatherState() { return { clock: clock && clock.t, model: W && W.model, here, W, fx, surface }; }
+export function weatherState() { return { clock: clock && clock.t, model: W && W.model, here, W, fx, surface, liveWind, windFeel, weatherOv, auroraBoost }; }
 window.__weather = weatherState;
+window.__setWeatherPreset = setWeatherPreset;
+window.__triggerQuake = triggerQuake;
 void YEAR_HOURS;

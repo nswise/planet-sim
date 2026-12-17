@@ -137,10 +137,19 @@
      - Added procedural creature audio calls (`playCreatureCall`: double raven caw, distant wolf howl, eerie harmonic Choir whisper) and subtle live creature radar dots on the circular minimap.
    - Verified live on RTX GPU (`verify_iter8_day_wildlife.png`, `verify_iter8_night_horror.png`): zero WebGL/console errors, all **169/169 `npm test`** tests pass.
 
-## Handover Brief for Claude Duet (2026-12-17, post-Iteration 8)
+19. **Iteration 9 (Visceral Wind Physics, Spindrift, Fixed Rain Slant & Weather/Disaster Test Menu):**
+   - **Fixed Left-Handed Precipitation Basis Bug (`src/engine/precip.js`):** `makeBasis(E, U, N)` had `det = -1` (since `main.js` uses `E = N × U`), which skewed rain/snow sideways parallel to the ground. Switched to true right-handed `makeBasis(E, U, -N)` (`det = +1`, `wz = -windN`) and calibrated raindrop terminal fall (`8.5..12 m/s`) vs near-surface wind (`0.42×`) so rain falls naturally downward at ~25° in a 36 km/h breeze and ~60° in 110+ km/h storms.
+   - **Visceral Wind Feel, Spindrift, Tree Bend & Howling Gale Audio (`windfeel.js`, `precip.js`, `weatherhook.js`, `plants.js`, `audiomath.js`, `audio.js`, `main.js`, `tests/windfeel.test.mjs`):**
+     - Added GPU ground-hugging blowing snow spindrift / desert grit / woodland mist clouds (`drift`) and fast horizontal wind-shear streaks (`streaks`) active even in dry violent storms (`>= 30 km/h`).
+     - Added realistic turbulent gust waves (`liveWindGust`), physical aerodynamic player shove (`pushE`, `pushN`) and subtle gust camera buffeting outdoors (completely sheltered inside cottages/caves), raised storm tree-bend ceiling (`plants.js`), and added a resonant high-Q howling gale whistle + stronger storm roar (`audio.js`) plus seismic quake bass rumble (`playQuake`).
+   - **Weather & Disaster Test Menu (`world.html`, `weatherhook.js`, `main.js`):**
+     - Press `O` or click `Weather (O)` to open a clean floating drawer with 10 instant weather presets (`Natural (Auto)`, `Clear & Calm`, `Dense Mist / Fog`, `Light Rain (36 km/h)`, `Monsoon Storm`, `Snowfall`, `Alpine Blizzard`, `Dry Violent Gale`, `Typhoon / Superstorm`, `Volcanic Ashfall`), live Wind Speed (`0–180 km/h`) & Rain/Snow Rate (`0–60 mm/h`) sliders, and one-click planetary/cosmic disaster triggers (`Tidal Quake M6.5`, `Blood Eclipse (Wink)`, `Aurora Storm`, `Ignite Wildfire`, `Flip Day / Night`).
+   - Verified live on RTX GPU (`verify_wind_storm.png`, `verify_rain_fixed.png`, `verify_weather_menu.png`) with 0 errors; all **171/171 `npm test`** tests pass.
+
+## Handover Brief for Claude Duet (2026-12-17, post-Iteration 9)
 
 ### Baseline & Invariants to Preserve
-- **Branch:** `origin/main` (clean working tree, `npm test` = **169/169 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **Branch:** `origin/main` (clean working tree, `npm test` = **171/171 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
 - **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, and **6 lazy-loaded skeletal-rigged creatures** in `build/creatures/`). Remember `build/` is gitignored.
 - **Key architectural gotchas:**
   1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.

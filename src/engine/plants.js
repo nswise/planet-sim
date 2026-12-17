@@ -524,11 +524,11 @@ export class Plants {
     const nx = -uy * ux / el, ny = el, nz = -uy * uz / el;            // north
     let u = 4, v = 0, speed = 4, gust = 6;                             // until the weather is known: a breeze from the west
     if (e && e.wind && e.temperature !== null) { u = e.wind.u; v = e.wind.v; speed = e.wind.speed; gust = e.wind.gust; }
-    // a light air barely stirs the leaves; a gale bends whole trees (capped: no tree lies flat)
-    const amp = 0.35 * Math.min(2.6, Math.pow(Math.max(speed, 0.3) / 5, 0.8));
+    // a light air barely stirs the leaves; a gale bends whole trees dramatically (capped so trunks don't snap flat)
+    const amp = 0.38 * Math.min(4.8, Math.pow(Math.max(speed, 0.3) / 5, 0.9));
     const sl = Math.hypot(u, v) || 1;
     this.windTarget = [(ex * u + nx * v) / sl * amp, ny * v / sl * amp, (ez * u + nz * v) / sl * amp];
-    this.gustTarget = Math.min(1, Math.max(0.1, (gust / Math.max(speed, 0.5) - 1) * 1.2));
+    this.gustTarget = Math.min(1.6, Math.max(0.12, (gust / Math.max(speed, 0.5) - 1) * 1.45 + Math.max(0, speed - 12) / 28));
     // glow: from dusk on, and in the red dark of a blood-eclipse
     const lux = e ? e.sunLux : 50000, ecl = e ? e.eclipse : 0;
     const dark = 1 - Math.min(1, Math.max(0, (Math.log10(Math.max(lux, 1)) - 1) / 2.2));   // 10 lux .. 1,600 lux
@@ -656,7 +656,8 @@ export class Plants {
     const ease = 1 - Math.exp(-dt / 3);                                // the wind turns and rises over seconds
     const W = this.wind.uWindW.value, wt = this.windTarget || [0.35, 0, 0];
     W.set(W.x + (wt[0] - W.x) * ease, W.y + (wt[1] - W.y) * ease, W.z + (wt[2] - W.z) * ease);
-    this.wind.uGust.value = (this.gustTarget ?? 0.35) * (0.7 + 0.3 * Math.sin(now / 7000));
+    const gPulse = 0.55 + 0.45 * Math.sin(now * 0.00072 + Math.sin(now * 0.00029) * 1.6);
+    this.wind.uGust.value = (this.gustTarget ?? 0.35) * gPulse;
     const gl = this.glowU.uGlow.value;
     this.glowU.uGlow.value = gl + ((this.glowTarget || 0) - gl) * ease;
 

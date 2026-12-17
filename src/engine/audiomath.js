@@ -21,11 +21,15 @@ export function computeAmbientMix({
   const air = 1 - clamp((alt - 4000) / 26000, 0, 1);
   const shelter = Math.max(caveShade, indoorShade * 0.72);
 
-  // Wind scales smoothly from quiet breeze to howling gale
+  // Wind scales smoothly from quiet breeze to roaring hurricane / violent storm
   const effWind = Math.max(0, windSpeed) * Math.max(0.8, gust);
-  const windNorm = clamp(effWind / 28, 0, 1);
-  const windGain = underwater ? 0.01 : air * (0.012 + 0.22 * windNorm * windNorm) * (1 - 0.55 * shelter);
-  const windFreq = 160 + 520 * windNorm;
+  const windNorm = clamp(effWind / 36, 0, 1);
+  const stormNorm = clamp((effWind - 14) / 30, 0, 1);
+  const windGain = underwater ? 0.01 : air * (0.014 + 0.44 * windNorm * windNorm) * (1 - 0.52 * shelter);
+  const windFreq = 160 + 680 * windNorm;
+  // Howling resonant gale whistle over alpine ridges, cliffs, and violent storms (> 50 km/h)
+  const galeGain = underwater ? 0 : air * (stormNorm * stormNorm) * 0.24 * (1 - 0.62 * shelter);
+  const galeFreq = 520 + 620 * stormNorm;
 
   // Rain patter (liquid rain only; snowfall is silent!)
   const liquidRain = Math.max(0, rainRate) * (1 - clamp(snowFrac, 0, 1));
@@ -49,7 +53,7 @@ export function computeAmbientMix({
     muffleHz = Math.min(caveHz, indHz);
   }
 
-  return { windGain, windFreq, rainGain, surfGain, fireGain, gloamGain, muffleHz };
+  return { windGain, windFreq, galeGain, galeFreq, rainGain, surfGain, fireGain, gloamGain, muffleHz };
 }
 
 // Surface-matched procedural footstep synthesis parameters.

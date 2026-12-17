@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 
-const N_RAIN = 7000, N_SNOW = 5000, BOX = 36, HEIGHT = 26;
+const N_RAIN = 7000, N_SNOW = 5000, N_DRIFT = 3400, N_STREAKS = 1600, BOX = 36, HEIGHT = 26;
 
 const rainVert = /* glsl */ `
 #include <common>
@@ -68,6 +68,71 @@ void main() {
   gl_FragColor = vec4(color, alpha * a);
 }`;
 
+const driftVert = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec4 seed;            // x, z in -1..1, yFrac 0..1, size/phase
+uniform float time, box, height, size;
+uniform vec2 wind;
+varying float vFade;
+varying float vSoft;
+void main() {
+  // Tight ground-hugging sheets of blowing snow spindrift / dust / debris driven fast downwind
+  float spd = length(wind);
+  vec2 posXZ = seed.xy * box + wind * (time * 0.78 + seed.w * 2.5);
+  posXZ = mod(posXZ + box, 2.0 * box) - box;
+  float h = (seed.z * seed.z) * height - 2.3;
+  h += sin(time * (2.0 + spd * 0.08) + seed.w * 37.0 + posXZ.x * 0.3) * (0.35 + spd * 0.025);
+  vec3 p = vec3(posXZ.x, h, posXZ.y);
+  float edge = 1.0 - smoothstep(box * 0.62, box * 0.98, max(abs(posXZ.x), abs(posXZ.y)));
+  vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+  float dist = -mvPosition.z;
+  vFade = edge * smoothstep(0.7, 2.6, dist);
+  // Half are crisp fast snow/grit flecks, half are wide wispy ground-hugging mist puffs
+  float isPuff = step(0.62, seed.w);
+  vSoft = isPuff;
+  float sz = mix(size * (0.55 + seed.w * 0.9), size * (3.8 + seed.w * 2.6), isPuff);
+  gl_Position = projectionMatrix * mvPosition;
+  gl_PointSize = clamp(sz / max(0.9, dist) * 85.0, 2.0, 96.0);
+  #include <logdepthbuf_vertex>
+}`;
+const driftFrag = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 color; uniform float alpha;
+varying float vFade;
+varying float vSoft;
+void main() {
+  #include <logdepthbuf_fragment>
+  vec2 c = gl_PointCoord - 0.5;
+  float r = length(c);
+  float a = mix(1.0 - smoothstep(0.10, 0.50, r), pow(max(0.0, 1.0 - r * 2.0), 2.2) * 0.28, vSoft);
+  if (a <= 0.002) discard;
+  gl_FragColor = vec4(color, alpha * a * vFade);
+}`;
+const streakVert = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec4 seed;            // x, z in -1..1, yFrac 0..1, end 0/1
+uniform float time, box, height, streakLen;
+uniform vec2 wind;
+varying float vA;
+void main() {
+  float spd = max(length(wind), 0.01);
+  vec2 dir = wind / spd;
+  float ph = seed.x * 13.7 + seed.y * 29.3 + seed.z * 7.1;
+  vec2 posXZ = seed.xy * box + wind * (time * 0.95);
+  posXZ = mod(posXZ + box, 2.0 * box) - box;
+  float y = (seed.z - 0.35) * height + sin(time * 3.2 + ph + posXZ.x * 0.15) * 0.85;
+  vec3 vel = vec3(dir.x, sin(ph + time * 2.4) * 0.08, dir.y) * (streakLen * (0.6 + 0.032 * spd));
+  vec3 p = vec3(posXZ.x, y, posXZ.y) - vel * seed.w;
+  float edge = 1.0 - smoothstep(box * 0.65, box * 0.98, max(abs(posXZ.x), abs(posXZ.y)));
+  vA = (1.0 - seed.w * 0.85) * edge;
+  vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <logdepthbuf_vertex>
+}`;
+
 export class Precip {
   constructor(scene) {
     // rain: two vertices per drop (head and tail of the streak)
@@ -88,31 +153,55 @@ export class Precip {
     sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_SNOW * 3), 3));
     this.snowU = { time: { value: 0 }, fall: { value: 1.1 }, box: { value: BOX * 0.7 }, height: { value: HEIGHT * 0.7 }, size: { value: 0.09 }, wind: { value: new THREE.Vector2() }, color: { value: new THREE.Color(1, 1, 1) }, alpha: { value: 0.85 } };
     this.snow = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: this.snowU, vertexShader: snowVert, fragmentShader: snowFrag, transparent: true, depthWrite: false }));
-    for (const o of [this.rain, this.snow]) { o.frustumCulled = false; o.renderOrder = 30; o.visible = false; scene.add(o); }
+
+    // Blowing snow spindrift / dust / leaf drift layer (active in strong winds even when dry!)
+    const ds = new Float32Array(N_DRIFT * 4);
+    for (let i = 0; i < N_DRIFT; i++) ds.set([Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random(), Math.random()], i * 4);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('seed', new THREE.BufferAttribute(ds, 4));
+    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_DRIFT * 3), 3));
+    this.driftU = { time: { value: 0 }, box: { value: 18 }, height: { value: 7.5 }, size: { value: 0.22 }, wind: { value: new THREE.Vector2() }, color: { value: new THREE.Color(0.92, 0.95, 1.0) }, alpha: { value: 0.0 } };
+    this.drift = new THREE.Points(dg, new THREE.ShaderMaterial({ uniforms: this.driftU, vertexShader: driftVert, fragmentShader: driftFrag, transparent: true, depthWrite: false }));
+
+    // Fast horizontal wind-shear streaks (makes gale & violent storm velocity unmistakable!)
+    const ks = new Float32Array(N_STREAKS * 8);
+    for (let i = 0; i < N_STREAKS; i++) {
+      const x = Math.random() * 2 - 1, z = Math.random() * 2 - 1, y = Math.random();
+      ks.set([x, z, y, 0, x, z, y, 1], i * 8);
+    }
+    const kg = new THREE.BufferGeometry();
+    kg.setAttribute('seed', new THREE.BufferAttribute(ks, 4));
+    kg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N_STREAKS * 6), 3));
+    this.streakU = { time: { value: 0 }, box: { value: 20 }, height: { value: 10 }, streakLen: { value: 2.2 }, wind: { value: new THREE.Vector2() }, color: { value: new THREE.Color(0.88, 0.92, 0.98) }, alpha: { value: 0.0 } };
+    this.streaks = new THREE.LineSegments(kg, new THREE.ShaderMaterial({ uniforms: this.streakU, vertexShader: streakVert, fragmentShader: rainFrag, transparent: true, depthWrite: false }));
+
+    for (const o of [this.rain, this.snow, this.drift, this.streaks]) { o.frustumCulled = false; o.renderOrder = 30; o.visible = false; scene.add(o); }
     this.flash = 0; this.nextStrike = 3; this.pulses = []; this.audio = null;
-    this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4();
+    this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4(); this._negN = new THREE.Vector3();
     // sound needs a click on the page first (browser rule)
     addEventListener('pointerdown', () => this.ensureAudio(), { once: false });
   }
 
   // rate: rain or snow in mm/h right here; snowF 0..1; wind east/north m/s;
   // U, N, E: the local up, north and east; light: daylight 0..1;
-  // thunder 0..1; near: true if the camera is close to the ground
-  update(dt, realT, rate, snowF, windE, windN, U, N, E, light, thunder, near) {
-    // the box: x east, y up, z north (E x U = N, a right-handed frame)
-    this.m.makeBasis(E, U, N);
+  // thunder 0..1; near: true if the camera is close to the ground;
+  // driftOpts: optional { driftIntensity, streakIntensity, snowy, dusty }
+  update(dt, realT, rate, snowF, windE, windN, U, N, E, light, thunder, near, driftOpts = null) {
+    // Right-handed local basis: X = E, Y = U, Z = -N (since main.js defines E = N x U, so E x U = -N, det = +1!)
+    this._negN.copy(N).negate();
+    this.m.makeBasis(E, U, this._negN);
     this.q.setFromRotationMatrix(this.m);
     const show = near && rate > 0.03;
     const rainR = show ? rate * (1 - snowF) : 0, snowR = show ? rate * snowF : 0;
     this.rain.visible = rainR > 0.02; this.snow.visible = snowR > 0.02;
-    const wx = windE, wz = windN;
+    const wx = windE, wz = -windN; // +X = East, +Z = South (-N), so +windN moves along -Z
     if (this.rain.visible) {
       this.rain.quaternion.copy(this.q);
-      // drizzle 1 mm/h: a few drops; downpour 30 mm/h: all of them
       const n = Math.min(N_RAIN, Math.round(N_RAIN * Math.min(1, Math.sqrt(rainR / 30) + 0.04)));
       this.rain.geometry.setDrawRange(0, n * 2);
-      this.rainU.time.value = realT % 10000; this.rainU.fall.value = 6 + Math.min(4, rainR / 5);
-      this.rainU.wind.value.set(wx * 0.8, wz * 0.8);
+      this.rainU.time.value = realT % 10000; this.rainU.fall.value = 8.5 + Math.min(3.5, rainR / 5);
+      // Near-surface boundary layer + raindrop inertia: gentle ~25 deg slant in a 36 km/h breeze, driving ~60 deg sheets in 110+ km/h storms
+      this.rainU.wind.value.set(wx * 0.42, wz * 0.42);
       this.rainU.alpha.value = 0.12 + 0.3 * light + 0.5 * this.flash;
     }
     if (this.snow.visible) {
@@ -120,8 +209,44 @@ export class Precip {
       const n = Math.min(N_SNOW, Math.round(N_SNOW * Math.min(1, Math.sqrt(snowR / 6) + 0.05)));
       this.snow.geometry.setDrawRange(0, n);
       this.snowU.time.value = realT % 10000;
-      this.snowU.wind.value.set(wx * 0.9, wz * 0.9);
+      this.snowU.wind.value.set(wx * 1.0, wz * 1.0);
       this.snowU.alpha.value = 0.35 + 0.6 * light;
+    }
+    // Blowing spindrift / dust / wind streaks in gale & storm winds (works even when dry!)
+    const dInt = (near && driftOpts) ? (driftOpts.driftIntensity || 0) : 0;
+    const sInt = (near && driftOpts) ? (driftOpts.streakIntensity || 0) : 0;
+    this.drift.visible = dInt > 0.02;
+    if (this.drift.visible) {
+      this.drift.quaternion.copy(this.q);
+      const n = Math.min(N_DRIFT, Math.max(120, Math.round(N_DRIFT * dInt)));
+      this.drift.geometry.setDrawRange(0, n);
+      this.driftU.time.value = realT % 10000;
+      this.driftU.wind.value.set(wx, wz);
+      if (driftOpts.snowy) {
+        this.driftU.color.value.setRGB(0.94, 0.97, 1.0);
+        this.driftU.size.value = 0.20 + 0.22 * dInt;
+        this.driftU.alpha.value = (0.24 + 0.56 * dInt) * (0.28 + 0.72 * light);
+      } else if (driftOpts.dusty) {
+        this.driftU.color.value.setRGB(0.74, 0.65, 0.51);
+        this.driftU.size.value = 0.24 + 0.22 * dInt;
+        this.driftU.alpha.value = (0.18 + 0.44 * dInt) * (0.28 + 0.72 * light);
+      } else {
+        this.driftU.color.value.setRGB(0.68, 0.74, 0.66);
+        this.driftU.size.value = 0.16 + 0.14 * dInt;
+        this.driftU.alpha.value = (0.14 + 0.34 * dInt) * (0.28 + 0.72 * light);
+      }
+    }
+    this.streaks.visible = sInt > 0.02;
+    if (this.streaks.visible) {
+      this.streaks.quaternion.copy(this.q);
+      const n = Math.min(N_STREAKS, Math.max(80, Math.round(N_STREAKS * sInt)));
+      this.streaks.geometry.setDrawRange(0, n * 2);
+      this.streakU.time.value = realT % 10000;
+      this.streakU.wind.value.set(wx, wz);
+      if (driftOpts.snowy) this.streakU.color.value.setRGB(0.93, 0.96, 1.0);
+      else if (driftOpts.dusty) this.streakU.color.value.setRGB(0.78, 0.70, 0.56);
+      else this.streakU.color.value.setRGB(0.78, 0.84, 0.90);
+      this.streakU.alpha.value = (0.10 + 0.34 * sInt) * (0.3 + 0.7 * light);
     }
     // lightning: strikes come more often the stronger the storm
     this.flash = 0;

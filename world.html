@@ -68,6 +68,17 @@
     .toolGrid button { font-size: 12px; padding: 6px; text-align: left; }
     .toolGrid button.active { background: #3b5878; border-color: #6899cf; color: #fff; }
     #invList { font-size: 12px; line-height: 1.7; color: #cfd6e0; font-variant-numeric: tabular-nums; }
+    #weatherDrawer { display: none; position: fixed; top: 12px; right: 12px; width: 278px; max-height: calc(100vh - 230px); overflow-y: auto; padding: 12px 14px; background: rgba(18, 22, 30, 0.94); border: 1px solid #3c4658; border-radius: 10px; z-index: 20; }
+    #weatherDrawer.open { display: block; }
+    #weatherDrawer h2 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .wxSec { font-size: 11px; color: #97a0ad; margin: 8px 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .wxGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .wxGrid button { font-size: 11px; padding: 6px 6px; text-align: left; }
+    .wxGrid button.disaster { border-color: #6b3b49; background: #2d1d26; }
+    .wxGrid button.disaster:hover { background: #3f2735; }
+    .wxGrid button.disaster.active { background: #6b2944; border-color: #e06c8e; }
+    .wxSlider { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; font-size: 11px; color: #cfd6e0; }
+    .wxSlider input[type=range] { width: 100%; padding: 0; accent-color: #6899cf; }
     /* GLOAM hook (gloamfx.js): the Gloam meter under the dig bar */
     #gloamMeter { position: fixed; left: 50%; bottom: 5px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 2px 10px; background: rgba(18, 14, 30, 0.72); border: 1px solid #4a3a6e; border-radius: 999px; font-size: 11px; color: #cdbdf5; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
     #gloamMeter .gl { color: #b48cff; font-weight: 600; letter-spacing: 0.04em; }
@@ -86,11 +97,11 @@
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
     <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
     <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button></div>
-    <!-- GLOAM hook (gloamfx.js) + AUDIO hook (audio.js) -->
-    <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam</button><button id="muteBtn" class="active" title="Toggle procedural ambient &amp; footstep audio (U)">Sound (U)</button></div>
+    <!-- GLOAM hook (gloamfx.js) + AUDIO hook (audio.js) + WEATHER menu -->
+    <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam</button><button id="muteBtn" class="active" title="Toggle procedural ambient &amp; footstep audio (U)">Sound (U)</button><button id="weatherBtn" title="Open Weather &amp; Disaster Test Menu (O)">Weather (O)</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · U sound · G fly/walk · Esc frees mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · O weather · U sound · G fly/walk · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
   <div id="doorPrompt">Press E to open Door</div>
@@ -107,6 +118,30 @@
     <div class="toolGrid" id="toolGrid"></div>
     <div class="dim" style="font-size:11px;margin-bottom:4px;">Gathered Materials</div>
     <div id="invList" class="dim">Nothing gathered yet. Press V to dig earth or fell trees.</div>
+  </div>
+  <div id="weatherDrawer">
+    <h2><span>Weather &amp; Disasters</span><span id="wxModeLbl" class="dim">Auto</span></h2>
+    <div class="wxSec">Weather Patterns</div>
+    <div class="wxGrid" id="wxPresets"></div>
+    <div class="wxSec">Live Wind &amp; Precip Override</div>
+    <div class="wxSlider">
+      <label>Wind Speed: <strong id="wxWindVal">0 km/h</strong></label>
+      <input id="wxWindSlider" type="range" min="0" max="180" step="2" value="36">
+    </div>
+    <div class="wxSlider">
+      <label>Rain / Snow Rate: <strong id="wxRateVal">0 mm/h</strong></label>
+      <input id="wxRateSlider" type="range" min="0" max="60" step="1" value="0">
+    </div>
+    <div class="row"><button id="wxRainTypeBtn" class="active">Liquid Rain</button><button id="wxSnowTypeBtn">Snowfall</button></div>
+    <div class="wxSec">Planetary &amp; Cosmic Disasters</div>
+    <div class="wxGrid">
+      <button id="wxQuakeBtn" class="disaster">Tidal Quake (M6.5)</button>
+      <button id="wxEclipseBtn" class="disaster">Blood Eclipse (Wink)</button>
+      <button id="wxAuroraBtn" class="disaster">Aurora Storm</button>
+      <button id="wxFireBtn" class="disaster">Ignite Wildfire</button>
+      <button id="wxDayNightBtn">Flip Day / Night</button>
+      <button id="wxCloseBtn">Close (O)</button>
+    </div>
   </div>
   <div id="minimapWrap">
     <canvas id="minimap" width="176" height="176" title="Click or press Tab for full World Map"></canvas>
