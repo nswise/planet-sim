@@ -2,7 +2,7 @@
 // and water (chunkgen.js), the plants (placement.js) and the rocks
 // (rockplace.js), separately, at several places and voxel sizes, best of 3
 // warm runs, as the worker would build them.
-//   node tools/perf/chunk-bench.mjs [mapCacheFile] [--places=start,north] [--sizes=0.5,1,8] [--root=<repo>]
+//   node tools/perf/chunk-bench.mjs [mapCacheFile] [--places=start,north] [--sizes=0.5,1,8] [--root=<repo>] [--reps=3] [--warm]
 // The world map takes ~25 s to build; it is kept in mapCacheFile (default
 // /tmp/planet-sim-map.bin, v8-serialised) so later runs start at once. Delete
 // the file after changing tectonics.js or the seed.
@@ -20,7 +20,7 @@ const { buildWorldMap } = await mod('tectonics.js');
 const { buildChunk } = await mod('chunkgen.js');
 const { placePlants } = await mod('placement.js');
 const { placeRocks } = await mod('rockplace.js');
-const shape = new PlanetShape('Talveno');
+const shape = new PlanetShape('Talveno'), shape2 = new PlanetShape('Talveno');
 let map;
 if (fs.existsSync(cacheFile)) map = v8.deserialize(fs.readFileSync(cacheFile));
 else {
@@ -29,7 +29,12 @@ else {
   console.log('map built in', ((performance.now() - t0) / 1000).toFixed(1), 's');
   fs.writeFileSync(cacheFile, v8.serialize(map));
 }
-shape.setMap(map);
+shape.setMap(map); shape2.setMap(map);
+// Each build alone, as a worker's first build in a new place: the height
+// lattice's cache (field.js) is emptied between builds by switching between two
+// equal shapes (chunkgen.js makes a new lattice for a new shape). --warm keeps it,
+// as when the same chunk is built again.
+const warmCache = args.includes('--warm');
 const ALL = { start: [28, -16], north: [70, 10], desert: [22, 100], equator: [0, 40], coast: [-12, -60], highlands: [45, 140] };
 const names = opt('places', Object.keys(ALL).join(',')).split(',');
 const sizes = opt('sizes', '0.5,1,8,64,1024').split(',').map(Number);
@@ -47,8 +52,9 @@ for (const name of names) {
     const ox = u[0] * r - 16 * s, oy = u[1] * r - 16 * s, oz = u[2] * r - 16 * s;
     let bg = 1e9, bp = 1e9, br = 1e9, nv = 0;
     for (let k = 0; k < reps; k++) {
+      const sh = warmCache || k % 2 ? shape : shape2;
       let t = performance.now();
-      const res = buildChunk(shape, ox, oy, oz, s, { mask: '' });
+      const res = buildChunk(sh, ox, oy, oz, s, { mask: '' });
       bg = Math.min(bg, performance.now() - t);
       t = performance.now();
       if (res && s >= 1) placePlants(shape, res, ox, oy, oz, s);
