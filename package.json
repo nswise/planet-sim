@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build:old": "esbuild src/main.js --bundle --format=iife --alias:three=./vendor/three.module.js --loader:.jpg=dataurl --loader:.png=dataurl --outfile=build/planet.js --log-level=warning",
-    "build:world": "esbuild src/engine/worker.js --bundle --format=iife --outfile=build/world-worker.txt --log-level=warning && esbuild src/engine/main.js --bundle --format=iife --alias:three=./vendor/three.module.js --loader:.jpg=dataurl --loader:.png=dataurl --loader:.txt=text --outfile=build/world.js --log-level=warning && node tools/pack-flora.mjs && node tools/pack-rocks.mjs && node tools/pack-props.mjs && node tools/pack-creatures.mjs",
+    "build:world": "esbuild src/engine/worker.js --bundle --format=iife --outfile=build/world-worker.txt --log-level=warning && esbuild src/engine/main.js --bundle --format=iife --alias:three=./vendor/three.module.js --loader:.jpg=dataurl --loader:.png=dataurl --loader:.txt=text --outfile=build/world.js --log-level=warning && node tools/pack-flora.mjs && node tools/pack-rocks.mjs && node tools/pack-props.mjs && node tools/pack-creatures.mjs && node tools/pack-audio.mjs",
     "build": "npm run build:old && npm run build:world",
     "test": "node --test \"tests/*.test.mjs\""
   },

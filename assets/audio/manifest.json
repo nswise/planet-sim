@@ -1,0 +1,119 @@
+[
+  {
+    "id": "wind_loop",
+    "loop": true,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "single howling wind",
+    "url": "https://sounddino.com/mp3/76/single-howling-wind.mp3",
+    "page": "https://sounddino.com/en/effects/wind/",
+    "bytes": 18956
+  },
+  {
+    "id": "rain_loop",
+    "loop": true,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "rain ringing close active",
+    "url": "https://sounddino.com/mp3/76/rain-ringing-close-active.mp3",
+    "page": "https://sounddino.com/en/effects/rain/",
+    "bytes": 244551
+  },
+  {
+    "id": "surf_loop",
+    "loop": true,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "ocean noisy soft close",
+    "url": "https://sounddino.com/mp3/76/ocean-noisy-soft-close.mp3",
+    "page": "https://sounddino.com/en/effects/ocean/",
+    "bytes": 40141
+  },
+  {
+    "id": "fire_loop",
+    "loop": true,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "the sound of a medium fire fire burns out",
+    "url": "https://sounddino.com/mp3/9/the-sound-of-a-medium-fire-fire-burns-out.mp3",
+    "page": "https://sounddino.com/en/effects/fire/",
+    "bytes": 64144
+  },
+  {
+    "id": "step_snow",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "sound for the new year crunching snow 5",
+    "url": "https://sounddino.com/mp3/25/sound-for-the-new-year-crunching-snow-5.mp3",
+    "page": "https://sounddino.com/en/effects/snow/",
+    "bytes": 141437
+  },
+  {
+    "id": "step_gravel",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "walking around the apartment",
+    "url": "https://sounddino.com/mp3/19/walking-around-the-apartment.mp3",
+    "page": "https://sounddino.com/en/effects/footsteps/",
+    "bytes": 192513
+  },
+  {
+    "id": "step_mud",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "the sound of footsteps in the mud",
+    "url": "https://sounddino.com/mp3/43/the-sound-of-footsteps-in-the-mud.mp3",
+    "page": "https://sounddino.com/en/effects/footsteps/",
+    "bytes": 80992
+  },
+  {
+    "id": "step_wood",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "clear bright sound of step in shoes on the floor",
+    "url": "https://sounddino.com/mp3/84/clear-bright-sound-of-step-in-shoes-on-the-floor.mp3",
+    "page": "https://sounddino.com/en/effects/footsteps/",
+    "bytes": 19269
+  },
+  {
+    "id": "tree_fall",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "the sound of a falling tree falling tree",
+    "url": "https://sounddino.com/mp3/29/the-sound-of-a-falling-tree-falling-tree.mp3",
+    "page": "https://sounddino.com/en/effects/tree/",
+    "bytes": 197529
+  },
+  {
+    "id": "quake",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "earthquake active close crunchy",
+    "url": "https://sounddino.com/mp3/76/earthquake-active-close-crunchy.mp3",
+    "page": "https://sounddino.com/en/effects/earthquake/",
+    "bytes": 34290
+  },
+  {
+    "id": "bell_toll",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "the sound of a bell at the entrance to a castle or a large private house maybe there is even a butler",
+    "url": "https://sounddino.com/mp3/10/the-sound-of-a-bell-at-the-entrance-to-a-castle-or-a-large-private-house-maybe-there-is-even-a-butler.mp3",
+    "page": "https://sounddino.com/en/effects/bell/",
+    "bytes": 64144
+  },
+  {
+    "id": "door_creak",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "sounds of wooden doors assembly",
+    "url": "https://sounddino.com/mp3/31/sounds-of-wooden-doors-assembly.mp3",
+    "page": "https://sounddino.com/en/effects/doors/",
+    "bytes": 273280
+  },
+  {
+    "id": "wolf_howl",
+    "loop": false,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "wolf howling",
+    "url": "https://sounddino.com/mp3/30/wolf-howling.mp3",
+    "page": "https://sounddino.com/en/effects/wolves/",
+    "bytes": 205888
+  }
+]

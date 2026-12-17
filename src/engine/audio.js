@@ -24,6 +24,69 @@ export class Soundscape {
     this.lastThunder = 0;
     this.crackleAcc = 0;
     this.onMuteChange = null;
+    // Lazy-loaded real field-recording sample bank (build/audio/<id>.js, works over file://)
+    this.samples = new Map();     // id -> AudioBuffer
+    this.loading = new Set();
+    this.loopNodes = {};          // id -> { src, gain }
+  }
+
+  _loadSample(id, onReady = null) {
+    if (!this.ctx) return;
+    if (this.samples.has(id)) { if (onReady) onReady(this.samples.get(id)); return; }
+    if (this.loading.has(id)) return;
+    this.loading.add(id);
+    const decodeB64 = (b64) => {
+      if (!b64 || !this.ctx) return;
+      try {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        this.ctx.decodeAudioData(bytes.buffer.slice(0)).then((buf) => {
+          this.samples.set(id, buf);
+          if (onReady) onReady(buf);
+        }).catch(() => {});
+      } catch {}
+    };
+    if (window.__audioPack && window.__audioPack[id]) { decodeB64(window.__audioPack[id]); return; }
+    if (typeof document === 'undefined') return;
+    const sc = document.createElement('script');
+    sc.src = `build/audio/${id}.js`;
+    sc.onload = () => decodeB64(window.__audioPack && window.__audioPack[id]);
+    document.head.appendChild(sc);
+  }
+
+  _startLoopSample(id, dest) {
+    this._loadSample(id, (buf) => {
+      if (!this.ctx || this.loopNodes[id]) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain);
+      gain.connect(dest);
+      src.start();
+      this.loopNodes[id] = { src, gain };
+    });
+  }
+
+  _playSample(id, { gain = 0.25, rate = 1.0, offset = 0, dur = null, dest = null } = {}) {
+    const buf = this.samples.get(id);
+    if (!buf || !this.ctx) { this._loadSample(id); return false; }
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(rate, t);
+    const g = ctx.createGain();
+    const playDur = dur ? Math.min(dur, Math.max(0.05, buf.duration - offset)) : Math.max(0.05, buf.duration - offset);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(gain, t + Math.min(0.02, playDur * 0.2));
+    g.gain.setValueAtTime(gain, t + Math.max(0.02, playDur - 0.05));
+    g.gain.exponentialRampToValueAtTime(0.001, t + playDur);
+    src.connect(g);
+    g.connect(dest || this.master);
+    src.start(t, Math.max(0, Math.min(offset, Math.max(0, buf.duration - 0.08))), playDur + 0.02);
+    return true;
   }
 
   unlock() {
@@ -106,6 +169,14 @@ export class Soundscape {
       osc1.start(); osc2.start();
 
       this.ready = true;
+      // Lazily attach real field-recording ambience loops & preload core SFX
+      this._startLoopSample('wind_loop', this.muffle);
+      this._startLoopSample('rain_loop', this.muffle);
+      this._startLoopSample('surf_loop', this.muffle);
+      this._startLoopSample('fire_loop', this.master);
+      for (const id of ['step_snow', 'step_mud', 'step_wood', 'step_gravel', 'door_creak', 'tree_fall', 'wolf_howl', 'quake', 'bell_toll']) {
+        this._loadSample(id);
+      }
     } catch {
       this.ready = false;
     }
@@ -136,15 +207,24 @@ export class Soundscape {
     const now = this.ctx.currentTime;
     const mix = computeAmbientMix(state);
 
-    this.windGain.gain.setTargetAtTime(mix.windGain, now, 0.14);
+    // Crossfade smoothly to real field-recording loops once decoded (synth stays seamlessly as fallback!)
+    const hasWindS = !!this.loopNodes.wind_loop;
+    const hasRainS = !!this.loopNodes.rain_loop;
+    const hasSurfS = !!this.loopNodes.surf_loop;
+    const hasFireS = !!this.loopNodes.fire_loop;
+    this.windGain.gain.setTargetAtTime(mix.windGain * (hasWindS ? 0.35 : 1.0), now, 0.14);
     this.windFilt.frequency.setTargetAtTime(mix.windFreq, now, 0.20);
+    if (hasWindS) this.loopNodes.wind_loop.gain.gain.setTargetAtTime(mix.windGain * 1.15, now, 0.16);
     if (this.galeGain && this.galeFilt) {
       this.galeGain.gain.setTargetAtTime(mix.galeGain, now, 0.16);
       this.galeFilt.frequency.setTargetAtTime(mix.galeFreq, now, 0.22);
     }
-    this.rainGain.gain.setTargetAtTime(mix.rainGain, now, 0.25);
-    this.surfGain.gain.setTargetAtTime(mix.surfGain, now, 0.35);
-    this.fireGain.gain.setTargetAtTime(mix.fireGain, now, 0.18);
+    this.rainGain.gain.setTargetAtTime(mix.rainGain * (hasRainS ? 0.20 : 1.0), now, 0.25);
+    if (hasRainS) this.loopNodes.rain_loop.gain.gain.setTargetAtTime(mix.rainGain * 1.15, now, 0.25);
+    this.surfGain.gain.setTargetAtTime(mix.surfGain * (hasSurfS ? 0.25 : 1.0), now, 0.35);
+    if (hasSurfS) this.loopNodes.surf_loop.gain.gain.setTargetAtTime(mix.surfGain * 1.25, now, 0.35);
+    this.fireGain.gain.setTargetAtTime(mix.fireGain * (hasFireS ? 0.20 : 1.0), now, 0.18);
+    if (hasFireS) this.loopNodes.fire_loop.gain.gain.setTargetAtTime(mix.fireGain * 1.25, now, 0.18);
     this.gloamGain.gain.setTargetAtTime(mix.gloamGain, now, 0.5);
     this.muffle.frequency.setTargetAtTime(mix.muffleHz, now, 0.18);
 
@@ -180,6 +260,14 @@ export class Soundscape {
 
   playFootstep(surface = 'soil') {
     if (!this.ensureActive()) return;
+    // Play randomized crisp slice from real recorded footsteps when available
+    const map = { snow: 'step_snow', mud: 'step_mud', wet: 'step_mud', wood: 'step_wood', rock: 'step_gravel', sand: 'step_gravel', soil: 'step_gravel' };
+    const sid = map[surface] || 'step_gravel';
+    const buf = this.samples.get(sid);
+    if (buf) {
+      const off = buf.duration > 0.6 ? Math.random() * Math.max(0.05, buf.duration - 0.35) : 0;
+      if (this._playSample(sid, { gain: surface === 'snow' ? 0.26 : 0.22, rate: 0.9 + Math.random() * 0.22, offset: off, dur: 0.26 })) return;
+    }
     const p = footstepParams(surface);
     const ctx = this.ctx, t = ctx.currentTime;
     const pitchJit = 0.88 + Math.random() * 0.24;
@@ -234,6 +322,7 @@ export class Soundscape {
   playTreeCrash(distM = 6) {
     if (!this.ensureActive()) return;
     const atten = Math.max(0.08, Math.min(1, 1 - distM / 34));
+    if (this._playSample('tree_fall', { gain: 0.48 * atten, rate: 0.92 + Math.random() * 0.14, dur: 3.2 })) return;
     const ctx = this.ctx, t = ctx.currentTime;
     // Heavy low thud + foliage/branch crackle burst
     const osc = ctx.createOscillator();
@@ -260,6 +349,7 @@ export class Soundscape {
 
   playDoor(opening = true) {
     if (!this.ensureActive()) return;
+    if (this._playSample('door_creak', { gain: 0.26, rate: opening ? 1.0 : 0.88, offset: opening ? 0 : 0.5, dur: 0.85 })) return;
     const ctx = this.ctx, t = ctx.currentTime;
     // Moody creaking wood hinge sweep + iron latch click
     const osc = ctx.createOscillator();
@@ -311,6 +401,10 @@ export class Soundscape {
 
   playCantVoice(voice = 'SAAL', vulgar = false, soft = false) {
     if (!this.ensureActive()) return;
+    // Layer real bronze bell toll on Saal / Founder Seal castings
+    if (voice === 'SAAL' || soft) {
+      this._playSample('bell_toll', { gain: soft ? 0.16 : 0.26, rate: voice === 'SAAL' ? 0.68 : 1.12, dur: 2.2 });
+    }
     const ctx = this.ctx, t = ctx.currentTime;
     const vol = soft ? 0.07 : vulgar ? 0.16 : 0.11;
     // Signature harmonic profile per Voice (CANT.md Section 1)
@@ -341,6 +435,7 @@ export class Soundscape {
 
   playQuake(mag = 6.5) {
     if (!this.ensureActive()) return;
+    this._playSample('quake', { gain: 0.58, rate: 0.78, dur: 3.8 });
     const ctx = this.ctx, t = ctx.currentTime;
     const dur = 3.2 + Math.min(2.5, (mag - 4) * 0.7);
     const src = ctx.createBufferSource();
@@ -379,7 +474,8 @@ export class Soundscape {
         osc.start(st); osc.stop(st + 0.26);
       }
     } else if (id === 'wolf') {
-      // Distant lonely timber wolf howl
+      if (this._playSample('wolf_howl', { gain: 0.30 * atten, rate: 0.92 + Math.random() * 0.14, dur: 3.4, dest: this.muffle })) return;
+      // Distant lonely timber wolf howl (synth fallback)
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(240, t);

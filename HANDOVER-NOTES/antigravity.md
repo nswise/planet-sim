@@ -157,12 +157,23 @@
      - Built the **Grimoire & Verse Composer UI (`Cant (C)` / `C` key, speak active Verse with `X`)** with live Paradox & Idiom readout, Sandbox (all 40 words) vs Discovery (8 starter words) toggle, per-planet `localStorage` persistence, Voice-signature procedural chimes (`playCantVoice`), and escalating **Choir Backlash** stages (`Unheard → Murmur → Hum → Heard → The Eye Turns`).
    - Verified live on RTX GPU (`verify_iter10_cant_ui.png`, `verify_iter10_cant_cast.png`): zero WebGL/console errors; all **174/174 `npm test`** tests pass.
 
-## Handover Brief for Claude Duet (2026-12-17, post-Iteration 10)
+21. **Iteration 11 (Real Field-Recording Audio Bank + Wall-Face Mineral Identification Fix):**
+   - **Fixed Vertical Cliff/Cave Wall Mineral Identification (`src/engine/digging2.js`):** `mineralUnder(h)` previously probed straight downward along `-h.U`, which stepped through open air when aiming at a vertical cliff or cave wall (so exposed glowing purple `gloamstone` veins on vertical rock faces weren't identified when digging). Captured the actual hit surface normal (`hits[0].face.normal`) in `aimGround` and probed inward along `-(h.N || h.U)` so wall-embedded veins (`gloamstone`, `orichalcum`, `cinnabar`, etc.) identify accurately.
+   - **Real Royalty-Free Field-Recording Audio Pack (`tools/fetch-cc0-audio.mjs`, `tools/pack-audio.mjs`, `assets/audio/`, `src/engine/audio.js`, `package.json`, `CREDITS.md`):**
+     - Fetched **13 royalty-free field recordings & SFX from SoundDino** (`wind_loop`, `rain_loop`, `surf_loop`, `fire_loop`, `step_snow`, `step_gravel`, `step_mud`, `step_wood`, `door_creak`, `tree_fall`, `wolf_howl`, `quake`, `bell_toll`; 2.05 MB lazy-packed into `build/audio/<id>.js`, 0 KB startup cost, works over `file://`).
+     - Upgraded `Soundscape` (`audio.js`) to lazily load & decode `AudioBuffer` samples on first user click/key and seamlessly crossfade from the procedural synth bed into the real field-recording loops routed through the shelter-muffling low-pass filter (`this.muffle`), with pitch-varied slices for footsteps, real wolf howls, real falling tree crashes, real creaking wooden doors, real seismic rumbles, and bronze bell tolls layered on Saal / Founder Seal Cant spells. Procedural synth stays seamlessly active as zero-latency fallback.
+
+## Handover Brief for Claude Duet (2026-12-17, ready for tomorrow's 14:07 reset)
 
 ### Baseline & Invariants to Preserve
 - **Branch:** `origin/main` (clean working tree, `npm test` = **174/174 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
-- **New Canonical GDD:** Read `CANT.md` (*The Cant of the Nail*) alongside `PACK.md`, `LORE.md`, and `GLOAM.md`.
-- **Next Priority:** Real CC0 field-recording audio pack from BigSoundBank / Lots of Sounds / SoundDino lazy-packed into `build/audio/`, plus Phase 2 of *The Cant* (in-world word discovery at Founder monoliths / Ringfall craters / Far Side hermits).
+- **Build command:** `npm run build:world` (now also runs `pack-creatures.mjs` and `pack-audio.mjs` automatically).
+- **New Canonical Magic GDD:** Read `CANT.md` (*The Cant of the Nail*) alongside `PACK.md`, `LORE.md`, and `GLOAM.md`.
+- **Suggested Next Milestones for Claude Duet:**
+  1. **The Cant of the Nail — Phase 2 (World Discovery & Progression):** Physical charcoal-rubbing discovery of the 32 non-starter Cant Words on Founder monoliths, Watchtower ruins, Ringfall craters, Far Side hermit camps, and Choir whispers at `Murmur`/`Hum`/`Heard` tiers (plugs straight into `cant.discoverWord(word)`), plus physical **Ritual Altar** binding (`ANCHOR` wards etched onto placed altars/doors in `worldobjects.js` & persisted per planet).
+  2. **Survival Crafting, Metallurgy & Ore Focuses (`pack.js`, `cant.js`, `worldobjects.js`):** Craft the 5 Mythical Ore Focuses (`Orichalcum`, `Star-Iron`, `Gloamstone`, `Blood Amber`, `Drowned Silver`) from mined ores in `dig.pack`, plus Survival-mode resource building costs & fallen-log bucking.
+  3. **Live Ringfall Crater Expeditions (`ringfall.js`, `edits.js`, `outcrops.js`):** When `onRingfall` fires a nearby ground impact, carve a real smoking crater with harvestable `STAR_IRON` outcrops (or spawn an Oumbra horror if `ev.odd`!).
+  4. **Full Browser QA & Performance Gate (`tools/qa/browser-probe.mjs`):** Run pole-crossing, precision, VRAM, and frame-time probes.
 - **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, and **6 lazy-loaded skeletal-rigged creatures** in `build/creatures/`). Remember `build/` is gitignored.
 - **Key architectural gotchas:**
   1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.

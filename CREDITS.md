@@ -128,3 +128,9 @@ From **Poly Haven** (https://polyhaven.com), CC0 3D models optimized and grounde
 - `GothicCabinet_01`, `WoodenTable_01`, `WoodenChair_01`, `wooden_bookshelf_worn`, `vintage_grandfather_clock_01`, `dead_tree_trunk`
 - `Chandelier_01`, `industrial_wall_sconce`, `wooden_lantern_01`, `caged_hanging_light`, `wooden_ladder`, `painted_wooden_bench`
 - `wooden_bucket_01`, `wooden_axe`, `kite_shield`, `book_encyclopedia_set_01`, `tree_stump_01`, `wicker_basket_01`, `ceramic_vase_01`, `wooden_stool_01`
+
+## Field recordings & sound effects (`assets/audio/`, lazy-packed into `build/audio/`)
+
+Royalty-free sound effects from **SoundDino** (https://sounddino.com, free for commercial use without sign-up):
+- Ambient loops: `wind_loop`, `rain_loop`, `surf_loop`, `fire_loop`
+- Footsteps & environment SFX: `step_snow`, `step_gravel`, `step_mud`, `step_wood`, `door_creak`, `tree_fall`, `wolf_howl`, `quake`, `bell_toll`

@@ -226,7 +226,7 @@ export class DigController {
     }
     const hits = near.length ? ray.intersectObjects(near, false) : [];
     if (!hits.length) return null;
-    return { pos: this.hitPos.copy(pos).add(hits[0].point).clone(), dist: hits[0].distance };
+    return { pos: this.hitPos.copy(pos).add(hits[0].point).clone(), dist: hits[0].distance, nrm: hits[0].face ? hits[0].face.normal.clone() : null };
   }
   // The mineral being cut at depth d under the anchor (cached per step).
   mineralUnder(h) {
@@ -235,9 +235,10 @@ export class DigController {
     if (this.mnCache.key === key) return this.mnCache.mn;
     let mn = MineralId.SOIL;
     if (shape && shape.mineralAt) {
-      for (const extra of [0.06, 0.35, 0.8]) {
+      const dir = h.N || h.U; // step inward along actual rock face normal (works on vertical cliff/cave walls!)
+      for (const extra of [0.06, 0.28, 0.65]) {
         const k = -(h.d + extra);
-        const m = shape.mineralAt(h.S.x + h.U.x * k, h.S.y + h.U.y * k, h.S.z + h.U.z * k);
+        const m = shape.mineralAt(h.S.x + dir.x * k, h.S.y + dir.y * k, h.S.z + dir.z * k);
         if (m > 0) { mn = m; break; }
       }
     }
@@ -377,7 +378,7 @@ export class DigController {
       if (!on) h = null;
     }
     if (!h) {
-      h = { mode: want, S: t.pos.clone(), U, d: 0, credit: 0 };
+      h = { mode: want, S: t.pos.clone(), U, N: t.nrm || U, d: 0, credit: 0 };
       if (mode) this.hole = h;
     }
 
