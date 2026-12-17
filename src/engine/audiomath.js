@@ -14,6 +14,7 @@ export function computeAmbientMix({
   underwater = false,
   nearFire = 0,
   nearWater = 0,
+  nearRiver = 0,
   gloam = 0,
   gloamFxOn = true,
 }) {
@@ -35,8 +36,11 @@ export function computeAmbientMix({
   const liquidRain = Math.max(0, rainRate) * (1 - clamp(snowFrac, 0, 1));
   const rainGain = underwater ? 0 : air * clamp(Math.sqrt(liquidRain / 12), 0, 1) * 0.24 * (1 - 0.45 * shelter);
 
-  // Coast / river surf rush
-  const surfGain = underwater ? 0.16 : air * clamp(nearWater, 0, 1) * 0.14 * (1 - 0.4 * shelter);
+  // Ocean coast surf ONLY near actual sea level (never inland rivers!)
+  const surfGain = underwater ? 0.14 : air * clamp(nearWater, 0, 1) * 0.13 * (1 - 0.45 * shelter);
+
+  // Soft, peaceful babbling stream / river flow (gentle volume so inland riverbanks feel tranquil)
+  const riverGain = underwater ? 0 : air * clamp(nearRiver, 0, 1) * 0.065 * (1 - 0.50 * shelter);
 
   // Hearth / wildfire crackle
   const fireGain = underwater ? 0 : clamp(nearFire, 0, 1) * 0.18;
@@ -53,7 +57,7 @@ export function computeAmbientMix({
     muffleHz = Math.min(caveHz, indHz);
   }
 
-  return { windGain, windFreq, galeGain, galeFreq, rainGain, surfGain, fireGain, gloamGain, muffleHz };
+  return { windGain, windFreq, galeGain, galeFreq, rainGain, surfGain, riverGain, fireGain, gloamGain, muffleHz };
 }
 
 // Surface-matched procedural footstep synthesis parameters.

@@ -115,5 +115,14 @@
     "url": "https://sounddino.com/mp3/30/wolf-howling.mp3",
     "page": "https://sounddino.com/en/effects/wolves/",
     "bytes": 205888
+  },
+  {
+    "id": "river_loop",
+    "loop": true,
+    "source": "SoundDino (Royalty-Free)",
+    "title": "the sound of a mountain river",
+    "url": "https://sounddino.com/mp3/16/the-sound-of-a-mountain-river.mp3",
+    "page": "https://sounddino.com/en/effects/river/",
+    "bytes": 76672
   }
 ]

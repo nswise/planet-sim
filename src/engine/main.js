@@ -1191,7 +1191,9 @@ function step() {
         }
       }
     }
-    const nearWater = (wl > gH - 4 && alt < 60) ? Math.max(0, 1 - alt / 60) : (gH < 18 && alt < 90 ? Math.max(0, 1 - gH / 18) * (1 - alt / 90) : 0);
+    // Keep crashing ocean surf strictly on sea coasts (wl <= 1.5 m), and play a soft flowing stream beside inland rivers!
+    const nearSea = (wl <= 1.5 && gH < 18 && alt < 85) ? Math.max(0, 1 - Math.max(0, gH) / 18) * (1 - alt / 85) : 0;
+    const nearRiver = (wl > 1.5 && wl > gH - 3.0 && alt < 35) ? Math.max(0, 1 - Math.max(0, gH - wl) / 3.0) * (1 - alt / 35) : 0;
     const lw = ws && ws.liveWind;
     soundscape.update({
       windSpeed: lw && lw.speed > 0 ? lw.speed : (hereW ? hereW.speed : 3),
@@ -1203,7 +1205,8 @@ function step() {
       indoorShade,
       underwater: under,
       nearFire,
-      nearWater,
+      nearWater: nearSea,
+      nearRiver,
       gloam: gloamFx && gloamFx.last ? gloamFx.last.value : 0,
       gloamFxOn: gloamFx ? gloamFx.enabled : false,
       flash: fxW ? fxW.flash : 0,

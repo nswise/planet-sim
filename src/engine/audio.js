@@ -173,6 +173,7 @@ export class Soundscape {
       this._startLoopSample('wind_loop', this.muffle);
       this._startLoopSample('rain_loop', this.muffle);
       this._startLoopSample('surf_loop', this.muffle);
+      this._startLoopSample('river_loop', this.muffle);
       this._startLoopSample('fire_loop', this.master);
       for (const id of ['step_snow', 'step_mud', 'step_wood', 'step_gravel', 'door_creak', 'tree_fall', 'wolf_howl', 'quake', 'bell_toll']) {
         this._loadSample(id);
@@ -211,6 +212,7 @@ export class Soundscape {
     const hasWindS = !!this.loopNodes.wind_loop;
     const hasRainS = !!this.loopNodes.rain_loop;
     const hasSurfS = !!this.loopNodes.surf_loop;
+    const hasRiverS = !!this.loopNodes.river_loop;
     const hasFireS = !!this.loopNodes.fire_loop;
     this.windGain.gain.setTargetAtTime(mix.windGain * (hasWindS ? 0.35 : 1.0), now, 0.14);
     this.windFilt.frequency.setTargetAtTime(mix.windFreq, now, 0.20);
@@ -222,7 +224,8 @@ export class Soundscape {
     this.rainGain.gain.setTargetAtTime(mix.rainGain * (hasRainS ? 0.20 : 1.0), now, 0.25);
     if (hasRainS) this.loopNodes.rain_loop.gain.gain.setTargetAtTime(mix.rainGain * 1.15, now, 0.25);
     this.surfGain.gain.setTargetAtTime(mix.surfGain * (hasSurfS ? 0.25 : 1.0), now, 0.35);
-    if (hasSurfS) this.loopNodes.surf_loop.gain.gain.setTargetAtTime(mix.surfGain * 1.25, now, 0.35);
+    if (hasSurfS) this.loopNodes.surf_loop.gain.gain.setTargetAtTime(mix.surfGain * 1.15, now, 0.35);
+    if (hasRiverS) this.loopNodes.river_loop.gain.gain.setTargetAtTime((mix.riverGain || 0) * 1.0, now, 0.35);
     this.fireGain.gain.setTargetAtTime(mix.fireGain * (hasFireS ? 0.20 : 1.0), now, 0.18);
     if (hasFireS) this.loopNodes.fire_loop.gain.gain.setTargetAtTime(mix.fireGain * 1.25, now, 0.18);
     this.gloamGain.gain.setTargetAtTime(mix.gloamGain, now, 0.5);

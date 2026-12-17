@@ -132,5 +132,5 @@ From **Poly Haven** (https://polyhaven.com), CC0 3D models optimized and grounde
 ## Field recordings & sound effects (`assets/audio/`, lazy-packed into `build/audio/`)
 
 Royalty-free sound effects from **SoundDino** (https://sounddino.com, free for commercial use without sign-up):
-- Ambient loops: `wind_loop`, `rain_loop`, `surf_loop`, `fire_loop`
+- Ambient loops: `wind_loop`, `rain_loop`, `surf_loop`, `river_loop`, `fire_loop`
 - Footsteps & environment SFX: `step_snow`, `step_gravel`, `step_mud`, `step_wood`, `door_creak`, `tree_fall`, `wolf_howl`, `quake`, `bell_toll`
