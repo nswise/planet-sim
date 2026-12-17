@@ -38,6 +38,7 @@ import { giantHeatWm2, tidalProxy, geothermalC } from './heat.js';
 import { Aurora, intensityAt as auroraAt, activity as auroraActivity } from './aurora.js';
 import { Tides } from './tides.js';
 import { EnvEvents } from './events.js';
+import { GeothermalPlumes } from './geysers.js';
 import { setWaterDisplacement } from './water.js'; // VOXEL: move sea surface with tide and waves
 
 const D2R = Math.PI / 180;
@@ -69,7 +70,7 @@ setWaterDisplacement({
     if (w.x > 0.5) return 0.0;
     float d = clamp(w.y * 0.25, 0.0, 1.0);
     const float P = 0.0015339807878856412;
-    float fade = 1.0 - smoothstep(160.0, 680.0, wCamDist);
+    float fade = (1.0 - smoothstep(160.0, 680.0, wCamDist)) * (1.0 - smoothstep(0.905, 0.962, abs(up.y)));
     float wv = (sin(wp.x * (91.0 * P) + wp.y * (53.0 * P) + wp.z * (72.0 * P) + uWTime * 1.4) * 0.6
               + sin(wp.x * (176.0 * P) - wp.y * (113.0 * P) - wp.z * (150.0 * P) + uWTime * 2.1) * 0.4)
               * uWave * 0.25 * d * fade;
@@ -117,7 +118,7 @@ export function weatherFrame(ctx) {
       }
     });
     for (const [ty, fn] of pendingListeners) events.on(ty, fn);
-    W = { model, map, heightAt, clouds: new Clouds(scene, R, heightAt), precip: W ? W.precip : new Precip(scene), busy: model.spinUp(), spinning: true, tA: clock.t, tB: clock.t, tides, tideBusy: tides.build(), events };
+    W = { model, map, heightAt, clouds: new Clouds(scene, R, heightAt), precip: W ? W.precip : new Precip(scene), geysers: W ? W.geysers : new GeothermalPlumes(scene), busy: model.spinUp(), spinning: true, tA: clock.t, tB: clock.t, tides, tideBusy: tides.build(), events };
     installEffects(scene, sun, hemi);
   }
   const { model, clouds, precip } = W;
@@ -222,6 +223,15 @@ export function weatherFrame(ctx) {
   const groundNear = alt < 2500 && below;
   const ashy = here.ash > 0.05 && here.ash > here.rate;
   fx.flash = precip.update(dt, realT, ashy ? here.ash : here.rate, ashy ? 1 : here.snow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
+  if (W.geysers) {
+    W.geysers.update({
+      map: W.map, seed: SEED, pos, U, N, E, dt, realT, alt,
+      windU: here.u, windV: here.v, sunCol: sun.color, lightF: light,
+      geothermalC: here.geothermalC || 0, vent: here.vent || 0,
+      heightFn: (ux, uy, uz) => terrain.groundHeight(ux, uy, uz),
+      viewportH: renderer.domElement.clientHeight || 800,
+    });
+  }
 
   // ---------- what the look code's light and fog get from us ----------
   const near = 1 - sstep(3000, 25000, alt);

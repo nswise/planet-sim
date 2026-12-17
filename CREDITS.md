@@ -120,9 +120,11 @@ From **Poly Haven** (https://polyhaven.com), CC0 3D rock scans decimated to 4 sm
 
 Hexagonal basalt columns (`column`, `column_stub`) are modelled in Blender 5.3 (no outside geometry source). All 18 shapes are textured at runtime using the Poly Haven CC0 rock scans listed above.
 
-## 3D RPG props & modular structures (`assets/props/`, `props-v1`, 18 models)
+## 3D RPG props & modular structures (`assets/props/`, `props-v1`, 32 models)
 
 From **Poly Haven** (https://polyhaven.com), CC0 3D models optimized and grounded in Blender 5.3 (`tools/blender/build_props.py`):
 - `gothic_statue`, `large_castle_door`, `large_iron_gate`, `modular_wooden_pier`, `stone_fire_pit`, `street_lamp_01`
 - `Lantern_01`, `vintage_oil_lamp`, `brass_candleholders`, `treasure_chest`, `wine_barrel_01`, `wooden_crate_01`
 - `GothicCabinet_01`, `WoodenTable_01`, `WoodenChair_01`, `wooden_bookshelf_worn`, `vintage_grandfather_clock_01`, `dead_tree_trunk`
+- `Chandelier_01`, `industrial_wall_sconce`, `wooden_lantern_01`, `caged_hanging_light`, `wooden_ladder`, `painted_wooden_bench`
+- `wooden_bucket_01`, `wooden_axe`, `kite_shield`, `book_encyclopedia_set_01`, `tree_stump_01`, `wicker_basket_01`, `ceramic_vase_01`, `wooden_stool_01`

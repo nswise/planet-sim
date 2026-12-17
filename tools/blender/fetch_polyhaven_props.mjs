@@ -29,6 +29,21 @@ export const PROPS = [
   { id: 'vintage_grandfather_clock_01', name: 'Grandfather Clock', category: 'Props', clearRadius: 0.9 },
   { id: 'brass_candleholders', name: 'Ritual Candles', category: 'Props', clearRadius: 0.4, light: { color: 0xffb85c, intensity: 4, dist: 9, y: 0.35 } },
   { id: 'dead_tree_trunk', name: 'Dead Tree Trunk', category: 'Props', clearRadius: 1.8, walkable: true },
+  // Wave 2 — cosmic horror / dark medieval dungeon, tavern & village dressing
+  { id: 'Chandelier_01', name: 'Iron Chandelier', category: 'Props', clearRadius: 1.0, light: { color: 0xffb252, intensity: 10, dist: 18, y: 0.65 } },
+  { id: 'industrial_wall_sconce', name: 'Wall Sconce', category: 'Props', clearRadius: 0.4, light: { color: 0xffa644, intensity: 7, dist: 14, y: 0.35 } },
+  { id: 'wooden_lantern_01', name: 'Wooden Lantern', category: 'Props', clearRadius: 0.45, light: { color: 0xffa94a, intensity: 7, dist: 14, y: 0.35 } },
+  { id: 'caged_hanging_light', name: 'Caged Dungeon Lamp', category: 'Props', clearRadius: 0.5, light: { color: 0xffa042, intensity: 8, dist: 16, y: 0.4 } },
+  { id: 'wooden_ladder', name: 'Wooden Ladder', category: 'Buildings', clearRadius: 0.8 },
+  { id: 'painted_wooden_bench', name: 'Village Bench', category: 'Props', clearRadius: 1.1, walkable: true },
+  { id: 'wooden_bucket_01', name: 'Wooden Bucket', category: 'Props', clearRadius: 0.5 },
+  { id: 'wooden_axe', name: 'Woodcutter Axe', category: 'Props', clearRadius: 0.4 },
+  { id: 'kite_shield', name: 'Heraldic Shield', category: 'Props', clearRadius: 0.5 },
+  { id: 'book_encyclopedia_set_01', name: 'Occult Tomes', category: 'Props', clearRadius: 0.4 },
+  { id: 'tree_stump_01', name: 'Tree Stump', category: 'Props', clearRadius: 1.0, walkable: true },
+  { id: 'wicker_basket_01', name: 'Wicker Basket', category: 'Props', clearRadius: 0.6 },
+  { id: 'ceramic_vase_01', name: 'Ruined Amphora', category: 'Props', clearRadius: 0.45 },
+  { id: 'wooden_stool_01', name: 'Tavern Stool', category: 'Props', clearRadius: 0.55, walkable: true },
 ];
 
 for (const item of PROPS) {

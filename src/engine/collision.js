@@ -20,6 +20,7 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
   let floorR = baseFloorR;
   let ceilR = Infinity;
   let hitCount = 0;
+  let sheltered = false;
 
   const shown = terrain.shown;
   const px0 = pos.x, py0 = pos.y, pz0 = pos.z;
@@ -71,10 +72,13 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
               if (topR > floorR) floorR = topR;
               continue;
             }
-            // Check ceiling (doorway lintel, roof underside)
-            if (fY < y0 && hY >= y0 - 0.6 / sc && hY <= y1) {
-              const cR = objBaseR + y0 * sc - HEAD_CLEAR;
-              if (cR < ceilR) ceilR = cR;
+            // Check ceiling (doorway lintel, roof underside, tall hall ceilings)
+            if (fY < y0 && hY <= y1) {
+              if (y0 - hY < 14 / sc && (x1 - x0) * (z1 - z0) >= 2.2) sheltered = true;
+              if (hY >= y0 - 0.6 / sc) {
+                const cR = objBaseR + y0 * sc - HEAD_CLEAR;
+                if (cR < ceilR) ceilR = cR;
+              }
             }
             // Horizontal solid pushout
             if (hY <= y0 + 0.04 / sc || fY >= y1 - 0.04 / sc) continue;
@@ -225,5 +229,5 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
     }
   }
 
-  return { floorR, ceilR, hitCount };
+  return { floorR, ceilR, hitCount, sheltered };
 }

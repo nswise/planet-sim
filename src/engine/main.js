@@ -463,7 +463,7 @@ const hemiSky = new THREE.Color(0x8fb8f0), giantSkyCol = new THREE.Color(0.016, 
 // 1,350 lux, so 0.04. The eye adapts up to 14 times where the giant is in the sky,
 // only 3 times on the Far Side, whose nights stay pitch black.
 const GIANT_FULL = 3.0 * 1350 / 100000, DAY_LIGHT = 2.5;
-let exposure = 0;
+let exposure = 0, caveShade = 0, indoorShade = 0;
 const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-grey from about 20 km
 const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
 // Walkable mesh raycaster: lets the player walk under overhangs, through arches,
@@ -522,6 +522,7 @@ function step() {
   terrain.groundWater(U.x, U.y, U.z, GW);
   const gH = GW[0], wl = GW[1];
   const alt = r - R - Math.max(gH, wl);
+  let inCave = false, inRoof = false;
   if (walking && terrain.ready) {
     const swim = gH < wl - 1.2 && r < R + wl + 0.5;
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
@@ -534,6 +535,8 @@ function step() {
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
     const baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
     const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor);
+    inCave = !!(hit && hit.ceilR < Infinity && hit.ceilR < r + 45);
+    inRoof = !!(assetCol && (assetCol.sheltered || assetCol.ceilR < Infinity));
     const floor = Math.max(baseFloor, assetCol.floorR);
     const ceil = Math.min(hit ? hit.ceilR : Infinity, assetCol.ceilR);
     vUp -= gravityAt(r) * dt;
@@ -596,8 +599,22 @@ function step() {
   giantLight.target.position.set(0, 0, 0); giantLight.position.set(1, 0, 0);
   hemi.intensity = (0.012 + 0.46 * dayF) * (1 - 0.85 * ecl) + 0.5 * gl + 0.04 * eclRed;
   hemi.color.copy(hemiSky).lerp(bloodRed, eclRed * 0.8);
+  // Cave and roofed building ambient darkening: smoothly lowers skylight/sunlight
+  // under rock ceilings or inside gothic structures so lanterns, fires and eldritch altars shine.
+  const shadeRate = Math.min(1, dt * 4.5);
+  caveShade += ((inCave ? 1 : 0) - caveShade) * shadeRate;
+  indoorShade += ((inRoof && !inCave ? 1 : 0) - indoorShade) * shadeRate;
+  const outIllum = sun.intensity * Math.max(sd, 0) + hemi.intensity * 0.8 + giantLight.intensity * Math.max(gUp, 0);
+  if (caveShade > 0.001 || indoorShade > 0.001) {
+    const shelter = Math.max(caveShade, indoorShade * 0.72);
+    sun.intensity *= 1 - 0.88 * caveShade;
+    giantLight.intensity *= 1 - 0.9 * shelter;
+    hemi.intensity *= (1 - 0.86 * caveShade) * (1 - 0.62 * indoorShade);
+  }
   // the eye adapts to the light: night under the giant reads as bright moonlight
-  const illum = sun.intensity * Math.max(sd, 0) + hemi.intensity * 0.8 + giantLight.intensity * Math.max(gUp, 0);
+  // (blend exterior illumination inside caves/interiors so darkness stays atmospheric)
+  const inIllum = sun.intensity * Math.max(sd, 0) + hemi.intensity * 0.8 + giantLight.intensity * Math.max(gUp, 0);
+  const illum = THREE.MathUtils.lerp(inIllum, outIllum, 0.75 * Math.max(caveShade, indoorShade));
   const expTarget = THREE.MathUtils.clamp((DAY_LIGHT / (illum + 1e-4)) ** 0.75, 1, 3 + 11 * giantVis);
   exposure = exposure === 0 ? expTarget : exposure + (expTarget - exposure) * Math.min(1, dt * 0.6);
   // horizon and haze colour: the same formula as apHaze() in materials.js
@@ -697,7 +714,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain, inventory: digInventory };
+window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain, inventory: digInventory, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure }) };
 window.__modifyTerrain = ModifyTerrain;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

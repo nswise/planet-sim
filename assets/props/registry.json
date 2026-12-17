@@ -444,6 +444,352 @@
           "walkable": true
         }
       ]
+    },
+    {
+      "id": "Chandelier_01",
+      "name": "Iron Chandelier",
+      "category": "Props",
+      "file": "Chandelier_01.glb",
+      "clearRadius": 1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.373,
+            0.0,
+            -0.408
+          ],
+          "max": [
+            0.373,
+            0.798,
+            0.408
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16757330,
+        "intensity": 10,
+        "dist": 18,
+        "y": 0.65
+      }
+    },
+    {
+      "id": "industrial_wall_sconce",
+      "name": "Wall Sconce",
+      "category": "Props",
+      "file": "industrial_wall_sconce.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.075,
+            0.0,
+            -0.126
+          ],
+          "max": [
+            0.075,
+            0.342,
+            0.126
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16754244,
+        "intensity": 7,
+        "dist": 14,
+        "y": 0.35
+      }
+    },
+    {
+      "id": "wooden_lantern_01",
+      "name": "Wooden Lantern",
+      "category": "Props",
+      "file": "wooden_lantern_01.glb",
+      "clearRadius": 0.45,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.111,
+            0.0,
+            -0.117
+          ],
+          "max": [
+            0.111,
+            0.53,
+            0.117
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16755018,
+        "intensity": 7,
+        "dist": 14,
+        "y": 0.35
+      }
+    },
+    {
+      "id": "caged_hanging_light",
+      "name": "Caged Dungeon Lamp",
+      "category": "Props",
+      "file": "caged_hanging_light.glb",
+      "clearRadius": 0.5,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.584,
+            0.0,
+            -0.157
+          ],
+          "max": [
+            0.584,
+            0.75,
+            0.157
+          ],
+          "walkable": false
+        }
+      ],
+      "light": {
+        "color": 16752706,
+        "intensity": 8,
+        "dist": 16,
+        "y": 0.4
+      }
+    },
+    {
+      "id": "wooden_ladder",
+      "name": "Wooden Ladder",
+      "category": "Buildings",
+      "file": "wooden_ladder.glb",
+      "clearRadius": 0.8,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.48,
+            0.0,
+            -0.25
+          ],
+          "max": [
+            0.48,
+            1.335,
+            0.25
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "painted_wooden_bench",
+      "name": "Village Bench",
+      "category": "Props",
+      "file": "painted_wooden_bench.glb",
+      "clearRadius": 1.1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.582,
+            0.0,
+            -0.248
+          ],
+          "max": [
+            0.582,
+            0.889,
+            0.248
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "wooden_bucket_01",
+      "name": "Wooden Bucket",
+      "category": "Props",
+      "file": "wooden_bucket_01.glb",
+      "clearRadius": 0.5,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.183,
+            0.0,
+            -0.171
+          ],
+          "max": [
+            0.183,
+            0.55,
+            0.171
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "wooden_axe",
+      "name": "Woodcutter Axe",
+      "category": "Props",
+      "file": "wooden_axe.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.024,
+            0.0,
+            -0.107
+          ],
+          "max": [
+            0.024,
+            0.63,
+            0.107
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "kite_shield",
+      "name": "Heraldic Shield",
+      "category": "Props",
+      "file": "kite_shield.glb",
+      "clearRadius": 0.5,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.272,
+            0.0,
+            -0.067
+          ],
+          "max": [
+            0.272,
+            1.394,
+            0.067
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "book_encyclopedia_set_01",
+      "name": "Occult Tomes",
+      "category": "Props",
+      "file": "book_encyclopedia_set_01.glb",
+      "clearRadius": 0.4,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.276,
+            0.0,
+            -0.082
+          ],
+          "max": [
+            0.276,
+            0.237,
+            0.082
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "tree_stump_01",
+      "name": "Tree Stump",
+      "category": "Props",
+      "file": "tree_stump_01.glb",
+      "clearRadius": 1,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.713,
+            0.0,
+            -0.795
+          ],
+          "max": [
+            0.712,
+            0.573,
+            0.796
+          ],
+          "walkable": true
+        }
+      ]
+    },
+    {
+      "id": "wicker_basket_01",
+      "name": "Wicker Basket",
+      "category": "Props",
+      "file": "wicker_basket_01.glb",
+      "clearRadius": 0.6,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.192,
+            0.0,
+            -0.146
+          ],
+          "max": [
+            0.192,
+            0.118,
+            0.147
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "ceramic_vase_01",
+      "name": "Ruined Amphora",
+      "category": "Props",
+      "file": "ceramic_vase_01.glb",
+      "clearRadius": 0.45,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.102,
+            0.0,
+            -0.102
+          ],
+          "max": [
+            0.102,
+            0.4,
+            0.102
+          ],
+          "walkable": false
+        }
+      ]
+    },
+    {
+      "id": "wooden_stool_01",
+      "name": "Tavern Stool",
+      "category": "Props",
+      "file": "wooden_stool_01.glb",
+      "clearRadius": 0.55,
+      "colliders": [
+        {
+          "type": "box",
+          "min": [
+            -0.213,
+            0.0,
+            -0.221
+          ],
+          "max": [
+            0.213,
+            0.437,
+            0.221
+          ],
+          "walkable": true
+        }
+      ]
     }
   ]
 }

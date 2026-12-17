@@ -130,13 +130,28 @@ def process_prop(item):
 
 
 def build_all():
+    import sys
+    force = '--force' in sys.argv
     manifest = json.load(open(os.path.join(SRC_DIR, 'manifest.json'), encoding='utf-8'))
+    reg_path = os.path.join(OUT_DIR, 'registry.json')
+    prev = {}
+    if not force and os.path.isfile(reg_path):
+        try:
+            for rec in json.load(open(reg_path, encoding='utf-8')).get('props', []):
+                prev[rec['id']] = rec
+        except Exception:
+            pass
     out = {'format': 'props-v1', 'props': []}
     for item in manifest:
+        pid = item['id']
+        out_glb = os.path.join(OUT_DIR, f'{pid}.glb')
+        if not force and pid in prev and os.path.isfile(out_glb):
+            print(f'  {pid:28s} -> cached')
+            out['props'].append(prev[pid])
+            continue
         rec = process_prop(item)
         if rec:
             out['props'].append(rec)
-    reg_path = os.path.join(OUT_DIR, 'registry.json')
     with open(reg_path, 'w', encoding='utf-8') as f:
         json.dump(out, f, indent=2)
     print(f'Wrote {len(out["props"])} optimized Poly Haven 3D props to {reg_path}')

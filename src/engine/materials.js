@@ -132,12 +132,65 @@ export function waterMaterial() {
     color: 0x1d4f73, specular: 0x556677, shininess: 120, transparent: true, opacity: 0.82, depthWrite: true,
   });
   // (coordinator) see-through only nearby: from 2.5 km on the sea is opaque, as
-  // real water looks from afar, which also hides the skirts under far water
+  // real water looks from afar, which also hides the skirts under far water.
+  // Polar sea ice: freezing high-latitude oceans transition smoothly into fractured
+  // pale-blue/white ice floes and solid pack ice with dark open-water leads.
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-      '#include <opaque_fragment>\n  gl_FragColor.a = mix(gl_FragColor.a, 1.0, smoothstep(600.0, 2500.0, length(vViewPosition)));');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWaterUp;
+varying vec4 vWaterInfo;
+varying vec3 vWaterTex;
+float iceHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float iceNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(iceHash(i), iceHash(i + vec3(1,0,0)), f.x), mix(iceHash(i + vec3(0,1,0)), iceHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(iceHash(i + vec3(0,0,1)), iceHash(i + vec3(1,0,1)), f.x), mix(iceHash(i + vec3(0,1,1)), iceHash(i + vec3(1,1,1)), f.x), f.y),
+    f.z);
+}
+float polarIceMask(vec3 up, vec3 wp, vec4 w, out float ridgeOut) {
+  ridgeOut = 0.5;
+  float ay = abs(up.y);
+  // Ocean sea starts forming fractured floes around 65 deg (sin=0.906), pack ice by 76 deg (sin=0.97);
+  // high-polar lakes freeze above 71 deg (sin=0.945); rivers stay flowing.
+  if (w.x > 1.5) return 0.0;
+  float base = w.x < 0.5 ? smoothstep(0.902, 0.972, ay) : smoothstep(0.945, 0.980, ay);
+  if (base <= 0.001) return 0.0;
+  // Organic 3-octave warped 3D noise on sphere direction (seamless at every scale, zero sine moire!)
+  vec3 q = up * 3200.0;
+  float w0 = iceNoise(q * 0.35);
+  float n1 = iceNoise(q + vec3(w0 * 1.4, -w0 * 1.1, w0 * 0.9));
+  float n2 = iceNoise(q * 3.1 + vec3(13.7, 7.3, 19.1));
+  float n3 = iceNoise(q * 9.5 - vec3(5.2, 11.4, 3.8));
+  float floe = n1 * 0.56 + n2 * 0.29 + n3 * 0.15;
+  // Narrow dark-blue fracture leads snaking even through dense pack ice
+  float lead = abs(iceNoise(q * 1.45 + vec3(n1 * 1.8)) - 0.5);
+  float crack = smoothstep(0.015, 0.055, lead);
+  float thresh = mix(0.76, 0.26, clamp(base, 0.0, 1.0));
+  float mask = smoothstep(thresh - 0.06, thresh + 0.06, floe) * mix(crack, 1.0, smoothstep(0.82, 0.99, base) * 0.55);
+  ridgeOut = clamp(0.35 + 0.65 * n3 + 0.25 * (1.0 - crack), 0.0, 1.0);
+  return mask * smoothstep(0.0, 0.14, base);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float wIceRidge = 0.5;
+  float wIce = polarIceMask(normalize(vWaterUp), vWaterTex, vWaterInfo, wIceRidge);
+  if (wIce > 0.001) {
+    vec3 iceCol = mix(vec3(0.58, 0.74, 0.85), vec3(0.92, 0.95, 0.98), wIceRidge);
+    diffuseColor.rgb = mix(diffuseColor.rgb, iceCol, wIce);
+    diffuseColor.a = mix(diffuseColor.a, 1.0, wIce);
+  }`)
+      .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
+  specularStrength *= (1.0 - 0.78 * wIce);`)
+      .replace('#include <opaque_fragment>',
+        '#include <opaque_fragment>\n  gl_FragColor.a = mix(gl_FragColor.a, 1.0, smoothstep(600.0, 2500.0, length(vViewPosition)));');
   };
-  m.customProgramCacheKey = () => 'moon-water-1';
+  m.customProgramCacheKey = () => 'moon-water-2';
   return installWaterHook(m);
 }
 

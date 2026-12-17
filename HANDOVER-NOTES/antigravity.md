@@ -75,13 +75,18 @@
    - **Custom Blueprint Grouping (`worldobjects.js`, `main.js`, `world.html`):** Added `Save Group` (`saveGroupAsBlueprint`) to capture any multi-piece cluster within 28 m as a reusable composite blueprint saved in `localStorage` (`planet-sim-blueprints`).
    - Visually verified in headless Edge (RTX GPU): real 0.5 m dug pit (`2.95 m³ soil`), packed mound (`1.07 m³`), arched stone bridge, gothic ruin arch, glowing ritual altar, fire pit glow, and blueprint grouping (`bpParts: 4`). All 73 tests pass.
 
-## What is still open / next in Iteration 3
+11. **Iteration 3 (Polar Sea Ice, Live Geothermal Geyser Plumes, Cave/Interior Darkening & Wave 2 Poly Haven 3D Props):**
+   - **Polar Sea Ice (`materials.js`, `water.js`, `weatherhook.js`):** Added seamless 3-octave warped 3D noise sea ice floes & meandering open-water leads in the water fragment shader (`|lat| >= 65°` ocean / `>= 71°` high-polar lakes; rivers stay flowing), reduced specular glare on frozen pack ice, and damped ocean wave displacement under solid polar sea ice. Visually verified crisp organic Arctic pack ice & open leads at `70° N` with zero seams or moiré.
+   - **Live Geothermal Geyser Steam Plumes & Hot-Spring Mist (`geysermath.js`, `geysers.js`, `weatherhook.js`, `tests/geysers.test.mjs`):** Added deterministic vent discovery matching `dry-thermal.js` (`HOT_C = 2400 m`) and a lightweight 320-particle floating-origin steam plume system rendering periodic boiling geyser eruptions (`48–90 s` cycles), wide travertine hot-spring mist, pale sulphur fumarole wisps, and warm-ground ambient haze drifting downwind along local `U`. Added 2 pure unit tests (75/75 `npm test` pass).
+   - **Cave & Roofed Interior Ambient Darkening (`collision.js`, `main.js`):** Added overhead shelter detection (`sheltered` under building roofs up to 14 m high and `ceilR` under cave overhangs) with smooth ambient/sunlight attenuation (`caveShade`, `indoorShade`) and exterior-blended eye adaptation so caves and dark-fantasy interiors feel authentically shadowy while fire pits, lanterns, candles, and eldritch altars dramatically light the room.
+   - **Wave 2 Poly Haven CC0 3D RPG Props (`tools/blender/fetch_polyhaven_props.mjs`, `build_props.py`, `assets/props/`, `CREDITS.md`):** Expanded the lazy-loaded `props-v1` library from 18 to **32 real CC0 Poly Haven 3D models** (`Chandelier_01`, `industrial_wall_sconce`, `wooden_lantern_01`, `caged_hanging_light`, `wooden_ladder`, `painted_wooden_bench`, `wooden_bucket_01`, `wooden_axe`, `kite_shield`, `book_encyclopedia_set_01`, `tree_stump_01`, `wicker_basket_01`, `ceramic_vase_01`, `wooden_stool_01`), all grounded, decimated in Blender 5.3, auto-hitboxed, credited in `CREDITS.md`, and packed into `build/props/` (16.8 MB total, 0 KB startup cost). Visually verified at twilight alongside flickering lanterns, fire pit, and eldritch altar.
+   - All 75 `npm test` tests pass and `node tools/qa/run.mjs terrain --quick` passes **7 pass, 2 warn, 0 fail** (0 uphill river stretches/junctions).
 
-1. **Iteration 3 (in progress):**
-   - Polar sea ice shader transition for freezing high-latitude oceans.
-   - Live geothermal geyser steam plumes & hot-spring mist driven by `dry-thermal.js` + `events.js`.
-   - Cave & roofed building interior ambient darkening so fire pits, lanterns, and eldritch altars shine dramatically.
-   - Wave 2 Poly Haven CC0 3D dark-fantasy/horror props (chandeliers, wall sconces, hanging cages, ladders, shields, ancient tomes, barrels, stools, tree stumps).
-2. **Later:**
-   - Remaining Blender broadleaf/small undergrowth species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`, `small.glb`).
-   - Full browser QA gate (`node tools/qa/browser-probe.mjs all --gpu`).
+## What is still open / suggested next steps
+
+1. **Remaining Blender flora & undergrowth:**
+   - Rebuild remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and upgrade `small.glb` undergrowth to `blender-v1`.
+2. **Gameplay & RPG foundation:**
+   - Add tool-tier digging (shovel/pickaxe speed scaling + rock/mineral pickup into inventory UI), door open/close animation on placed castles/cottages, and optional lantern/torch held by the player for exploring dark caves and Far Side pitch-black nights.
+3. **Full browser QA gate:**
+   - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision, VRAM budget (`<= 5 GB`), and 60 FPS frame-time budget.
