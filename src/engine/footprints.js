@@ -162,6 +162,7 @@ export class Footprints {
               this.stamp(footPos, groundNormal || U, heading, kind, this.leftFoot);
               this.leftFoot = !this.leftFoot;
             }
+            if (this.onStep) this.onStep(kind || (onStructure ? 'wood' : 'rock'));
             if (this.wetShoes > 0 && !inWater) this.wetShoes--;
           }
         }

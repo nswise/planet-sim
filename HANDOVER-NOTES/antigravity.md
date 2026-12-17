@@ -109,6 +109,11 @@
      - Root cause: macro planetary noise scale (`f0 = 8..12`) created `~300 km` wide cells, so from ground altitude (`< 20 km`), the visible sky dome spanned only `0.03` noise units — leaving the sky completely empty blue in partly-cloudy weather (`sMid=0.22`) or flat uniform haze, further washed out by full sea-level `apHaze`.
      - Added a seamless sky-scale ground detail noise layer (`fLocal = 240 / 140 / 95`) blended smoothly below `90 km` altitude (`groundF`), perceptual coverage thresholds, horizon melt (`horizFade`), sunlit silver linings, giant-lit night tint, and blood-eclipse red tint while keeping the orbital cloud view (`alt > 90 km`) 100% preserved. Visually verified both ground sky clouds (`verify_gpu_sky_clouds.png`) and orbit (`verify_gpu_orbit_clouds.png`).
 
+16. **Iteration 6 (Procedural Web Audio Soundscape):**
+   - **Real-time Web Audio Synthesis (`audiomath.js`, `audio.js`, `tests/audio.test.mjs`, `footprints.js`, `fallingtrees.js`, `world.html`, `main.js`):** Zero external audio files required; unlocks cleanly on first click/key with `Sound (U)` mute toggle.
+   - **Continuous Ambient Layers:** Wind howl scaled by `here.speed` & gusts, rain patter (silenced on snowfall), ocean/river surf rush, warm crackling hearth/wildfire spark pops, and faint low Gloam harmonic hum when magic winds pool — all routed through a smooth low-pass shelter filter (`16 kHz` outdoors -> `1.1 kHz` inside cottages -> `460 Hz` in caves -> `260 Hz` underwater).
+   - **Event SFX:** Surface-matched footsteps (`snow` crunch, `mud` squelch, `sand`, `soil`, `wet`, `wood`, `rock` on every stride), automatic rolling thunder on lightning flashes, heavy tree-fall impact crash, wooden hinged door creaks + iron latch, and tool-matched dig/chop/Earth-Rite hits. All 167 unit tests pass.
+
 ## Handover Brief for Claude Duet (2026-12-17, post-`847bf54`)
 
 ### Baseline & Invariants to Preserve

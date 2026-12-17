@@ -18,6 +18,7 @@ import { PropBodies } from './bodiesview.js'; // PROPS hook: thrown stones, roll
 import { FireSystem } from './fire.js';
 import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
+import { Soundscape } from './audio.js';
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -75,6 +76,17 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 const worldObjects = new WorldObjects(scene, terrain);
 const footprints = new Footprints(scene);
 const fallingTrees = new FallingTrees(scene, terrain);
+const soundscape = new Soundscape();
+footprints.onStep = (surf) => soundscape.playFootstep(surf);
+fallingTrees.onImpact = (d) => soundscape.playTreeCrash(d);
+soundscape.onMuteChange = (muted) => {
+  if ($('muteBtn')) {
+    $('muteBtn').classList.toggle('active', !muted);
+    $('muteBtn').textContent = muted ? 'Muted (U)' : 'Sound (U)';
+  }
+};
+addEventListener('pointerdown', () => soundscape.unlock(), { once: true });
+addEventListener('keydown', () => soundscape.unlock(), { once: true });
 // PROPS hook (see bodiesview.js): T throws a stone (hold to charge, arc preview), P drops a boulder ahead
 const props = new PropBodies(scene, terrain);
 window.__props = props;
@@ -94,7 +106,13 @@ async function modifyTerrainWithPhysics(center, radius, op = 'subtract', fill = 
   const rad = typeof radius === 'object' ? Math.max(radius.x, radius.y, radius.z) : radius;
   const preTrees = op === 'subtract' ? fallingTrees.findTreesNear(center, rad + 1.85) : null;
   const res = await ModifyTerrain(center, radius, op, fill, shape);
-  if (op === 'subtract') fallingTrees.checkUndermined(center, radius, preTrees);
+  if (op === 'subtract') {
+    fallingTrees.checkUndermined(center, radius, preTrees);
+    const toolId = dig && dig.tool ? dig.tool.id : 'hands';
+    soundscape.playDigHit(toolId === 'rite' ? 'rite' : toolId === 'pickaxe' ? 'rock' : toolId === 'axe' ? 'wood' : 'soil');
+  } else {
+    soundscape.playDigHit('soil');
+  }
   minimap.invalidate();
   return res;
 }
@@ -335,6 +353,7 @@ if ($('digBtn')) $('digBtn').onclick = () => toggleDig();
 if ($('lanternBtn')) $('lanternBtn').onclick = () => toggleLantern();
 if ($('invBtn')) $('invBtn').onclick = () => toggleInv();
 if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
+if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
 if ($('mmIn')) $('mmIn').onclick = () => minimap.cycleZoom(-1);
 if ($('mmOut')) $('mmOut').onclick = () => minimap.cycleZoom(1);
 if ($('closeBuildBtn')) $('closeBuildBtn').onclick = () => toggleBuild(false);
@@ -389,6 +408,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyL') toggleLantern();
   if (e.code === 'KeyI') toggleInv();
   if (e.code === 'KeyM') toggleMinimap();
+  if (e.code === 'KeyU') soundscape.toggleMute();
   if (e.code === 'Digit1') selectTool(0);
   if (e.code === 'Digit2') selectTool(1);
   if (e.code === 'Digit3') selectTool(2);
@@ -403,7 +423,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); worldObjects.undo(); }
   } else if (e.code === 'KeyE') {
     const d = worldObjects.findNearestDoor(pos, 4.2);
-    if (d) worldObjects.toggleDoor(d);
+    if (d) soundscape.playDoor(worldObjects.toggleDoor(d));
   }
   if (e.code === 'Space' && walking && onGround) { vUp = JUMP_MS; onGround = false; }
 });
@@ -731,6 +751,42 @@ function step() {
   }
   scene.fog.color.copy(sky);
 
+  // AUDIO hook (audio.js): continuous ambient wind, rain, thunder, coast/river surf, fire crackle, Gloam hum, cave muffling
+  if (terrain.ready) {
+    const ws = weatherState();
+    const hereW = ws && ws.here;
+    const fxW = ws && ws.fx;
+    const surfW = ws && ws.surface;
+    const ov = surfW && surfW.override;
+    const effRate = ov && ov.rate !== undefined ? ov.rate : (hereW ? hereW.rate : 0);
+    const effSnow = ov && ov.snowF !== undefined ? ov.snowF : (hereW ? hereW.snow : 0);
+    let nearFire = fire && fire.active ? Math.min(1, fire.active / 6) : 0;
+    if (nearFire < 1 && worldObjects.items.length) {
+      for (let i = 0; i < worldObjects.items.length; i++) {
+        const it = worldObjects.items[i];
+        if (it.prefab === 'stone_fire_pit') {
+          const d = it.pos.distanceTo(pos);
+          if (d < 16) nearFire = Math.max(nearFire, 1 - d / 16);
+        }
+      }
+    }
+    const nearWater = (wl > gH - 4 && alt < 60) ? Math.max(0, 1 - alt / 60) : (gH < 18 && alt < 90 ? Math.max(0, 1 - gH / 18) * (1 - alt / 90) : 0);
+    soundscape.update({
+      windSpeed: hereW ? hereW.speed : 3,
+      gust: hereW ? hereW.gust : 1.1,
+      rainRate: effRate,
+      snowFrac: effSnow,
+      alt,
+      caveShade,
+      indoorShade,
+      underwater: under,
+      nearFire,
+      nearWater,
+      gloam: gloamFx && gloamFx.last ? gloamFx.last.value : 0,
+      gloamFxOn: gloamFx ? gloamFx.enabled : false,
+      flash: fxW ? fxW.flash : 0,
+    }, dt);
+  }
   // sun shadows near the eye (off high up, at night and under water)
   const wantShadow = !under && sd > -0.03 && alt < (sun.castShadow ? 60000 : 40000);
   if (wantShadow !== sun.castShadow) sun.castShadow = wantShadow;
@@ -794,7 +850,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

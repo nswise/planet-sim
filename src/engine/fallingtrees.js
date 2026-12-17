@@ -437,6 +437,7 @@ export class FallingTrees {
         if (t.justHit) {
           const d = t.basePos.distanceTo(camPos);
           if (d < 24) this.impactShake = Math.max(this.impactShake, (1 - d / 24) * 0.45);
+          if (this.onImpact && d < 34) this.onImpact(d);
         }
       }
       const dx = t.basePos.x + t.U.x * t.dropOffset - camPos.x;
