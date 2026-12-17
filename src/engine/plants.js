@@ -69,6 +69,7 @@ class Geo {
 }
 const NOWIND = [0, 0, 0, 0];
 const WHITE = [1, 1, 1];
+const CHAR = [0.09, 0.08, 0.07];   // FIRE hook (see fire.js): the bark tint of a charred tree
 const gray = (t) => [t, t, t];
 
 // Blades: a bent strip from the base (x, z) up to height h, `segs` rows.
@@ -457,6 +458,7 @@ export class Plants {
     this.uid = 0;
     this.clearZones = [];             // world-object footprints where plants are suppressed
     this.felledZones = [];            // felled or undermined trees detached into fallingtrees.js
+    this.burntHook = null;            // FIRE hook (see fire.js): { nodeHit(node), isBurnt(x, y, z) }, set by fire.js
     // the plant models made in Blender (floraAssets.js, assets/flora/registry.json),
     // loaded when a kind is first seen; until then, and for kinds without one,
     // the trees grown in code are shown
@@ -686,6 +688,7 @@ export class Plants {
       nodes++;
       const tx = node.ox - cam.x, ty = node.oy - cam.y, tz = node.oz - cam.z;
       const M = d.mat, C = d.col;
+      const fh = this.burntHook, bh = fh && fh.nodeHit(node);   // FIRE hook (see fire.js)
       for (let i = 0; i < d.n; i++) {
         const t = d.type[i], T = TYPES[t], o = i * 16, c = i * 3;
         const px = M[o + 12] + tx, py = M[o + 13] + ty, pz = M[o + 14] + tz;
@@ -711,6 +714,14 @@ export class Plants {
           if (cleared) continue;
         }
         const d2 = px * px + py * py + pz * pz;
+        // FIRE hook (see fire.js): burnt small plants are gone; a burnt tree stands as a
+        // charred snag (its bark only, charcoal black, no leaves and no far card)
+        if (bh && !T.water && fh.isBurnt(node.ox + M[o + 12], node.oy + M[o + 13], node.oz + M[o + 14])) {
+          if (!T.tree || d2 >= N2) continue;
+          const m = this.model(t, i % VARIANTS, d.form[i]), bk = m.bark1 && d2 > N02 ? m.bark1 : m.bark;
+          if (bk) { bk.push(M, o, tx, ty, tz, 1, CHAR[0], CHAR[1], CHAR[2]); near++; }
+          continue;
+        }
         if (T.tree) {
           // Crossfade band [NEAR_FADE_IN, NEAR]: draw BOTH 3D model and far card
           // with complementary Bayer screen-door dithering so there is zero pop-in.

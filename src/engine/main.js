@@ -12,6 +12,9 @@ import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
 import { Footprints } from './footprints.js';
 import { FallingTrees } from './fallingtrees.js';
+// FIRE hook (see fire.js, puddles.js): wildfire (K lights it) and puddles in the real hollows
+import { FireSystem } from './fire.js';
+import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -68,6 +71,9 @@ const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), work
 const worldObjects = new WorldObjects(scene, terrain);
 const footprints = new Footprints(scene);
 const fallingTrees = new FallingTrees(scene, terrain);
+// FIRE hook (see fire.js, puddles.js)
+const fire = new FireSystem(scene, terrain, fallingTrees);
+const puddles = new Puddles(terrain);
 const minimap = new Minimap($('minimap'), {
   onZoomChange: (rng) => { if ($('mmRange')) $('mmRange').textContent = rng >= 1000 ? `${(rng / 1000).toFixed(1)} km` : `${rng} m`; },
 });
@@ -488,6 +494,7 @@ addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   keys[e.code] = true;
   if (e.code === 'KeyG') toggleWalk();
+  if (e.code === 'KeyK') fire.igniteAimed(pos, F);   // FIRE hook (see fire.js)
   if (e.code === 'KeyB') toggleBuild();
   if (e.code === 'KeyV') toggleDig();
   if (e.code === 'KeyL') toggleLantern();
@@ -732,6 +739,9 @@ function step() {
   stepDig(dt);
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
+  // FIRE hook (see fire.js, puddles.js): spread, flames and smoke, burnt ground; puddles
+  fire.update({ pos, U, N, E, dt, timeScale });
+  puddles.update({ pos, U, N, E, dt });
   // Dynamic footprints in snow, mud/wet earth, sand, soil, and wet-boot trails
   if (terrain.ready) {
     const ws = weatherState();
