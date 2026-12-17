@@ -26,6 +26,7 @@ import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js'
 import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
 import { weatherFrame, weatherHud, weatherState } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
+import { winkGround } from './giant.js'; // GIANT hook: the Wink's red dimness on the ground (see giant.js, GIANT.md)
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -675,6 +676,7 @@ function step() {
   giantLight.target.position.set(0, 0, 0); giantLight.position.set(1, 0, 0);
   hemi.intensity = (0.012 + 0.46 * dayF) * (1 - 0.85 * ecl) + 0.5 * gl + 0.04 * eclRed;
   hemi.color.copy(hemiSky).lerp(bloodRed, eclRed * 0.8);
+  winkGround(giantLight, hemi, eclRed); // GIANT hook: in the Wink, giantshine and sky light fall to a deep red dimness (giant.js)
   // Cave and roofed building ambient darkening: smoothly lowers skylight/sunlight
   // under rock ceilings or inside gothic structures so lanterns, fires and eldritch altars shine.
   const shadeRate = Math.min(1, dt * 4.5);
