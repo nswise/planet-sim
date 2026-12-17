@@ -82,11 +82,17 @@
    - **Wave 2 Poly Haven CC0 3D RPG Props (`tools/blender/fetch_polyhaven_props.mjs`, `build_props.py`, `assets/props/`, `CREDITS.md`):** Expanded the lazy-loaded `props-v1` library from 18 to **32 real CC0 Poly Haven 3D models** (`Chandelier_01`, `industrial_wall_sconce`, `wooden_lantern_01`, `caged_hanging_light`, `wooden_ladder`, `painted_wooden_bench`, `wooden_bucket_01`, `wooden_axe`, `kite_shield`, `book_encyclopedia_set_01`, `tree_stump_01`, `wicker_basket_01`, `ceramic_vase_01`, `wooden_stool_01`), all grounded, decimated in Blender 5.3, auto-hitboxed, credited in `CREDITS.md`, and packed into `build/props/` (16.8 MB total, 0 KB startup cost). Visually verified at twilight alongside flickering lanterns, fire pit, and eldritch altar.
    - All 75 `npm test` tests pass and `node tools/qa/run.mjs terrain --quick` passes **7 pass, 2 warn, 0 fail** (0 uphill river stretches/junctions).
 
-## What is still open / suggested next steps
+12. **Iteration 4 (Dynamic Snow Pile-Up, Rain Puddles & Ripples, Dynamic Footprints, and Tumbling Felled/Undermined Trees):**
+   - **Dynamic Snow Accumulation & Melt (`materials.js`, `ground.js`, `weatherhook.js`):** Added live `atmosphere.weather` uniform (`wetness`, `puddleLevel`, `snowAccum`, `rainRate`). Snow smoothly piles up while falling (blanketing hollows, forest floors, and slopes) and melts back when temperatures warm above freezing; HUD reports fresh snow depth in cm (`#snow=1` previews snowfall immediately).
+   - **Gathering Rain Puddles & Live Ripples (`ground.js`, `weatherhook.js`):** Rainfall darkens and wets terrain, then gathers glossy sky-reflecting rainwater pools in flat depressions & micro-hollows with animated concentric expanding raindrop ripples whenever rain is falling (`#rain=1` previews rain + puddles immediately).
+   - **Dynamic Boot Footprints (`footprints.js`, `realismmath.js`, `main.js`):** Alternating Left/Right boot-sole tread decals stamped cleanly along local ground normals on snow, wet mud, sand, and soft soil (plus 7 trailing wet bootprints after wading through shallow water/puddles), skipping dry solid rock and dry wooden/stone structures, fading over time and faster under heavy snow/rain.
+   - **Tumbling / Falling Trees (`fallingtrees.js`, `realismmath.js`, `plants.js`, `collision.js`, `main.js`):** Standing trees now detach cleanly from the instanced forest (`felledZones`) and tumble under full-sphere planet gravity (`7.8 m/s²`) with ground-slope impact bounce & camera thump — triggered BOTH when **digging under a tree's roots** (`ModifyTerrain('subtract')`) AND when **felling directly** in Dig/Harvest mode (`V`, leaving a cut stump and awarding Timber). Felled trees persist per planet fingerprint.
+   - Added `tests/realism.test.mjs` (77/77 `npm test` pass) and visually verified snow accumulation, snow & mud footprints, rain puddles with ripples, and live undermined tree tumbling in headless Edge (RTX GPU).
 
-1. **Remaining Blender flora & undergrowth:**
-   - Rebuild remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and upgrade `small.glb` undergrowth to `blender-v1`.
-2. **Gameplay & RPG foundation:**
-   - Add tool-tier digging (shovel/pickaxe speed scaling + rock/mineral pickup into inventory UI), door open/close animation on placed castles/cottages, and optional lantern/torch held by the player for exploring dark caves and Far Side pitch-black nights.
-3. **Full browser QA gate:**
-   - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision, VRAM budget (`<= 5 GB`), and 60 FPS frame-time budget.
+## What is still open / next in Iteration 5
+
+1. **Iteration 5 (in progress):**
+   - Full-sphere circular compass **Minimap (`M`)** with live terrain relief, rivers, coasts, placed buildings, geothermal vents, and zoom levels (`src/engine/minimap.js` already drafted).
+   - Player-carried **Handheld Lantern (`L`)** for caves, gothic halls, and Far Side pitch-black nights.
+   - **RPG Tool Tiers & Inventory Drawer (`I`)** (Bare Hands, Stone Pickaxe, Iron Shovel, Woodcutter Axe) scaling digging & tree-felling speed + displaying gathered Soil, Timber, Stone, Salt, Obsidian.
+   - **Interactive Hinged Doors (`E`)** on cottages, watchtowers, castle doors, and iron gates with live collision toggle.

@@ -147,6 +147,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray tAlb;   // colour (rgb), roughness (a)
 uniform sampler2DArray tNrm;   // relief: normal maps, OpenGL style
 uniform vec4 uCam;             // camera position (xyz, m), clock (w, s): main.js
+uniform vec4 uWeather;         // wetness (x), puddle fill (y), snow pile-up (z), rain ripples (w)
 varying vec4 vMat;   // soil, sand, gravel, rock (chunkgen.js)
 varying vec4 vBio;   // grass, snow, moisture, temperature (°C)
 varying vec4 vGeo;   // volcanic, layered rock (1 hard bed, 0.45 soft), wet, 1 - hollow
@@ -380,10 +381,16 @@ const BODY = /* glsl */`
   TGT[L_HUMUS] = mix(TGT[L_HUMUS], ash * 0.9, vk * 0.7);
   TGT[L_LATERITE] = mix(TGT[L_LATERITE], ash * 1.2, vk * 0.7);
 
-  // ---------- snow: first in hollows and on pole-facing slopes, thin on ridges ----------
+  // ---------- snow: climate snow + live fallen snow accumulation (hollows & flat ground first) ----------
   float snowT = Tc - 3.0 * max(shade, 0.0) + 1.5 * max(-shade, 0.0) - 5.0 * hollow + (nMix - 0.5) * 3.0;
   float sn = (1.0 - smoothstep(-5.0, 0.0, snowT)) * smoothstep(0.3, 0.55, slope + hollow * 0.3);
   sn *= 1.0 - 0.7 * forest * (1.0 - smoothstep(-12.0, -6.0, snowT));   // the canopy catches most snow: thin under trees, unless deep winter
+  if (uWeather.z > 0.002) {
+    float drift = smoothstep(0.28, 0.72, slope + hollow * 0.35 + (n4 - 0.5) * 0.22);
+    float pile = smoothstep(1.0 - uWeather.z * 1.18, 1.0 - uWeather.z * 0.52, drift + 0.12 * n16);
+    float fallSn = pile * uWeather.z * (1.0 - 0.24 * forest * (1.0 - uWeather.z)) * smoothstep(-1.5, 0.2, hgt);
+    sn = max(sn, clamp(fallSn, 0.0, 1.0));
+  }
   for (int i = 0; i < NL; i++) W[i] *= 1.0 - sn;
   W[L_SNOW] = sn;
   TGT[L_SNOW] = vec3(0.80, 0.82, 0.86);
@@ -445,10 +452,55 @@ const BODY = /* glsl */`
   vec3 canopy = mix(vec3(0.030, 0.050, 0.022), vec3(0.016, 0.040, 0.014), smoothstep(18.0, 26.0, Tc) * smoothstep(0.5, 0.8, M));
   canopy = mix(canopy, vec3(0.028, 0.040, 0.030), cold) * (0.8 + 0.4 * nKm);
   col = mix(col, canopy, canopyF * 0.85);
-  // wet ground: darker and smoother
-  float wetD = wetG * (1.0 - rk) * (1.0 - sn);
-  col *= mix(1.0, 0.68, wetD);
-  rough = mix(rough, rough * 0.45, wetD);
+  // wet ground: water-edge wetness + live rain wetness (darker and smoother)
+  float rainWet = uWeather.x * (1.0 - sn);
+  float wetD = max(wetG * (1.0 - rk) * (1.0 - sn), rainWet * (1.0 - rk * 0.35));
+  col *= mix(1.0, 0.60, wetD);
+  rough = mix(rough, max(0.18, rough * 0.42), wetD);
+  // rainwater pools gathering in flat hollows & micro-depressions, with live raindrop ripples
+  float puddleK = 0.0;
+  if (uWeather.y > 0.02 && vDist < 130.0) {
+    float flatG = smoothstep(0.90, 0.98, slope);
+    float aboveSea = smoothstep(-0.5, 0.5, hgt);
+    float pDistF = 1.0 - smoothstep(75.0, 130.0, vDist);
+    float microH = 0.55 * (1.0 - n4) + 0.30 * (1.0 - n16) + 0.35 * hollow;
+    float thresh = mix(0.76, 0.44, uWeather.y);
+    puddleK = smoothstep(thresh - 0.045, thresh + 0.045, microH) * flatG * aboveSea * (1.0 - sn) * pDistF;
+    if (puddleK > 0.005) {
+      // Flat pool surface reflects the sky & darkens the submerged mud/stone underneath
+      nAcc = mix(nAcc, upW, puddleK * 0.97);
+      rough = mix(rough, 0.035, puddleK);
+      vec3 vDirW = normalize(uCam.xyz - vAbs);
+      float fres = pow(1.0 - max(dot(upW, vDirW), 0.0), 3.4);
+      float slP = smoothstep(-0.12, 0.18, dot(upW, apB.xyz));
+      vec3 skyRefl = mix(vec3(0.015, 0.025, 0.04), apC.rgb * 0.42, slP);
+      col = mix(col, mix(col * 0.30, skyRefl, 0.16 + 0.58 * fres), puddleK);
+      // Concentric expanding raindrop ripples while actively raining
+      if (uWeather.w > 0.01 && vDist < 42.0) {
+        vec3 tX = normalize(abs(upW.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), upW) : cross(vec3(1.0, 0.0, 0.0), upW));
+        vec3 tZ = cross(upW, tX);
+        vec2 rp = vec2(dot(P, tX), dot(P, tZ)) * 1.45;
+        vec2 ripGrad = vec2(0.0);
+        float rt = uCam.w * 2.1;
+        for (int ri = 0; ri < 2; ri++) {
+          vec2 cell = floor(rp + float(ri) * 0.53);
+          vec2 f = fract(rp + float(ri) * 0.53);
+          float h1 = gHash(vec3(cell, float(ri) * 19.3 + 3.1));
+          float h2 = gHash(vec3(cell.yx, float(ri) * 31.7 + 7.4));
+          vec2 ctr = vec2(0.2 + 0.6 * h1, 0.2 + 0.6 * h2);
+          float ph = fract(rt * (0.75 + 0.5 * h2) + h1 * 6.283);
+          vec2 d = f - ctr;
+          float dist = length(d);
+          float ringR = ph * 0.48;
+          float env = exp(-abs(dist - ringR) * 24.0) * (1.0 - ph) * smoothstep(0.01, 0.06, dist);
+          float wave = cos((dist - ringR) * 56.0) * env;
+          ripGrad += (d / max(dist, 1e-3)) * wave;
+        }
+        float rAmp = uWeather.w * puddleK * (1.0 - smoothstep(18.0, 42.0, vDist)) * 0.36;
+        nAcc = normalize(nAcc + (tX * ripGrad.x + tZ * ripGrad.y) * rAmp);
+      }
+    }
+  }
   // obsidian is glass: smooth and shiny
   rough = mix(rough, 0.12, obsK * W[L_BASALT] / max(wsum, 1e-3));
   // under water: sunlight focused by the waves into moving bright nets (caustics),
@@ -466,7 +518,7 @@ const BODY = /* glsl */`
         * smoothstep(0.45, 0.85, M) * smoothstep(120.0, 900.0, vDist) * (1.0 - smoothstep(20000.0, 60000.0, vDist))
         * apD.w * (0.6 + 0.4 * n256);
   gNrm = normalize(nAcc);
-  gRough = clamp(rough, 0.3, 1.0);
+  gRough = clamp(rough, puddleK > 0.05 ? 0.04 : 0.3, 1.0);
   diffuseColor.rgb = min(col, vec3(0.95));
 `;
 
@@ -479,10 +531,10 @@ const SKYVIS = /* glsl */`
   }
 `;
 
-export function groundMaterial(uCam) {
+export function groundMaterial(uCam, uWeather) {
   loadGround();
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
-  const uniforms = { tAlb: groundTex.alb, tNrm: groundTex.nrm, uCam: { value: uCam } };
+  const uniforms = { tAlb: groundTex.alb, tNrm: groundTex.nrm, uCam: { value: uCam }, uWeather: { value: uWeather || new Float32Array(4) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -495,6 +547,6 @@ export function groundMaterial(uCam) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKYVIS);
   };
-  m.customProgramCacheKey = () => 'moon-ground-4';
+  m.customProgramCacheKey = () => 'moon-ground-5';
   return m;
 }

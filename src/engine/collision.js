@@ -143,6 +143,7 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
       if (pl && pl.n) {
         const M = pl.mat, ty = pl.type;
         const czList = terrain.plants ? terrain.plants.clearZones : null;
+        const fzList = terrain.plants ? terrain.plants.felledZones : null;
         for (let i = 0; i < pl.n; i++) {
           const T = TYPES[ty[i]];
           if (!T || !T.tree || T.H <= 2) continue; // walk freely through grass, ferns & soft shrubs
@@ -150,15 +151,21 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
           const bx = node.ox + M[o + 12], by = node.oy + M[o + 13], bz = node.oz + M[o + 14];
           const dx = pos.x - bx, dy = pos.y - by, dz = pos.z - bz;
           if (dx * dx + dy * dy + dz * dz > 16 * 16) continue;
-          // Skip trees cleared by a placed structure
+          // Skip trees cleared by a placed structure or already felled/undermined
+          let cleared = false;
           if (czList && czList.length) {
-            let cleared = false;
             for (let z = 0; z < czList.length; z++) {
               const cx = bx - czList[z].x, cy = by - czList[z].y, cz = bz - czList[z].z;
               if (cx * cx + cy * cy + cz * cz < czList[z].r2) { cleared = true; break; }
             }
-            if (cleared) continue;
           }
+          if (!cleared && fzList && fzList.length) {
+            for (let z = 0; z < fzList.length; z++) {
+              const cx = bx - fzList[z].x, cy = by - fzList[z].y, cz = bz - fzList[z].z;
+              if (cx * cx + cy * cy + cz * cz < fzList[z].r2) { cleared = true; break; }
+            }
+          }
+          if (cleared) continue;
           // Separate tangent offset from radial height difference along local U
           const hDiff = dx * U.x + dy * U.y + dz * U.z; // eye height relative to tree base
           const sw = Math.hypot(M[o], M[o + 1], M[o + 2]);

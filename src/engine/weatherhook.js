@@ -59,6 +59,20 @@ const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun
   eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
 let TERRAIN = null, SEED = 'Talveno';
 let quakeShake = 0, quakeLast = null;
+// Dynamic ground surface state: rain wetness, pooled puddles, piled-up snow, active ripple rate
+const surface = { wet: 0, puddle: 0, snow: 0, rain: 0, inited: false, override: null };
+if (hp.get('rain') === '1') surface.override = { wet: 0.95, puddle: 0.85, snow: 0, rain: 0.9, rate: 14, snowF: 0 };
+else if (hp.get('snow') === '1') surface.override = { wet: 0, puddle: 0, snow: 0.85, rain: 0, rate: 8, snowF: 1 };
+window.__setSurfaceWeather = (o) => {
+  surface.override = o || null;
+  if (o) {
+    if (o.wet !== undefined) surface.wet = clamp(o.wet, 0, 1);
+    if (o.puddle !== undefined) surface.puddle = clamp(o.puddle, 0, 1);
+    if (o.snow !== undefined) surface.snow = clamp(o.snow, 0, 1);
+    if (o.rain !== undefined) surface.rain = clamp(o.rain, 0, 1);
+  }
+  return { ...surface };
+};
 const pendingListeners = [];
 // VOXEL water hook: live tide + storm surge + wind waves on sea meshes (aWater.x < 0.5).
 // Wave frequencies are exact integer multiples of 2*PI/4096 (TEX_P) so waves are
@@ -218,11 +232,58 @@ export function weatherFrame(ctx) {
     fx.shade = block;
   } else if (camR >= R + SHELLS[2].h + 4000) fx.shade = 0;
 
-  // ---------- rain, snow, lightning ----------
+  // ---------- rain, snow, lightning + surface accumulation (puddles & snow pile-up) ----------
   const light = sstep(-0.1, 0.2, U.dot(sunDir));
   const groundNear = alt < 2500 && below;
-  const ashy = here.ash > 0.05 && here.ash > here.rate;
-  fx.flash = precip.update(dt, realT, ashy ? here.ash : here.rate, ashy ? 1 : here.snow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
+  const ov = surface.override;
+  const effRate = ov && ov.rate !== undefined ? ov.rate : here.rate;
+  const effSnow = ov && ov.snowF !== undefined ? ov.snowF : here.snow;
+  const ashy = here.ash > 0.05 && here.ash > effRate;
+  fx.flash = precip.update(dt, realT, ashy ? here.ash : effRate, ashy ? 1 : effSnow, here.u, here.v, U, N, E, light, here.thunderHere, groundNear);
+  // Step live surface wetness, gathering rain puddles, and fallen snow accumulation
+  const rainMm = effRate * (1 - effSnow);
+  const snowMm = effRate * effSnow;
+  if (!surface.inited && !ov) {
+    surface.inited = true;
+    if (rainMm > 0.15) {
+      surface.wet = clamp(0.25 + rainMm * 0.08, 0, 0.92);
+      surface.puddle = clamp((rainMm - 0.4) * 0.06, 0, 0.75);
+    }
+    if (snowMm > 0.1) surface.snow = clamp(0.18 + snowMm * 0.09, 0, 0.85);
+  }
+  if (!ov) {
+    const dtS = clamp(dt, 0.001, 0.25);
+    // Rain wets ground quickly, gathers into puddles more slowly, dries faster in warm sun
+    const dryRate = (0.004 + 0.006 * light * clamp((here.T - 5) / 25, 0, 1)) * (1 + 0.08 * here.speed);
+    if (rainMm > 0.05) {
+      surface.wet = clamp(surface.wet + dtS * (0.018 + 0.012 * Math.min(20, rainMm)), 0, 1);
+      if (rainMm > 0.35 && surface.wet > 0.35) {
+        surface.puddle = clamp(surface.puddle + dtS * (0.005 + 0.004 * Math.min(20, rainMm)), 0, 1);
+      }
+    } else {
+      surface.puddle = clamp(surface.puddle - dtS * dryRate * 0.8, 0, 1);
+      surface.wet = clamp(surface.wet - dtS * dryRate * (surface.puddle > 0.05 ? 0.2 : 1.0), 0, 1);
+    }
+    surface.rain = clamp(rainMm / 8.0, 0, 1);
+    // Snow piles up while falling and melts back when warm or rained on
+    if (snowMm > 0.05) {
+      surface.snow = clamp(surface.snow + dtS * (0.007 + 0.006 * Math.min(15, snowMm)), 0, 1);
+    } else if (here.T > 0.5 || rainMm > 0.2) {
+      const melt = (Math.max(0, here.T) * 0.0012 + rainMm * 0.004) * (0.6 + 0.8 * light);
+      surface.snow = clamp(surface.snow - dtS * melt, 0, 1);
+    }
+  } else {
+    surface.wet = clamp(ov.wet ?? surface.wet, 0, 1);
+    surface.puddle = clamp(ov.puddle ?? surface.puddle, 0, 1);
+    surface.snow = clamp(ov.snow ?? surface.snow, 0, 1);
+    surface.rain = clamp(ov.rain ?? surface.rain, 0, 1);
+  }
+  if (looks.atmosphere && looks.atmosphere.weather) {
+    looks.atmosphere.weather[0] = surface.wet;
+    looks.atmosphere.weather[1] = surface.puddle;
+    looks.atmosphere.weather[2] = surface.snow;
+    looks.atmosphere.weather[3] = surface.rain;
+  }
   if (W.geysers) {
     W.geysers.update({
       map: W.map, seed: SEED, pos, U, N, E, dt, realT, alt,
@@ -364,6 +425,8 @@ export function weatherHud() {
   if (L.thunderHere > 0.15) fall += ' · thunder';
   if (L.eclipseCoolingC > 0.3) fall += ` · eclipse chill −${L.eclipseCoolingC.toFixed(1)} °C`;
   if (L.geothermalC > 0.5) fall += ` · warm ground (${L.geothermalWm2.toFixed(0)} W/m²${L.vent > 0.1 ? ', vents' : ''})`;
+  if (surface.snow > 0.08) fall += ` · fresh snow ${(surface.snow * 28).toFixed(0)} cm`;
+  else if (surface.puddle > 0.12) fall += ' · rain puddles';
   if (L.ice) fall += ' · sea ice';
   if (L.ash > 0.05) fall = `ash fall ${L.ash.toFixed(1)} mm/h` + (r > 0.03 ? ' · ' + fall : '');
   const where = L.alt > 30000 ? 'Below: ' : '';
@@ -454,6 +517,6 @@ window.__sky = () => ({ ...skyState, light: skyState.light && { ...skyState.ligh
 window.__onEnvironmentEvent = onEnvironmentEvent;
 
 // for tests and later code (the game can ask what the weather is anywhere)
-export function weatherState() { return { clock: clock && clock.t, model: W && W.model, here, W, fx }; }
+export function weatherState() { return { clock: clock && clock.t, model: W && W.model, here, W, fx, surface }; }
 window.__weather = weatherState;
 void YEAR_HOURS;

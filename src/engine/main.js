@@ -10,13 +10,15 @@ import { ModifyTerrain } from './edits.js';
 import { MINERALS } from './minerals.js';
 import { resolveAssetCollisions } from './collision.js';
 import { WorldObjects, PREFABS } from './worldobjects.js';
+import { Footprints } from './footprints.js';
+import { FallingTrees } from './fallingtrees.js';
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
 import { riverSpawn } from './riverribbons.js'; // RIVERS: the default start is on a river bank
 import { WALK_MS, RUN_MS, JUMP_MS, DAY_HOURS, SWIM_MS } from '../environment.js';
 import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physics.js';
 import workerSrc from '../../build/world-worker.txt';
-import { weatherFrame, weatherHud } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
+import { weatherFrame, weatherHud, weatherState } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -63,6 +65,15 @@ const seed = params.get('seed') || 'Talveno';
 $('seed').value = seed;
 const terrain = new Terrain(scene, seed, groundMaterial(), waterMaterial(), workerSrc, params.get('workers') !== '0');
 const worldObjects = new WorldObjects(scene, terrain);
+const footprints = new Footprints(scene);
+const fallingTrees = new FallingTrees(scene, terrain);
+
+// Wrap ModifyTerrain so any terrain subtraction under a tree's roots makes it tumble naturally!
+async function modifyTerrainWithPhysics(center, radius, op = 'subtract', fill = 0, shape) {
+  const res = await ModifyTerrain(center, radius, op, fill, shape);
+  if (op === 'subtract') fallingTrees.checkUndermined(center, radius);
+  return res;
+}
 
 // ---------- where we are ----------
 const pos = new THREE.Vector3();           // metres from the moon's centre
@@ -111,7 +122,11 @@ function startPlace() {
 let placed = false;
 terrain.onReady = () => {
   if (!placed) { placed = true; startPlace(); }
-  if (terrain.fp) worldObjects.loadForPlanet(terrain.fp);
+  if (terrain.fp) {
+    worldObjects.loadForPlanet(terrain.fp);
+    fallingTrees.loadForPlanet(terrain.fp);
+  }
+  footprints.clear();
 };
 if (terrain.ready) terrain.onReady(); else placeAt(lat0, lon0, num('alt', walking ? 2 : 9e6));
 let vUp = 0, onGround = false, speedMul = 1;
@@ -196,17 +211,41 @@ function aimDigGround() {
 }
 function stepDig(dt) {
   if (!digMode || !terrain.ready) return;
-  const t = aimDigGround();
   const lbl = $('digLabel'), fill = $('digFill'), toast = $('digToast');
+  const active = digHeld || (keys.KeyF ? 1 : keys.KeyR ? 2 : 0);
+
+  // Check if aiming directly at a standing tree trunk first (when not packing earth)
+  const aimedTree = active !== 2 ? fallingTrees.findAimedTree(pos, F, 4.8) : null;
+  if (aimedTree) {
+    const dur = Math.max(2.2, Math.min(7.5, 1.8 + (aimedTree.T.H || 8) * 0.25));
+    if (lbl) lbl.textContent = `Fell ${aimedTree.T.name || 'tree'} — bare hands (${dur.toFixed(1)} s)`;
+    if (!active || digBusy) {
+      digProg = Math.max(0, digProg - dt * 2.5);
+      if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
+      return;
+    }
+    digProg += dt / dur;
+    if (fill) fill.style.width = `${Math.min(100, Math.round(digProg * 100))}%`;
+    if (digProg >= 1) {
+      digProg = 0;
+      const felled = fallingTrees.fellTree(aimedTree, H, { leaveStump: true });
+      if (felled) {
+        digInventory.timber = (digInventory.timber || 0) + felled.timberYield;
+        if (toast) toast.textContent = `Felled ${felled.species} (+${felled.timberYield} timber)`;
+      }
+    }
+    return;
+  }
+
+  const t = aimDigGround();
   if (!t) {
     digProg = 0;
     if (fill) fill.style.width = '0%';
-    if (lbl) lbl.textContent = 'Bare-hand dig — aim closer at ground (<=6.5 m)';
+    if (lbl) lbl.textContent = 'Dig / Fell — aim closer at ground or tree trunk';
     return;
   }
-  const dur = digHeld === 2 ? 1.4 : 1.2 + t.hardness * 4.4; // bare hands: soft soil ~1.5 s, hard granite ~5 s
-  if (lbl) lbl.textContent = `${digHeld === 2 ? 'Packing earth' : 'Bare-hand dig'}: ${t.name} (${dur.toFixed(1)} s)`;
-  const active = digHeld || (keys.KeyF ? 1 : keys.KeyR ? 2 : 0);
+  const dur = active === 2 ? 1.4 : 1.2 + t.hardness * 4.4; // bare hands: soft soil ~1.5 s, hard granite ~5 s
+  if (lbl) lbl.textContent = `${active === 2 ? 'Packing earth' : 'Bare-hand dig'}: ${t.name} (${dur.toFixed(1)} s)`;
   if (!active || digBusy) {
     digProg = Math.max(0, digProg - dt * 2.5);
     if (fill) fill.style.width = `${Math.round(digProg * 100)}%`;
@@ -219,7 +258,7 @@ function stepDig(dt) {
     digBusy = true;
     const pCopy = t.pos.clone();
     const isAdd = active === 2;
-    ModifyTerrain(pCopy, isAdd ? 0.62 : 0.72, isAdd ? 'add' : 'subtract', isAdd ? 1 : 0).then((res) => {
+    modifyTerrainWithPhysics(pCopy, isAdd ? 0.62 : 0.72, isAdd ? 'add' : 'subtract', isAdd ? 1 : 0).then((res) => {
       digBusy = false;
       if (isAdd) {
         if (toast) toast.textContent = `Packed +${(res.added || 0).toFixed(2)} m³ earth`;
@@ -310,8 +349,8 @@ function placeAimedBuild() {
   if (buildPad && inst && inst.def.clearRadius >= 2.2) {
     const rad = Math.min(6.0, inst.def.clearRadius * 0.9);
     const up = gp.pos.clone().normalize();
-    ModifyTerrain(gp.pos.clone().addScaledVector(up, rad * 0.55), { x: rad, y: rad * 0.55, z: rad }, 'subtract', 0, 'box');
-    ModifyTerrain(gp.pos.clone().addScaledVector(up, -0.85), { x: rad * 0.95, y: 0.85, z: rad * 0.95 }, 'add', 1, 'box');
+    modifyTerrainWithPhysics(gp.pos.clone().addScaledVector(up, rad * 0.55), { x: rad, y: rad * 0.55, z: rad }, 'subtract', 0, 'box');
+    modifyTerrainWithPhysics(gp.pos.clone().addScaledVector(up, -0.85), { x: rad * 0.95, y: 0.85, z: rad * 0.95 }, 'add', 1, 'box');
   }
 }
 function deleteAimedBuild() {
@@ -465,7 +504,7 @@ const hemiSky = new THREE.Color(0x8fb8f0), giantSkyCol = new THREE.Color(0.016, 
 const GIANT_FULL = 3.0 * 1350 / 100000, DAY_LIGHT = 2.5;
 let exposure = 0, caveShade = 0, indoorShade = 0;
 const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-grey from about 20 km
-const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
+const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0), tmpV_foot = new THREE.Vector3();
 // Walkable mesh raycaster: lets the player walk under overhangs, through arches,
 // inside caves and into dug holes (falls back to analytic height when no mesh is loaded).
 const walkRay = new THREE.Raycaster();
@@ -485,15 +524,18 @@ function meshFloorAndCeil(r, u) {
   walkRay.set(walkOrig, walkDir);
   walkRay.near = 0.01; walkRay.far = 30;
   const down = walkRay.intersectObjects(walkNear, false);
-  let floorR = null;
-  if (down.length) floorR = r + 0.8 - down[0].distance + 1.7;
-  // Cast up from eye to detect a cave ceiling right overhead
+  let floorR = null, floorNrm = null;
+  if (down.length) {
+    floorR = r + 0.8 - down[0].distance + 1.7;
+    if (down[0].face) floorNrm = down[0].face.normal.clone();
+  }
+  // Cast up from eye to detect a cave ceiling right overhead (up to 24 m for tall karst halls)
   walkOrig.set(0, 0, 0);
   walkRay.set(walkOrig, u);
-  walkRay.near = 0.05; walkRay.far = 1.2;
+  walkRay.near = 0.05; walkRay.far = 24;
   const up = walkRay.intersectObjects(walkNear, false);
   const ceilR = up.length ? r + up[0].distance - 0.35 : Infinity;
-  return { floorR, ceilR };
+  return { floorR, ceilR, floorNrm };
 }
 
 // What nature can throw at this place, from the world map.
@@ -522,9 +564,11 @@ function step() {
   terrain.groundWater(U.x, U.y, U.z, GW);
   const gH = GW[0], wl = GW[1];
   const alt = r - R - Math.max(gH, wl);
-  let inCave = false, inRoof = false;
+  let inCave = false, inRoof = false, onStruct = false, swimNow = false;
+  let floorNrm = null;
   if (walking && terrain.ready) {
     const swim = gH < wl - 1.2 && r < R + wl + 0.5;
+    swimNow = swim;
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
     const fw = H;
     const mv = new THREE.Vector3();
@@ -533,10 +577,12 @@ function step() {
     if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
     pos.setLength(r);
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
+    if (hit && hit.floorNrm) floorNrm = hit.floorNrm;
     const baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
     const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor);
     inCave = !!(hit && hit.ceilR < Infinity && hit.ceilR < r + 45);
     inRoof = !!(assetCol && (assetCol.sheltered || assetCol.ceilR < Infinity));
+    onStruct = assetCol.floorR > baseFloor + 0.05;
     const floor = Math.max(baseFloor, assetCol.floorR);
     const ceil = Math.min(hit ? hit.ceilR : Infinity, assetCol.ceilR);
     vUp -= gravityAt(r) * dt;
@@ -569,9 +615,30 @@ function step() {
     worldObjects.setGhost(buildPrefab, sn.pos, sn.yaw, sn.snapped);
   }
   worldObjects.update(pos);
+  fallingTrees.update(pos, dt);
+  if (fallingTrees.impactShake > 0.002) {
+    const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
+    camera.position.set(Math.sin(ti * 47) * im, Math.cos(ti * 39) * im, Math.sin(ti * 59) * im);
+  }
   stepDig(dt);
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo });
+  // Dynamic footprints in snow, mud/wet earth, sand, soil, and wet-boot trails
+  if (terrain.ready) {
+    const ws = weatherState();
+    const surf = ws && ws.surface ? ws.surface : { wet: 0, puddle: 0, snow: 0, rain: 0 };
+    const hereW = ws && ws.here;
+    const footPos = tmpV_foot.copy(pos).addScaledVector(U, -1.7);
+    const mn = terrain.shape && terrain.shape.mineralAt ? terrain.shape.mineralAt(footPos.x, footPos.y, footPos.z) : 1;
+    const climateSnow = terrain.shape && terrain.shape.temperature ? THREE.MathUtils.clamp((-terrain.shape.temperature(U.y, gH) + 1) / 6, 0, 1) : 0;
+    footprints.update({
+      camPos: pos, footPos, U, groundNormal: floorNrm || U, heading: H, dt,
+      walking, onGround, swim: swimNow, inWater: gH < wl + 0.15 && r - 1.7 < R + wl + 0.25,
+      mineral: mn, surfaceSnow: surf.snow, surfaceWet: surf.wet, surfacePuddle: surf.puddle,
+      climateSnow, onStructure: onStruct,
+      precipRate: hereW ? hereW.rate : 0, precipSnow: hereW ? hereW.snow : 0,
+    });
+  }
 
   // light and sky
   const sd = U.dot(sunDir);                                  // the sun's height in the sky (sine)
@@ -714,7 +781,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, R, LEVELS, modifyTerrain: ModifyTerrain, inventory: digInventory, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure }) };
-window.__modifyTerrain = ModifyTerrain;
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure }) };
+window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

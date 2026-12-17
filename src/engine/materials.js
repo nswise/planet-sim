@@ -19,6 +19,9 @@ export const atmosphere = {
   // the eye and the light (main.js): exposure (the eye's adaptation, 1 by day),
   // giant-lit air at night (0..1), blood-eclipse redness (0..1), valley mist (0..1)
   d: new Float32Array([1, 0, 0, 0]),
+  // live surface weather (weatherhook.js): wetness (0..1), rain puddle fill (0..1),
+  // fallen snow accumulation (0..1), active rainfall ripple strength (0..1)
+  weather: new Float32Array([0, 0, 0, 0]),
 };
 
 const AP_PARS = /* glsl */`
@@ -123,7 +126,7 @@ export function installAtmosphere() {
 // The ground itself lives in ground.js (photo layers, relief, roughness).
 export function groundMaterial() {
   installAtmosphere();
-  return makeGround(atmosphere.cam);
+  return makeGround(atmosphere.cam, atmosphere.weather);
 }
 
 export function waterMaterial() {

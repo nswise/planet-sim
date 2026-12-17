@@ -456,6 +456,7 @@ export class Plants {
     this.stats = { trees: 0, near: 0, far: 0, small: 0, tris: 0, draws: 0, nodes: 0 };
     this.uid = 0;
     this.clearZones = [];             // world-object footprints where plants are suppressed
+    this.felledZones = [];            // felled or undermined trees detached into fallingtrees.js
     // the plant models made in Blender (floraAssets.js, assets/flora/registry.json),
     // loaded when a kind is first seen; until then, and for kinds without one,
     // the trees grown in code are shown
@@ -677,7 +678,7 @@ export class Plants {
     for (const b of this.small.values()) b.n = 0;
     let near = 0, far = 0, small = 0, nodes = 0;
     const N2 = NEAR * NEAR, NF2 = NEAR_FADE_IN * NEAR_FADE_IN, N02 = NEAR0 * NEAR0, S2 = SMALL_FAR * SMALL_FAR, F0 = (SMALL_FAR - 25) ** 2;
-    const cz = this.clearZones;
+    const cz = this.clearZones, fz = this.felledZones;
     for (const node of show) {
       const d = node.plants;
       if (!d) continue;
@@ -687,12 +688,18 @@ export class Plants {
       for (let i = 0; i < d.n; i++) {
         const t = d.type[i], T = TYPES[t], o = i * 16, c = i * 3;
         const px = M[o + 12] + tx, py = M[o + 13] + ty, pz = M[o + 14] + tz;
-        if (cz.length) {
+        if (cz.length || (T.tree && fz.length)) {
           const wx = node.ox + M[o + 12], wy = node.oy + M[o + 13], wz = node.oz + M[o + 14];
           let cleared = false;
           for (let z = 0; z < cz.length; z++) {
             const dx = wx - cz[z].x, dy = wy - cz[z].y, dz = wz - cz[z].z;
             if (dx * dx + dy * dy + dz * dz < cz[z].r2) { cleared = true; break; }
+          }
+          if (!cleared && T.tree && fz.length) {
+            for (let z = 0; z < fz.length; z++) {
+              const dx = wx - fz[z].x, dy = wy - fz[z].y, dz = wz - fz[z].z;
+              if (dx * dx + dy * dy + dz * dz < fz[z].r2) { cleared = true; break; }
+            }
           }
           if (cleared) continue;
         }
