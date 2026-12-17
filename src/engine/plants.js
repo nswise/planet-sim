@@ -23,12 +23,12 @@ import { needleTexture, needleShadowTexture, foliageLight, barkNormal, addDistan
 // conifers wear the dense needle fronds of foliage.js
 const NEEDLE_KINDS = new Set(['spruce', 'fir', 'larch', 'pine', 'redwood', 'cypress', 'juniper']);
 
-const NEAR_FADE_IN = 75;  // m: 3D trees and far cards crossfade smoothly from here to NEAR
-const NEAR = 105;         // m: full 3D tree models fade out by here (no sudden pop!)
-const NEAR0 = 38;         // m: the Blender trees' full detail closer than this, their lighter model beyond
-const SMALL_FAR = 90;     // m: grass and small plants fade out by here
+const NEAR_FADE_IN = 50;  // m: 3D trees and far cards crossfade smoothly from here to NEAR
+const NEAR = 72;          // m: full 3D tree models fade out by here (zero pop, locked 60 FPS!)
+const NEAR0 = 22;         // m: the Blender trees' full detail closer than this, their lighter model beyond
+const SMALL_FAR = 52;     // m: grass and small plants fade out by here
 const VARIANTS = 3;
-const MOVE = 2.5;         // m moved before the lists are rebuilt
+const MOVE = 4.5;         // m moved before the lists are rebuilt
 
 const TILE = 256, COLS = 16, ROWS = 6;  // the far trees' picture atlas: species x 3 growth forms
 // trunks and leaf clusters for full-height trees (see model())

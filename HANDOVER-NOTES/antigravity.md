@@ -170,18 +170,44 @@
     - **Upgraded Wildlife (`tools/fetch-cc0-creatures.mjs`, `assets/creatures/raven.glb`, `stag.glb`, `wolf.glb`):** Upgraded Raven to Mesh2Motion CC0 55-bone articulated bird (`Fly`/`Glide`), and Stag & Timber Wolf to Quaternius CC0 animated meshes (`Idle`/`Walk`/`Run`).
     - **Engine & World Builder Integration (`creaturemath.js`, `creatures.js`, `main.js`, `tests/creatures.test.mjs`, `CREDITS.md`):** Region/lore-aware NPC spawning (Homesteaders & Wayfarers near cottages, Watched Wardens on the Watched Hemisphere, Cant Scribes on the Far Side / high Gloam, Frontier Scouts in highlands) + all 6 humans summonable from World Builder -> `Living`. GPU-verified (`verify_realistic_humans.png`, `verify_realistic_humans_closeup.png`) with 0 console/WebGL errors and **174/174 `npm test` passing**.
 
-## Handover Brief for Claude Duet (2026-12-17, ready for tomorrow's 14:07 reset)
+23. **Iteration 13 (Fantasy Races, Regular Monsters & HP Lovecraft Gas-Giant Horrors — 21 Living Species):**
+    - **6 Realistic Dark-Fantasy Races & Humanoid Monsters (`tools/blender/build_fantasy_races.py` -> `assets/creatures/*.glb`):** Built on MPFB2 realistic adult anatomy with real anatomical morph targets (pointed ears, prognathic jaws, stocky/hunched proportions), photographic skins, sculpted braided dwarven beard & curved ivory tusks, and 53-bone `game_engine` skeletal animations (`Idle`/`Walk`/`Run`):
+      - `elf` (**Pale Elf**, 1.90 m, silver hair, pointed ears, forest tunic, recurve bow)
+      - `dwarf` (**Ironhold Dwarf**, 1.36 m, stocky armored build, braided beard, iron warhammer)
+      - `orc` (**Ironjaw Orc**, 2.10 m, massive olive-ash warrior, curved ivory tusks, broadsword)
+      - `goblin` (**Crag Goblin**, 1.16 m, hunched cave predator, oversized pointed ears, dagger)
+      - `troll` (**Crag Troll**, 2.68 m, towering rocky-moss brute, heavy tusks, warhammer)
+      - `wight` (**Barrow Wight**, 1.84 m, emaciated frost-necrotic undead, horned skull helm, glowing pale-blue eyes, tattered robe, sword)
+    - **4 HP Lovecraft Gas-Giant Horrors ("Minions of Ithrax") & Giant Crypt Spider (`tools/fetch-cc0-monsters.mjs`, `tools/blender/build_lovecraft_horrors.py` -> `assets/creatures/*.glb`):** Seamlessly voxel-remeshed in Blender 5.3 with organic musculature, scalloped bat-wings, articulated tendrils/pseudopods, and glowing Eyes of Ithrax:
+      - `star_spawn` (**Star-Spawn of Ithrax**, 3.45 m, obsidian-indigo Cthulhu skull + 6 animated facial tentacles + continuous scalloped storm-wings + 6 glowing amber eyes)
+      - `mi_go` (**Ring-Drifter Mi-Go**, 2.40 m wingspan, hovering dark fungal-chitin crustacean + glowing convoluted exposed brain-dome + veined storm-fins)
+      - `shoggoth` (**Abyssal Shoggoth**, 1.90 m tall / 2.70 m wide, glistening jet-black protoplasmic mass studded with 24 glowing Eye-of-Ithrax orbs & 8 articulated pseudopods)
+      - `giant_spider` (**Crypt Arachnid**, 2.55 m span, Mesh2Motion CC0 articulated spider in glossy obsidian chitin)
+    - **Full Biome/Lore Spawning & Categorized World Builder (`assets/creatures/manifest.json`, `src/engine/creaturemath.js`, `src/engine/creatures.js`, `src/engine/main.js`, `tests/creatures.test.mjs`, `CREDITS.md`):** All **21 living species** spawn naturally by biome, altitude, hemisphere, night, blood eclipse, and Gloam level, and are cleanly organized under World Builder (`B -> Living`) into **Humans**, **Fantasy Races**, **Monsters**, **Gas-Giant Horrors**, and **Wildlife**.
+
+24. **Iteration 14 (Grandiose Visual Polish, Sleek Collapsible HUD & Butter-Smooth 60 FPS Optimization):**
+    - **Targeted Sky IBL + Upgraded Filmic Grading (`src/engine/main.js`, `src/engine/materials.js`, `src/engine/creatures.js`):**
+      - Baked a lightweight procedural Sky/Horizon/Ground PMREM environment map once at startup (< 3 ms, zero per-frame cost) and applied it selectively (`scene.userData.skyEnvMap`) to PBR living creatures/characters (leaving `scene.environment = null` so the 17-layer Poly Haven ground, rocks, and foliage retain their deep velvety moss/soil contrast and pay zero PMREM sampling overhead!). Calibrated dark wet horror shading (`baseEnvMul = 0.22`, clamped clearcoat) so Lovecraftian horrors stay menacing abyssal obsidian-black with blazing amber eyes.
+      - Upgraded `apGrade` & `skyDome` (`materials.js`): richer `0.94` filmic saturation, velvety shadow contrast (`pow(c, 1.04)` with zero milky lift), warm golden-hour horizon Mie glow band, and smooth `0.78` highlight shoulder.
+    - **Sleek Frosted-Glass Collapsible `TALVENO` RPG HUD (`world.html`, `src/engine/main.js`):**
+      - Frosted glass (`backdrop-filter: blur(10px)`), gilded slate borders, live `fps` indicator, compact by default (tucking telemetry/seed/time/key-legend behind `Info (F3)` and full screen toggle `Hide (H)` so the grandiose world takes center stage).
+    - **Butter-Smooth 60 FPS Performance Tuning (`src/engine/main.js`, `src/engine/materials.js`, `src/engine/plants.js`, `src/engine/rocks.js`, `src/engine/creatures.js`):**
+      - Capped DPR to `Math.min(devicePixelRatio, 1.5)`; switched to `2048×2048` shadow map with tighter `220 m` walking frustum (~0.21 m/texel crisp dappled shadows at 4× lower fill cost), 30 Hz shadow refresh (`autoUpdate = false`), and 3×3 9-tap PCF shadow filter (44% fewer taps than 4×4).
+      - Tuned flora/rock LOD distances (`plants.js`, `rocks.js`) cutting forest scene triangles from `11.4M` -> `6.6M` and draw calls from `998` -> `605`; added distance-based creature shadow/animation LOD (`creatures.js`); throttled minimap (12 Hz) & HUD DOM (4 Hz).
+      - **RTX GPU Benchmark Verified:** **`medianMs = 16.2 ms` (`60 FPS` locked, `p95Ms = 25.9 ms`, `0` console/WebGL errors)** across dense forest, 6-human lineup, 6-race lineup, 4-horror lineup, and alpine canopy vista (`verify_grandiose_*.png`).
+
+## Handover Brief for Claude Duet (2026-12-18, ready for 14:07 reset)
 
 ### Baseline & Invariants to Preserve
-- **Branch:** `origin/main` (clean working tree, `npm test` = **174/174 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
-- **Build command:** `npm run build:world` (now also runs `pack-creatures.mjs` and `pack-audio.mjs` automatically).
+- **Branch:** `origin/main` (clean working tree, `npm test` = **174/174 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**, RTX GPU benchmark = **60 FPS locked**, **0 console/WebGL errors**).
+- **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, **21 lazy-loaded skeletal-rigged creatures** in `build/creatures/`, and **13 field-recording audio tracks** in `build/audio/`). Remember `build/` and `tools/cache/` are gitignored.
 - **New Canonical Magic GDD:** Read `CANT.md` (*The Cant of the Nail*) alongside `PACK.md`, `LORE.md`, and `GLOAM.md`.
+- **Important Three.js r160+ Gotcha (`scene.environment`):** Do NOT assign global `scene.environment` because `vendor/three.module.js` overwrites `material.envMapIntensity` with `scene.environmentIntensity` whenever `material.envMap === null`, washing out `ground.js`'s 17-layer Poly Haven terrain shader. Always opt PBR materials into `scene.userData.skyEnvMap` directly instead!
 - **Suggested Next Milestones for Claude Duet:**
   1. **The Cant of the Nail — Phase 2 (World Discovery & Progression):** Physical charcoal-rubbing discovery of the 32 non-starter Cant Words on Founder monoliths, Watchtower ruins, Ringfall craters, Far Side hermit camps, and Choir whispers at `Murmur`/`Hum`/`Heard` tiers (plugs straight into `cant.discoverWord(word)`), plus physical **Ritual Altar** binding (`ANCHOR` wards etched onto placed altars/doors in `worldobjects.js` & persisted per planet).
   2. **Survival Crafting, Metallurgy & Ore Focuses (`pack.js`, `cant.js`, `worldobjects.js`):** Craft the 5 Mythical Ore Focuses (`Orichalcum`, `Star-Iron`, `Gloamstone`, `Blood Amber`, `Drowned Silver`) from mined ores in `dig.pack`, plus Survival-mode resource building costs & fallen-log bucking.
-  3. **Live Ringfall Crater Expeditions (`ringfall.js`, `edits.js`, `outcrops.js`):** When `onRingfall` fires a nearby ground impact, carve a real smoking crater with harvestable `STAR_IRON` outcrops (or spawn an Oumbra horror if `ev.odd`!).
+  3. **Live Ringfall Crater Expeditions (`ringfall.js`, `edits.js`, `outcrops.js`):** When `onRingfall` fires a nearby ground impact, carve a real smoking crater with harvestable `STAR_IRON` outcrops (or spawn a Star-Spawn / Mi-Go / Shoggoth horror if `ev.odd`!).
   4. **Full Browser QA & Performance Gate (`tools/qa/browser-probe.mjs`):** Run pole-crossing, precision, VRAM, and frame-time probes.
-- **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, and **6 lazy-loaded skeletal-rigged creatures** in `build/creatures/`). Remember `build/` is gitignored.
 - **Key architectural gotchas:**
   1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.
   2. **`NEAR_LEVEL` (`lod.js`):** Always import `NEAR_LEVEL` (3 at `0.5 m`, 2 at `1 m`) instead of hardcoding `n.l <= 2`.

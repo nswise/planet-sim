@@ -2,20 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>The Moon, full size</title>
+  <title>TALVENO — Full-Size Moon Engine</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px/1.45 system-ui, sans-serif; color: #e8ecf2; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 12.5px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; color: #e8ecf2; }
     #view { position: fixed; inset: 0; }
-    #panel { position: fixed; top: 12px; left: 12px; width: 250px; padding: 12px 14px; background: rgba(18, 22, 30, 0.86); border-radius: 10px; }
-    h1 { margin: 0 0 8px; font-size: 15px; }
-    .row { display: flex; gap: 6px; margin: 6px 0; }
-    input { flex: 1; min-width: 0; background: #0c0f15; color: #e8ecf2; border: 1px solid #39404d; border-radius: 6px; padding: 5px 7px; }
-    button { flex: 1; background: #262c38; color: #e8ecf2; border: 1px solid #39404d; border-radius: 6px; padding: 5px 7px; cursor: pointer; }
-    button:hover { background: #303849; }
-    #hud { margin-top: 8px; font-variant-numeric: tabular-nums; }
-    .dim, .help { color: #97a0ad; }
-    .help { margin-top: 8px; font-size: 12px; }
+    #panel { position: fixed; top: 12px; left: 12px; width: 256px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 10px 12px; background: rgba(12, 15, 22, 0.72); backdrop-filter: blur(10px); border: 1px solid rgba(205, 184, 145, 0.24); border-radius: 12px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42); transition: opacity 180ms ease, transform 180ms ease; }
+    #panel.hudHidden { opacity: 0; pointer-events: none; transform: translateX(-16px); }
+    #panel .hudExtra, #panel .help, #panel .seedRow, #panel .timeRow, #panel #rockhud { display: none; }
+    #panel.expanded .hudExtra, #panel.expanded .help, #panel.expanded #rockhud { display: block; }
+    #panel.expanded .seedRow, #panel.expanded .timeRow { display: flex; }
+    .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+    h1 { margin: 0; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #e6d5b2; font-weight: 700; }
+    .headBtns { display: flex; gap: 4px; }
+    .headBtns button { flex: 0 0 auto; font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: rgba(34, 40, 52, 0.78); }
+    #hudShowBtn { display: none; position: fixed; top: 12px; left: 12px; z-index: 25; padding: 6px 12px; background: rgba(12, 15, 22, 0.74); backdrop-filter: blur(8px); border: 1px solid rgba(205, 184, 145, 0.30); border-radius: 999px; color: #e6d5b2; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+    #hudShowBtn.open { display: block; }
+    .row { display: flex; gap: 5px; margin: 5px 0; }
+    input { flex: 1; min-width: 0; background: rgba(10, 12, 18, 0.85); color: #e8ecf2; border: 1px solid rgba(110, 124, 148, 0.35); border-radius: 7px; padding: 4px 7px; font-size: 12px; }
+    button { flex: 1; background: rgba(30, 36, 48, 0.78); color: #e8ecf2; border: 1px solid rgba(110, 124, 148, 0.30); border-radius: 7px; padding: 4px 6px; font-size: 11.5px; cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+    button:hover { background: rgba(48, 58, 76, 0.90); border-color: rgba(205, 184, 145, 0.45); }
+    #hud { margin-top: 6px; font-size: 11.5px; line-height: 1.42; font-variant-numeric: tabular-nums; color: #d6dde8; }
+    .hudExtra { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(120, 134, 156, 0.22); }
+    .dim, .help { color: #96a2b4; }
+    .help { margin-top: 7px; font-size: 11px; }
     a { color: #e0a65a; }
     #builder { display: none; position: fixed; top: 12px; right: 12px; width: 256px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px 14px; background: rgba(18, 22, 30, 0.9); border: 1px solid #303849; border-radius: 10px; }
     #builder.open { display: block; }
@@ -39,7 +49,7 @@
     #digbar { width: min(560px, 92vw); } #digLabel { font-size: 12px; }
     #doorPrompt { display: none; position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%); padding: 6px 14px; background: rgba(18, 22, 30, 0.9); border: 1px solid #d6b272; border-radius: 999px; font-size: 12px; color: #f6e3ba; pointer-events: none; }
     #doorPrompt.open { display: block; }
-    #minimapWrap { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(14, 18, 26, 0.86); border: 1px solid #39404d; border-radius: 14px; user-select: none; }
+    #minimapWrap { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(12, 15, 22, 0.74); backdrop-filter: blur(8px); border: 1px solid rgba(205, 184, 145, 0.24); border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42); user-select: none; }
     #minimapWrap.hidden { display: none; }
     #minimap { display: block; border-radius: 50%; cursor: pointer; }
     #worldMapModal { display: none; position: fixed; inset: 0; z-index: 40; background: rgba(7, 10, 16, 0.78); backdrop-filter: blur(4px); align-items: center; justify-content: center; }
@@ -114,17 +124,24 @@
 <body>
   <div id="view"></div>
   <div id="crosshair"></div>
+  <button id="hudShowBtn" title="Show HUD (H)">TALVENO · HUD (H)</button>
   <div id="panel">
-    <h1>The moon, full size</h1>
-    <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
+    <div class="panelHead">
+      <h1>Talveno</h1>
+      <div class="headBtns">
+        <button id="detailsBtn" title="Toggle world details, seed &amp; time controls (F3)">Info</button>
+        <button id="hudHideBtn" title="Hide HUD for cinematic view (H)">Hide</button>
+      </div>
+    </div>
+    <div class="row seedRow"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
     <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
     <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button><button id="cantBtn" title="Open Grimoire &amp; The Cant of the Nail (C)">Cant (C)</button></div>
     <!-- GLOAM hook (gloamfx.js) + AUDIO hook (audio.js) + WEATHER menu -->
     <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam</button><button id="muteBtn" class="active" title="Toggle procedural ambient &amp; footstep audio (U)">Sound (U)</button><button id="weatherBtn" title="Open Weather &amp; Disaster Test Menu (O)">Weather (O)</button></div>
-    <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
+    <div class="row timeRow"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · C grimoire · X cast Cant · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · O weather · U sound · G fly/walk · Esc frees mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · C grimoire · X cast Cant · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · O weather · U sound · G fly/walk · F3 details · H hide HUD · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
   <div id="doorPrompt">Press E to open Door</div>

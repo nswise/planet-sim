@@ -1,79 +1,23 @@
 [
-  {
-    "id": "raven",
-    "name": "Raven",
-    "kind": "air",
-    "height": 0.28,
-    "radius": 0.55
-  },
-  {
-    "id": "stag",
-    "name": "Woodland Stag",
-    "kind": "land",
-    "height": 1.88,
-    "radius": 0.65
-  },
-  {
-    "id": "wolf",
-    "name": "Timber Wolf",
-    "kind": "land",
-    "height": 0.9,
-    "radius": 0.48
-  },
-  {
-    "id": "trout",
-    "name": "River Trout",
-    "kind": "water",
-    "height": 0.18,
-    "radius": 0.3
-  },
-  {
-    "id": "pilgrim",
-    "name": "Hooded Wayfarer",
-    "kind": "npc",
-    "height": 1.7,
-    "radius": 0.42
-  },
-  {
-    "id": "warden",
-    "name": "Watched Warden",
-    "kind": "npc",
-    "height": 1.82,
-    "radius": 0.45
-  },
-  {
-    "id": "traveller",
-    "name": "Pathfinder",
-    "kind": "npc",
-    "height": 1.78,
-    "radius": 0.42
-  },
-  {
-    "id": "villager",
-    "name": "Homesteader",
-    "kind": "npc",
-    "height": 1.75,
-    "radius": 0.42
-  },
-  {
-    "id": "scribe",
-    "name": "Cant Scribe",
-    "kind": "npc",
-    "height": 1.69,
-    "radius": 0.42
-  },
-  {
-    "id": "scout",
-    "name": "Frontier Scout",
-    "kind": "npc",
-    "height": 1.7,
-    "radius": 0.4
-  },
-  {
-    "id": "choir_stalker",
-    "name": "Choir Stalker",
-    "kind": "horror",
-    "height": 2.75,
-    "radius": 0.55
-  }
+  { "id": "raven",         "name": "Raven",                "kind": "air",     "height": 0.28, "radius": 0.55 },
+  { "id": "stag",          "name": "Woodland Stag",        "kind": "land",    "height": 1.88, "radius": 0.65 },
+  { "id": "wolf",          "name": "Timber Wolf",          "kind": "land",    "height": 0.90, "radius": 0.48 },
+  { "id": "trout",         "name": "River Trout",          "kind": "water",   "height": 0.18, "radius": 0.30 },
+  { "id": "pilgrim",       "name": "Hooded Wayfarer",      "kind": "npc",     "height": 1.70, "radius": 0.42 },
+  { "id": "warden",        "name": "Watched Warden",       "kind": "npc",     "height": 1.82, "radius": 0.45 },
+  { "id": "traveller",     "name": "Pathfinder",           "kind": "npc",     "height": 1.78, "radius": 0.42 },
+  { "id": "villager",      "name": "Homesteader",          "kind": "npc",     "height": 1.75, "radius": 0.42 },
+  { "id": "scribe",        "name": "Cant Scribe",          "kind": "npc",     "height": 1.69, "radius": 0.42 },
+  { "id": "scout",         "name": "Frontier Scout",       "kind": "npc",     "height": 1.70, "radius": 0.40 },
+  { "id": "elf",           "name": "Pale Elf",             "kind": "npc",     "height": 1.90, "radius": 0.42 },
+  { "id": "dwarf",         "name": "Ironhold Dwarf",       "kind": "npc",     "height": 1.36, "radius": 0.45 },
+  { "id": "orc",           "name": "Ironjaw Orc",          "kind": "monster", "height": 2.10, "radius": 0.58 },
+  { "id": "goblin",        "name": "Crag Goblin",          "kind": "monster", "height": 1.16, "radius": 0.36 },
+  { "id": "troll",         "name": "Crag Troll",           "kind": "monster", "height": 2.68, "radius": 0.80 },
+  { "id": "wight",         "name": "Barrow Wight",         "kind": "monster", "height": 1.84, "radius": 0.46 },
+  { "id": "giant_spider",  "name": "Crypt Arachnid",       "kind": "monster", "height": 1.15, "radius": 0.90 },
+  { "id": "choir_stalker", "name": "Choir Stalker",        "kind": "horror",  "height": 2.75, "radius": 0.55 },
+  { "id": "star_spawn",    "name": "Star-Spawn of Ithrax", "kind": "horror",  "height": 3.45, "radius": 0.95 },
+  { "id": "mi_go",         "name": "Ring-Drifter Mi-Go",   "kind": "horror",  "height": 2.15, "radius": 0.85 },
+  { "id": "shoggoth",      "name": "Abyssal Shoggoth",     "kind": "horror",  "height": 1.85, "radius": 1.15 }
 ]

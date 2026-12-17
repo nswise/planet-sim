@@ -17,6 +17,9 @@ const loader = new GLTFLoader();
 const CACHE = new Map(); // id -> { scene, clips }
 const LOADING = new Map();
 
+let _envMapRef = null;
+const _envMats = [];
+
 function loadCreatureModel(id) {
   if (CACHE.has(id)) return Promise.resolve(CACHE.get(id));
   if (LOADING.has(id)) return LOADING.get(id);
@@ -47,6 +50,21 @@ function loadCreatureModel(id) {
                 // Prevent depth-sorting bleed on opaque human skin & garments
                 mat.transparent = false;
                 mat.depthWrite = true;
+              }
+              const isHorrorMat = id === 'star_spawn' || id === 'mi_go' || id === 'shoggoth' || id === 'giant_spider' || id === 'choir_stalker';
+              if ('envMapIntensity' in mat) {
+                if (_envMapRef && !mat.envMap) mat.envMap = _envMapRef;
+                const mul = isHorrorMat ? 0.22 : 1.05;
+                mat.userData.baseEnvMul = mul;
+                mat.envMapIntensity = mul * 0.52;
+                _envMats.push(mat);
+              }
+              if (isHorrorMat) {
+                if ('clearcoat' in mat && mat.clearcoat > 0.28) mat.clearcoat = 0.28;
+                const isGlow = nm.includes('eye') || nm.includes('brain') || nm.includes('core') || (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) > 0.15);
+                if (!isGlow && mat.color && (id === 'star_spawn' || id === 'mi_go' || id === 'shoggoth')) {
+                  mat.color.multiplyScalar(0.45);
+                }
               }
               mat.needsUpdate = true;
             }
@@ -94,6 +112,8 @@ export class LivingWorld {
     this.callTimer = 6.0;
     this.onCall = null; // optional audio hook: (id, dist) => void
     this.nextUid = 1;
+    this._tick = 0;
+    if (scene && scene.userData && scene.userData.skyEnvMap) _envMapRef = scene.userData.skyEnvMap;
   }
 
   clear() {
@@ -227,6 +247,16 @@ export class LivingWorld {
 
   update({ pos, U, N, E, F, dt, alt, gH, wl, sunDot, eclipseRed, gloam, heard, walking, running, worldObjects, fire }) {
     if (!this.enabled || !this.terrain || !this.terrain.ready) return;
+    if ((this._tick & 15) === 0 && this.scene && this.scene.userData) {
+      const em = this.scene.userData.skyEnvMap;
+      const ei = this.scene.userData.skyEnvIntensity ?? 0.5;
+      if (em) _envMapRef = em;
+      for (let i = 0; i < _envMats.length; i++) {
+        const m = _envMats[i];
+        if (em && !m.envMap) { m.envMap = em; m.needsUpdate = true; }
+        m.envMapIntensity = (m.userData.baseEnvMul ?? 1.0) * ei;
+      }
+    }
 
     // 1. Periodic biome population maintenance
     this.spawnTimer -= dt;
@@ -271,6 +301,7 @@ export class LivingWorld {
     }
 
     // 2. Step each living agent: AI steering, full-sphere motion, grounding, skeletal animation
+    this._tick++;
     let closestCall = null;
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
@@ -395,14 +426,28 @@ export class LivingWorld {
       }
       a.group.position.copy(a.pos).sub(pos);
 
-      // Update skeletal animation mixer
-      if (a.loaded && a.mixer) {
-        this._playClip(a, beh.clip);
-        a.mixer.update(dt * (beh.clip === 'Run' ? 1.25 : 1.0));
+      // Smart distance LOD for butter-smooth 60 FPS: hide far skinned agents,
+      // cast shadows only within 46 m, and half-rate animation updates beyond 36 m.
+      const vis = dist < 125;
+      if (a.group.visible !== vis) a.group.visible = vis;
+      if (a.loaded && vis) {
+        const wantSh = dist < 46;
+        if (a._castShadow !== wantSh) {
+          a._castShadow = wantSh;
+          a.group.traverse((o) => { if (o.isMesh) o.castShadow = wantSh; });
+        }
+        if (a.mixer) {
+          this._playClip(a, beh.clip);
+          if (dist < 36) {
+            a.mixer.update(dt * (beh.clip === 'Run' ? 1.25 : 1.0));
+          } else if (((this._tick + a.uid) & 1) === 0) {
+            a.mixer.update(dt * 2 * (beh.clip === 'Run' ? 1.25 : 1.0));
+          }
+        }
       }
 
-      if ((a.id === 'raven' || a.id === 'wolf' || a.id === 'choir_stalker') && dist < 85) {
-        if (!closestCall || dist < closestCall.dist) closestCall = { id: a.id, dist };
+      if ((a.id === 'raven' || a.id === 'wolf' || a.spec.kind === 'horror') && dist < 85) {
+        if (!closestCall || dist < closestCall.dist) closestCall = { id: a.spec.kind === 'horror' ? 'choir_stalker' : a.id, dist };
       }
     }
 

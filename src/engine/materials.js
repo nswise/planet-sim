@@ -30,15 +30,19 @@ uniform vec4 apB;
 uniform vec4 apC;
 uniform vec4 apD;
 // The camera: the eye adapts to the light (exposure), and the picture is graded
-// to the world's sombre, cold key: a little less colour, cool shadows, and a soft
-// shoulder so bright snow and sky don't burn out. Works in linear light.
+// to Talveno's grandiose dark-fantasy filmic key: deep velvety forest & alpine
+// shadows (zero milky lift!), rich natural colour, warm sunlit highlights, and
+// a smooth highlight shoulder so snow peaks and golden-hour skies gleam cleanly.
 vec3 apGrade(vec3 c) {
   c *= apD.x;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, 0.8);
-  c *= mix(vec3(0.93, 0.97, 1.06), vec3(1.02, 1.0, 0.97), smoothstep(0.02, 0.5, l));
-  vec3 k = max(c - 0.75, 0.0);
-  return min(c, 0.75) + k / (1.0 + k * 1.6);
+  c = mix(vec3(l), c, 0.94);
+  c *= mix(vec3(0.92, 0.96, 1.05), vec3(1.04, 1.00, 0.95), smoothstep(0.02, 0.50, l));
+  // Rich natural shadow contrast + smooth highlight rolloff (no shadow fogging!)
+  c = max(c, 0.0);
+  c = pow(c, vec3(1.04));
+  vec3 k = max(c - 0.78, 0.0);
+  return min(c, 0.78) + k / (1.0 + k * 1.45);
 }
 // Light scattered by the air between the eye and this point: clear air,
 // which thins with height over 8 km and scatters blue most, and low dust
@@ -106,17 +110,16 @@ export function installAtmosphere() {
   #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif`;
-  // Soft shadow edges without the hatching: three.js samples 5 points turned by a
-  // per-pixel noise, which shows as diagonal stripes; this takes a steady 4 x 4
-  // grid of filtered samples instead (shadow.radius sets the spacing in texels).
+  // Soft shadow edges without hatching: steady 3 x 3 PCF grid (44% fewer texture taps
+  // than 4 x 4 while keeping smooth dappled tree shadows at 60 fps).
   const vogel = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0[\s\S]*?\) \* 0\.2;/;
   if (vogel.test(C.shadowmap_pars_fragment)) {
     C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(vogel, `shadow = 0.0;
-        for ( int sy = 0; sy < 4; sy ++ ) for ( int sx = 0; sx < 4; sx ++ ) {
-          vec2 o = ( vec2( float( sx ), float( sy ) ) - 1.5 ) * max( shadowRadius, 0.5 ) * texelSize;
+        for ( int sy = -1; sy <= 1; sy ++ ) for ( int sx = -1; sx <= 1; sx ++ ) {
+          vec2 o = vec2( float( sx ), float( sy ) ) * max( shadowRadius, 0.65 ) * texelSize;
           shadow += texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) );
         }
-        shadow *= 0.0625;`);
+        shadow *= 0.1111111;`);
   } else console.warn('materials.js: three.js shadow filter not found; shadows keep their default look');
   const add = (u) => { if (u && 'fogColor' in u) { u.apA = { value: atmosphere.a }; u.apB = { value: atmosphere.b }; u.apC = { value: atmosphere.c }; u.apD = { value: atmosphere.d }; } };
   add(THREE.UniformsLib.fog);
@@ -219,14 +222,16 @@ export function skyDome() {
         vec3 c = mix(uHorizon, uZenith, pow(clamp(e, 0.0, 1.0), 0.45));
         if (e < 0.0) c = uHorizon * mix(1.0, 0.8, clamp(-e * 6.0, 0.0, 1.0));
         float s = max(dot(d, uSun), 0.0);
-        c += uSunCol * (pow(s, 8.0) * 0.35 + pow(s, 64.0) * 0.6) * uGlow;
+        float horizBand = pow(1.0 - clamp(abs(e), 0.0, 1.0), 4.5);
+        c += uSunCol * (pow(s, 6.0) * 0.42 + pow(s, 48.0) * 0.72 + horizBand * pow(s, 2.5) * 0.22) * uGlow;
         c += uSunCol * smoothstep(0.99985, 0.99993, s) * 20.0;   // the sun's disc
-        // the same camera as everything else (exposure and grade, see apGrade)
+        // the same filmic camera grade as everything else (see apGrade)
         c *= apD.x;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(l), c, 0.8) * mix(vec3(0.93, 0.97, 1.06), vec3(1.02, 1.0, 0.97), smoothstep(0.02, 0.5, l));
-        vec3 k = max(c - 0.75, 0.0);
-        c = min(c, 0.75) + k / (1.0 + k * 1.6);
+        c = mix(vec3(l), c, 0.94) * mix(vec3(0.92, 0.96, 1.05), vec3(1.04, 1.00, 0.95), smoothstep(0.02, 0.50, l));
+        c = pow(max(c, 0.0), vec3(1.04));
+        vec3 k = max(c - 0.78, 0.0);
+        c = min(c, 0.78) + k / (1.0 + k * 1.45);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

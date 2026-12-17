@@ -54,9 +54,9 @@ const ALB = [graniteC, basaltC, sandstoneC, limestoneC, smoothC, mossC];
 const NRM = [graniteN, basaltN, sandstoneN, limestoneN, smoothN, mossN];
 const TEXN = 512;
 
-const RANGE = [32, 170, 900, 1e9];      // m: how far each class (pebbles, stones, boulders, great) is drawn
-const FADE = [8, 30, 120, 0];           // m: shrink away over this distance at the edge of the range
-const MOVE = 4;                         // m moved before the lists are rebuilt
+const RANGE = [24, 125, 640, 1e9];      // m: how far each class (pebbles, stones, boulders, great) is drawn
+const FADE = [6, 25, 95, 0];            // m: shrink away over this distance at the edge of the range
+const MOVE = 6;                         // m moved before the lists are rebuilt
 const LODS = 4;
 
 // rock colours (sRGB) per kind: granite, basalt, sandstone, limestone, red sandstone, slate, varnished
