@@ -16,7 +16,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 // Resolve player position `pos` (Vector3, eye position in planet-centred metres)
 // against nearby trees, boulders, and placed world objects.
 // Returns { floorR, ceilR, hitCount } where floorR / ceilR are radial limits (m from planet centre).
-export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR) {
+export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR, fallingTrees = null) {
   let floorR = baseFloorR;
   let ceilR = Infinity;
   let hitCount = 0;
@@ -247,6 +247,48 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
           pos.z += (tz / d) * pen;
           hitCount++;
         }
+      }
+    }
+    // 3. Settled fallen tree trunks (walkable logs you can step onto or cross like a bridge!)
+    if (fallingTrees && fallingTrees.active && fallingTrees.active.length) {
+      for (let ti = 0; ti < fallingTrees.active.length; ti++) {
+        const ft = fallingTrees.active[ti];
+        if (!ft.settled) continue;
+        const len = Math.max(2.5, (ft.height || 10) * 0.72);
+        const ax = ft.basePos.x + ft.U.x * (ft.dropOffset || 0);
+        const ay = ft.basePos.y + ft.U.y * (ft.dropOffset || 0);
+        const az = ft.basePos.z + ft.U.z * (ft.dropOffset || 0);
+        const dx0 = pos.x - ax, dy0 = pos.y - ay, dz0 = pos.z - az;
+        if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > (len + 3) * (len + 3)) continue;
+        // Trunk direction vector after tipping by ft.angle around hingeAxis
+        const sA = Math.sin(ft.angle), cA = Math.cos(ft.angle);
+        const dirX = ft.fallDir.x * sA + ft.U.x * cA;
+        const dirY = ft.fallDir.y * sA + ft.U.y * cA;
+        const dirZ = ft.fallDir.z * sA + ft.U.z * cA;
+        const proj = clamp(dx0 * dirX + dy0 * dirY + dz0 * dirZ, 0, len);
+        const cx = ax + dirX * proj, cy = ay + dirY * proj, cz = az + dirZ * proj;
+        // Tapered log radius along trunk
+        const logR = Math.max(0.14, (ft.stumpRadius || 0.26) * (1 - 0.55 * (proj / len)));
+        const ex = pos.x - cx, ey = pos.y - cy, ez = pos.z - cz;
+        const hDiff = ex * U.x + ey * U.y + ez * U.z; // eye height above log centerline
+        const tx = ex - U.x * hDiff, ty = ey - U.y * hDiff, tz = ez - U.z * hDiff;
+        const d2 = tx * tx + ty * ty + tz * tz;
+        const rr = logR + PLAYER_R;
+        if (d2 >= rr * rr) continue;
+        const cR = Math.hypot(cx, cy, cz);
+        const topR = cR + logR + EYE_H;
+        // Allow stepping smoothly ONTO the fallen log if feet are near or above its top
+        if (feetR >= cR + logR - STEP_UP && feetR <= cR + logR + 0.55) {
+          if (topR > floorR) floorR = topR;
+          continue;
+        }
+        if (feetR > cR + logR || headR < cR - logR) continue;
+        const d = Math.sqrt(d2) || 1e-4;
+        const pen = rr - d;
+        pos.x += (tx / d) * pen;
+        pos.y += (ty / d) * pen;
+        pos.z += (tz / d) * pen;
+        hitCount++;
       }
     }
   }

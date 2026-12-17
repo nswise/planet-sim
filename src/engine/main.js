@@ -18,6 +18,7 @@ import { PropBodies } from './bodiesview.js'; // PROPS hook: thrown stones, roll
 import { FireSystem } from './fire.js';
 import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
+import { WorldMap } from './worldmap.js';
 import { Soundscape } from './audio.js';
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
@@ -96,6 +97,18 @@ const puddles = new Puddles(terrain);
 const minimap = new Minimap($('minimap'), {
   onZoomChange: (rng) => { if ($('mmRange')) $('mmRange').textContent = rng >= 1000 ? `${(rng / 1000).toFixed(1)} km` : `${rng} m`; },
 });
+const worldMap = new WorldMap({
+  modalEl: $('worldMapModal'),
+  canvasEl: $('worldMapCanvas'),
+  listEl: $('wmPinList'),
+  coordsEl: $('wmCoords'),
+  onTeleport: (latD, lonD) => {
+    placeAt(latD, lonD, walking ? 2 : 180);
+    vUp = 0;
+    minimap.invalidate();
+  },
+  onPinsChange: (pins) => { minimap.pins = pins; },
+});
 // Handheld player lantern (toggle with L): illuminates dark caves, gothic halls & pitch-black Far Side nights
 let lanternOn = false;
 const handLantern = new THREE.PointLight(0xffa94a, 0, 28, 1.45);
@@ -167,6 +180,7 @@ terrain.onReady = () => {
   if (terrain.fp) {
     worldObjects.loadForPlanet(terrain.fp);
     fallingTrees.loadForPlanet(terrain.fp);
+    worldMap.loadForPlanet(terrain.fp);
   }
   footprints.clear();
 };
@@ -249,6 +263,11 @@ function toggleMinimap(force) {
   const next = force !== undefined ? !!force : !minimap.visible;
   minimap.setVisible(next);
   if ($('mapBtn')) $('mapBtn').classList.toggle('active', next);
+}
+function toggleWorldMap(force) {
+  const ctx = { terrain, pos, headingYaw: headingYaw(), worldObjects };
+  const open = force !== undefined ? (worldMap.setOpen(force, ctx), worldMap.open) : worldMap.toggle(ctx);
+  if (open && document.pointerLockElement) document.exitPointerLock();
 }
 renderInventory();
 function toggleDig(force) {
@@ -356,6 +375,17 @@ if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
 if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
 if ($('mmIn')) $('mmIn').onclick = () => minimap.cycleZoom(-1);
 if ($('mmOut')) $('mmOut').onclick = () => minimap.cycleZoom(1);
+if ($('minimap')) $('minimap').onclick = () => toggleWorldMap(true);
+if ($('wmClose')) $('wmClose').onclick = () => toggleWorldMap(false);
+if ($('wmPinHere')) $('wmPinHere').onclick = () => {
+  const pLat = Math.asin(Math.max(-1, Math.min(1, U.y))) / deg;
+  const pLon = Math.atan2(U.z, U.x) / deg;
+  worldMap.addPin(pLat, pLon);
+  worldMap.draw({ terrain, pos, headingYaw: headingYaw(), worldObjects });
+};
+if ($('worldMapModal')) $('worldMapModal').addEventListener('click', (e) => {
+  if (e.target === $('worldMapModal')) toggleWorldMap(false);
+});
 if ($('closeBuildBtn')) $('closeBuildBtn').onclick = () => toggleBuild(false);
 if ($('snapBtn')) $('snapBtn').onclick = () => {
   buildSnap = !buildSnap;
@@ -401,6 +431,8 @@ const keys = {};
 addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (e.code === 'Tab') { e.preventDefault(); toggleWorldMap(); return; }
+  if (e.code === 'Escape' && worldMap.open) { toggleWorldMap(false); return; }
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyK') fire.igniteAimed(pos, F);   // FIRE hook (see fire.js)
   if (e.code === 'KeyB') toggleBuild();
@@ -588,7 +620,7 @@ function step() {
     const hit = !swim ? meshFloorAndCeil(r, U) : null;
     if (hit && hit.floorNrm) floorNrm = hit.floorNrm;
     const baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
-    const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor);
+    const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor, fallingTrees);
     inCave = !!(hit && hit.ceilR < Infinity && hit.ceilR < r + 45);
     inRoof = !!(assetCol && (assetCol.sheltered || assetCol.ceilR < Infinity));
     onStruct = assetCol.floorR > baseFloor + 0.05;
@@ -850,7 +882,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

@@ -41,7 +41,23 @@
     #doorPrompt.open { display: block; }
     #minimapWrap { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(14, 18, 26, 0.86); border: 1px solid #39404d; border-radius: 14px; user-select: none; }
     #minimapWrap.hidden { display: none; }
-    #minimap { display: block; border-radius: 50%; }
+    #minimap { display: block; border-radius: 50%; cursor: pointer; }
+    #worldMapModal { display: none; position: fixed; inset: 0; z-index: 40; background: rgba(7, 10, 16, 0.78); backdrop-filter: blur(4px); align-items: center; justify-content: center; }
+    #worldMapModal.open { display: flex; }
+    .wmCard { display: flex; gap: 14px; max-width: 96vw; padding: 14px 16px; background: rgba(16, 20, 28, 0.96); border: 1px solid #3c4658; border-radius: 12px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65); }
+    .wmMain { display: flex; flex-direction: column; gap: 8px; }
+    .wmHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .wmHead h2 { margin: 0; font-size: 15px; }
+    .wmBtns { display: flex; gap: 6px; }
+    .wmBtns button { flex: 0 0 auto; padding: 4px 10px; font-size: 12px; }
+    #worldMapCanvas { display: block; width: min(720px, 68vw); height: auto; border-radius: 8px; border: 1px solid #323a48; cursor: crosshair; }
+    #wmCoords { font-size: 11px; color: #b8c1ce; font-variant-numeric: tabular-nums; min-height: 16px; }
+    .wmSide { width: 230px; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid #2b3342; padding-left: 12px; }
+    .wmSide h3 { margin: 0 0 2px; font-size: 13px; color: #e2e8f0; }
+    #wmPinList { flex: 1; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+    .pinRow { display: flex; align-items: center; gap: 5px; padding: 4px 6px; background: rgba(30, 36, 48, 0.85); border: 1px solid #353f52; border-radius: 6px; }
+    .pinRow span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+    .pinRow button { flex: 0 0 auto; padding: 2px 7px; font-size: 11px; }
     .mmRow { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 11px; color: #b8c1ce; font-variant-numeric: tabular-nums; }
     .mmRow button { flex: 0 0 24px; padding: 2px 0; font-size: 12px; line-height: 1.2; }
     .mmRow span { flex: 1; text-align: center; }
@@ -74,7 +90,7 @@
     <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam</button><button id="muteBtn" class="active" title="Toggle procedural ambient &amp; footstep audio (U)">Sound (U)</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · T throw · P boulder · K fire · L lantern · E doors · I bag · M map · U sound · G fly/walk · Esc frees mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · U sound · G fly/walk · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
   <div id="doorPrompt">Press E to open Door</div>
@@ -93,8 +109,24 @@
     <div id="invList" class="dim">Nothing gathered yet. Press V to dig earth or fell trees.</div>
   </div>
   <div id="minimapWrap">
-    <canvas id="minimap" width="176" height="176"></canvas>
+    <canvas id="minimap" width="176" height="176" title="Click or press Tab for full World Map"></canvas>
     <div class="mmRow"><button id="mmOut" title="Zoom out">&minus;</button><span id="mmRange">180 m</span><button id="mmIn" title="Zoom in">+</button></div>
+  </div>
+  <div id="worldMapModal">
+    <div class="wmCard">
+      <div class="wmMain">
+        <div class="wmHead">
+          <h2>Planetary Map &amp; Waypoints</h2>
+          <div class="wmBtns"><button id="wmPinHere">Pin Here</button><button id="wmClose">Close (Tab)</button></div>
+        </div>
+        <canvas id="worldMapCanvas" width="720" height="360"></canvas>
+        <div id="wmCoords">Click anywhere on the map to drop a waypoint pin · Shift+Click to fast travel</div>
+      </div>
+      <div class="wmSide">
+        <h3>Saved Waypoints</h3>
+        <div id="wmPinList" class="dim">No waypoints yet.</div>
+      </div>
+    </div>
   </div>
   <div id="builder">
     <h2><span>World Builder</span><span id="buildCount" class="dim">0 placed</span></h2>

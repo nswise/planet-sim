@@ -114,42 +114,38 @@
    - **Continuous Ambient Layers:** Wind howl scaled by `here.speed` & gusts, rain patter (silenced on snowfall), ocean/river surf rush, warm crackling hearth/wildfire spark pops, and faint low Gloam harmonic hum when magic winds pool — all routed through a smooth low-pass shelter filter (`16 kHz` outdoors -> `1.1 kHz` inside cottages -> `460 Hz` in caves -> `260 Hz` underwater).
    - **Event SFX:** Surface-matched footsteps (`snow` crunch, `mud` squelch, `sand`, `soil`, `wet`, `wood`, `rock` on every stride), automatic rolling thunder on lightning flashes, heavy tree-fall impact crash, wooden hinged door creaks + iron latch, and tool-matched dig/chop/Earth-Rite hits. All 167 unit tests pass.
 
-## Handover Brief for Claude Duet (2026-12-17, post-`847bf54`)
+17. **Iteration 7 (Expandable Full-Planet World Map & Waypoints, Fallen-Log Collision, and Snow/Rain on Modular Structures):**
+   - **Expandable Full-Planet World Map (`src/engine/worldmap.js`, `minimap.js`, `world.html`, `main.js`):** Press `Tab` or click the circular minimap to open an equirectangular 720×360 global planet map baked once per seed with oceans, polar sea ice, hillshaded continents, biome tinting, major rivers, dashed Watched/Far Side boundaries, Eye of Ithrax zenith ring, placed structures, live player heading beacon, and saved custom **Waypoint Pins** (`localStorage` per planet fingerprint). Click anywhere on the map or `"Pin Here"` to add waypoints (shown on both the world map and clamped to the circular minimap compass rim), and **Shift+Click** or click `Go` in the sidebar to **Fast Travel** anywhere on the moon. Verified East-right orientation matches `E = N × U` and the 3D world 1:1.
+   - **Fallen-Tree Trunk Collision (`src/engine/collision.js`, `main.js`):** Passed `fallingTrees` into `resolveAssetCollisions` and added tapered segment-cylinder collision for settled fallen trunks so players collide solidly with fallen logs and can smoothly step up onto and walk across them.
+   - **Snow Accumulation & Rain Wetness on Modular Structures (`src/engine/worldobjects.js`):** Added `addStructureWeather(mat)` shader hook using `atmosphere.weather` (`uWeather.z` fresh snow, `uWeather.x` rain wetness) and `atmosphere.a` (local planet up `U`) right after `#include <map_fragment>` across stone, dark stone, obsidian, timber, planks, plaster, and slate — so cottage roofs, porch stairs, stone bridges, and ruin arches blanket naturally in snow and darken with wet sheen during rain.
+   - Verified live on RTX GPU (`verify_iter7_roof_snow.png`, `verify_iter7_worldmap.png`): zero WebGL/console errors, snow blankets roofs/bridges cleanly, fast travel jumped 1,821.5 km cleanly, and **167/167 `npm test`** tests pass.
+
+## Handover Brief for Claude Duet (2026-12-17, post-Iteration 7)
 
 ### Baseline & Invariants to Preserve
-- **Branch:** `origin/main` (clean working tree, `npm test` = **77/77 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **Branch:** `origin/main` (clean working tree, `npm test` = **167/167 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
 - **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, and **32 lazy-loaded Poly Haven 3D RPG props** in `build/props/`). Remember `build/` is gitignored.
-- **Key architectural gotchas added since `claude/unigine-design-port`:**
-  1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — the trees live on their `1 m` parent chunks exposed in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.
+- **Key architectural gotchas:**
+  1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.
   2. **`NEAR_LEVEL` (`lod.js`):** Always import `NEAR_LEVEL` (3 at `0.5 m`, 2 at `1 m`) instead of hardcoding `n.l <= 2`.
-  3. **`MAP_VERSION = 10` (`mapcache.js`):** Already bumped after fixing the 2 fjord-into-inland-lake uphill junctions in `tectonics.js`. Bump again if changing map layers.
-  4. **Right-handed `tangentFrame` (`worldobjects.js`):** `outZ = outRight × outU` (`det = +1`) so placed structures never mirror or tilt.
-  5. **`atmosphere.weather` (`materials.js`, `ground.js`, `weatherhook.js`):** Shared `Float32Array(4)` = `[wetness, puddleLevel, snowAccum, rainRate]`. `#rain=1`, `#snow=1`, and `window.__setSurfaceWeather(...)` allow instant testing.
+  3. **`MAP_VERSION = 10` (`mapcache.js`):** Bump again if changing map layers.
+  4. **Right-handed `tangentFrame` (`worldobjects.js`) & Map Orientation (`worldmap.js`):** `outZ = outRight × outU` (`det = +1`) and `E = N × U` points toward decreasing `lon`, so `worldmap.js` maps `lon` from `+180` (left) to `-180` (right) to match the 3D view and compass minimap 1:1.
+  5. **`atmosphere.weather` (`materials.js`, `ground.js`, `worldobjects.js`, `weatherhook.js`):** Shared `Float32Array(4)` = `[wetness, puddleLevel, snowAccum, rainRate]`. `#rain=1`, `#snow=1`, and `window.__setSurfaceWeather(...)` allow instant testing.
   6. **Column-based `felledZones` (`fallingtrees.js`, `plants.js`, `collision.js`):** Felled/undermined trees are suppressed across a vertical column (`r = 1.25 m`, `|radial| < 18 m`) so deep dug pits never respawn upright trees at the bottom.
+  7. **Thin hooks in `main.js`:** Keep new systems in dedicated `src/engine/*.js` modules with minimal wiring in `main.js` to keep merges conflict-free.
 
 ### Prioritized Next Tasks for Claude Duet
 
-1. **Procedural Web Audio Soundscape (`src/engine/audio.js`, wired in `main.js` & `weatherhook.js`) — HIGH IMPACT**
-   - Unlock cleanly on first user click/key (`AudioContext`), with a mute toggle button on the panel.
-   - Continuous ambient layers: wind howl scaled by `here.speed` + gusts, rain patter & distant thunder cracks on `fx.flash`, muffled wind inside caves/roofed buildings (`caveShade`/`indoorShade`), ocean surf when near sea coast.
-   - Crisp procedural SFX hooks: surface-matched **footstep sounds** (crunch in snow, squelch in mud/puddles, soft thud in sand/soil, hard tap on rock/wood bridges — reuse `footprintKind`!), dig/chop hits, **tree creak + heavy ground-impact crash** (`fallingTrees.active[i].justHit`), creaking door open/close (`toggleDoor`), and subtle hearth crackle near fire pits.
+1. **Survival vs Creative Building Mode & Fallen-Log Harvesting (`src/engine/worldobjects.js`, `digging2.js`, `pack.js`, `main.js`)**
+   - Keep **Creative Mode** (free unlimited building) as the default toggle in World Builder, and add a **Survival Mode** toggle where modular pieces/prefabs cost gathered `wood`, `rock`/`granite`, `soil`, etc. from `dig.pack` (with clear cost tags on palette buttons).
+   - Add **fallen-tree bucking/harvesting**: aiming at a settled fallen log in Dig/Fell mode (`V`) with the Axe bucks it into extra timber logs in `dig.pack` and clears the log.
 
-2. **Expandable World Map & Waypoint Pins (`src/engine/worldmap.js` + `minimap.js`, `world.html`, `main.js`)**
-   - Clicking the circular minimap (or pressing `Tab` / `N`) expands a full-screen/modal **Regional & Planetary Map** showing biomes, rivers, coasts, snowlines, geothermal zones, placed villages/bridges, and player position.
-   - Support placing named **Map Pins / Waypoints** (saved per planet fingerprint in `localStorage`, shown as compass rim arrows on the minimap) and optional **Fast Travel** to pinned camps/discoveries in creative/explorer mode.
+2. **Dynamic Ambient Wildlife & Cosmic-Horror Atmosphere (`src/engine/wildlife.js`, `src/engine/audio.js`)**
+   - Subtle distant wheeling birds / shorebirds by day, fireflies or pale spore-motes in deep woods at night, and subtle acoustic whispers / low choral harmonics when the Choir hears high-Gloam rites (`gloamFx.last.heard`).
 
-3. **Survival vs Creative Mode & Crafting / Resource Spending (`src/engine/main.js`, `worldobjects.js`, `world.html`)**
-   - Keep **Creative Mode** (free unlimited building) as the default toggle, and add a **Survival Mode** toggle inside the World Builder / Pack drawer where structures cost gathered `timber`, `stone`/`granite`, `soil`, etc. (with clear cost tooltips on each prefab button).
-   - Add **fallen-tree harvesting** (aiming at a settled fallen trunk in Dig/Harvest mode `V` chops it into extra `timber` logs and clears the fallen log) and **rock/pebble pickup** (`E` or `V` on small stones).
-   - Persist `digInventory` per planet fingerprint in `localStorage` so gathered resources survive reload.
-
-4. **Dynamic Falling-Tree Collision & Snow on Structures (`collision.js`, `fallingtrees.js`, `worldobjects.js`)**
-   - Add capsule/segment collision for settled fallen tree trunks so the player can walk onto or vault over fallen logs instead of walking through them.
-   - Pass `atmosphere.weather` (`uWeather.z` snow & `uWeather.x` rain wetness) into `worldobjects.js` structure materials so cottage roofs, stone bridges, and ruin arches also collect fresh snow and darken in rain!
-
-5. **Full Browser QA & Performance Pass (`tools/qa/browser-probe.mjs`)**
+3. **Full Browser QA & Performance Pass (`tools/qa/browser-probe.mjs`)**
    - Run `node tools/qa/browser-probe.mjs all --gpu` to verify pole-crossing parallel transport, float32 precision far from origin, VRAM budget (`<= 5 GB`), and 60 FPS main-thread frame time (`<= 4 ms`).
-   - Optionally check/tighten the 2 remaining `terrain --quick` warnings (cube-face edge slope crease & coarse river section sampling) without breaking `0 fail` or `0 uphill rivers`.
+   - Optionally tighten the 2 remaining `terrain --quick` warnings (cube-face edge slope crease & coarse river section sampling) without breaking `0 fail` or `0 uphill rivers`.
 
-6. **Remaining Blender Flora & Undergrowth (`tools/blender/`, `assets/flora/`)**
-   - Upgrade remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and `small.glb` undergrowth to `blender-v1` (note: Blender 5.3 is installed at `E:\Blender\blender.exe` on Windows; if running in cloud/Linux without Blender, leave Blender exports for Antigravity or local Windows).
+4. **Remaining Blender Flora & Undergrowth (`tools/blender/`, `assets/flora/`)**
+   - Upgrade remaining broadleaf species (`willow`, `poplar`, `acacia`, `baobab`, `mangrove`, `cactus`) and `small.glb` undergrowth to `blender-v1` (Blender 5.3 is installed at `E:\Blender\blender.exe` on local Windows — leave Blender exports for Antigravity if running in cloud/Linux).

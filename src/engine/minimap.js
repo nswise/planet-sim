@@ -29,6 +29,7 @@ export class Minimap {
     this.lastRange = -1;
     this.lastSeed = null;
     this.vents = [];
+    this.pins = [];
     this.onZoomChange = opts.onZoomChange || null;
   }
 
@@ -210,6 +211,31 @@ export class Minimap {
         const mx = cx + (dx * E.x + dy * E.y + dz * E.z) * pxPerM;
         const my = cy - (dx * N.x + dy * N.y + dz * N.z) * pxPerM;
         ctx.beginPath(); ctx.arc(mx, my, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Custom saved Waypoint Pins (cyan diamonds inside range, or rim pointers when farther away!)
+    if (this.pins && this.pins.length) {
+      const D2R = Math.PI / 180;
+      for (let i = 0; i < this.pins.length; i++) {
+        const pn = this.pins[i];
+        const la = pn.lat * D2R, lo = pn.lon * D2R;
+        const ux = Math.cos(la) * Math.cos(lo), uy = Math.sin(la), uz = Math.cos(la) * Math.sin(lo);
+        const dx = ux * R - pos.x, dy = uy * R - pos.y, dz = uz * R - pos.z;
+        const pe = dx * E.x + dy * E.y + dz * E.z;
+        const pno = dx * N.x + dy * N.y + dz * N.z;
+        let mx = cx + pe * pxPerM, my = cy - pno * pxPerM;
+        const rOff = Math.hypot(mx - cx, my - cy);
+        if (rOff > rad - 6) {
+          mx = cx + ((mx - cx) / rOff) * (rad - 6);
+          my = cy + ((my - cy) / rOff) * (rad - 6);
+        }
+        ctx.fillStyle = '#5eead4';
+        ctx.strokeStyle = '#0c0f15';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 4.5); ctx.lineTo(mx + 4, my); ctx.lineTo(mx, my + 4.5); ctx.lineTo(mx - 4, my);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       }
     }
 
