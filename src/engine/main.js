@@ -287,7 +287,7 @@ function stepDig(dt) {
   const active = digHeld || (keys.KeyF ? 1 : keys.KeyR ? 2 : 0);
 
   // Check if aiming directly at a standing tree trunk first (when not packing earth)
-  const aimedTree = active !== 2 ? fallingTrees.findAimedTree(pos, F, 4.8) : null;
+  const aimedTree = active !== 2 ? fallingTrees.findAimedTree(pos, F, 6.5) : null;
   if (aimedTree) {
     const dur = Math.max(0.75, Math.min(7.5, (1.8 + (aimedTree.T.H || 8) * 0.25) / activeTool.treeMul));
     if (lbl) lbl.textContent = `Fell ${aimedTree.T.name || 'tree'} · ${activeTool.name} (${dur.toFixed(1)} s)`;

@@ -280,6 +280,7 @@ export class Terrain {
       tris += n.tris;
     }
     this.shown = show;
+    this.plantShown = plantShow;
     this.plants.update(plantShow, cam);  // VOXEL: plantShow = show, with 1 m parents for 0.5 m chunks
     this.rocks.update(show, cam);      // ROCKS hook
     this.ribbons.update(cam);          // RIVERS hook

@@ -130,17 +130,15 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
       }
     }
 
-    // 2. Trees & rocks in nearby fine chunks
-    for (let ni = 0; ni < shown.length; ni++) {
-      const node = shown[ni];
+    // 2a. Tree trunk cylinder hitboxes (stored on 1 m parent chunks in terrain.plantShown when 0.5 m chunks are active!)
+    const plantChunks = terrain.plantShown || (terrain.plants && terrain.plants.shown) || shown;
+    for (let ni = 0; ni < plantChunks.length; ni++) {
+      const node = plantChunks[ni];
       if (node.l > NEAR_LEVEL) continue;
-      // Fast AABB reject against chunk box expanded by 14 m
       const s = node.size;
       if (px0 < node.ox - 14 || px0 > node.ox + s + 14 ||
           py0 < node.oy - 14 || py0 > node.oy + s + 14 ||
           pz0 < node.oz - 14 || pz0 > node.oz + s + 14) continue;
-
-      // 2a. Tree trunk cylinder hitboxes
       const pl = node.plants;
       if (pl && pl.n) {
         const M = pl.mat, ty = pl.type;
@@ -191,6 +189,17 @@ export function resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloorR
           hitCount++;
         }
       }
+    }
+
+    // 2b. Stones, boulders & great rocks in nearby fine chunks (0.5 m chunks hold their own rocks)
+    for (let ni = 0; ni < shown.length; ni++) {
+      const node = shown[ni];
+      if (node.l > NEAR_LEVEL) continue;
+      // Fast AABB reject against chunk box expanded by 14 m
+      const s = node.size;
+      if (px0 < node.ox - 14 || px0 > node.ox + s + 14 ||
+          py0 < node.oy - 14 || py0 > node.oy + s + 14 ||
+          pz0 < node.oz - 14 || pz0 > node.oz + s + 14) continue;
 
       // 2b. Stones, boulders, great boulders & sea stacks
       const rk = node.rocks;

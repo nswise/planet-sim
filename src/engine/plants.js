@@ -645,6 +645,7 @@ export class Plants {
 
   // Every frame: keep the plants where the shown chunks are.
   update(show, cam) {
+    this.shown = show;
     const now = performance.now();
     this.wind.uTime.value = (now - this.t0) / 1000;
     // the wind blows along the ground with the weather's local wind, gusting

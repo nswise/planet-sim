@@ -158,9 +158,10 @@ export class FallingTrees {
   }
 
   // Snapshot standing trees within horizontal tangent radius `horizRadius` of `center`
-  // (called BEFORE ModifyTerrain so we know their original bases before chunks remesh!)
+  // (called BEFORE ModifyTerrain so we know their original bases before chunks remesh!).
+  // Uses `terrain.plantShown` because 0.5 m chunks host their trees on their 1 m parent chunks.
   findTreesNear(center, horizRadius = 3.2) {
-    const shown = this.terrain.shown;
+    const shown = this.terrain.plantShown || (this.terrain.plants && this.terrain.plants.shown) || this.terrain.shown;
     if (!shown) return [];
     const r2 = horizRadius * horizRadius;
     const out = [];
@@ -197,7 +198,7 @@ export class FallingTrees {
 
   // Find the closest standing tree trunk intersected by ray (origin `camPos`, unit dir `rayDir`) within `maxDist`.
   findAimedTree(camPos, rayDir, maxDist = 4.8) {
-    const shown = this.terrain.shown;
+    const shown = this.terrain.plantShown || (this.terrain.plants && this.terrain.plants.shown) || this.terrain.shown;
     if (!shown) return null;
     let best = null, bestD = maxDist;
     for (let ni = 0; ni < shown.length; ni++) {
@@ -224,11 +225,11 @@ export class FallingTrees {
         const py = camPos.y + rayDir.y * along - by;
         const pz = camPos.z + rayDir.z * along - bz;
         const hOnTrunk = px * ux + py * uy + pz * uz;
-        if (hOnTrunk < -0.5 || hOnTrunk > Math.min(T.H * 0.65, 5.0)) continue;
+        if (hOnTrunk < -2.5 || hOnTrunk > Math.min(T.H * 0.75, 12.0)) continue;
         const tx = px - ux * hOnTrunk, ty2 = py - uy * hOnTrunk, tz = pz - uz * hOnTrunk;
         const sw = Math.hypot(M[o], M[o + 1], M[o + 2]);
         // Generous aim-assist cylinder so slender birches are easy to target (separate from visual stump radius!)
-        const aimR = Math.max(0.32, Math.min(1.15, sw * (0.036 * T.H + 0.14)));
+        const aimR = Math.max(0.42, Math.min(1.25, sw * (0.04 * T.H + 0.16)));
         if (tx * tx + ty2 * ty2 + tz * tz <= aimR * aimR) {
           bestD = along;
           best = {
