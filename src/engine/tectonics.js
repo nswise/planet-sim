@@ -527,7 +527,16 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
         const dx = P[i * 3] - x, dy = P[i * 3 + 1] - y, dz = P[i * 3 + 2] - z;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;
         if (d > lim) continue;
-        for (let s = 0; s < 3; s++) if (vnear[i * 3 + s] < 0) { vnear[i * 3 + s] = k; break; }
+        // Keep the 3 closest volcanoes per node so a close cone is never evicted by 3 faraway volcanoes
+        let slot = -1, worstD = d;
+        for (let s = 0; s < 3; s++) {
+          const cur = vnear[i * 3 + s];
+          if (cur < 0) { slot = s; break; }
+          const co = cur * VS;
+          const cd = Math.hypot(P[i * 3] - vol[co], P[i * 3 + 1] - vol[co + 1], P[i * 3 + 2] - vol[co + 2]) * R;
+          if (cd > worstD) { worstD = cd; slot = s; }
+        }
+        if (slot >= 0) vnear[i * 3 + slot] = k;
         if (d < Rs) {
           // never above the crater's floor, so the real crater stays open
           const prof = vol[o + 8] === 0 ? (1 - vol[o + 6] / Rb) ** 2 : (1 - (vol[o + 6] / Rb) ** 2) ** 2;

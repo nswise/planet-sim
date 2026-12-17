@@ -79,6 +79,29 @@
     .wxGrid button.disaster.active { background: #6b2944; border-color: #e06c8e; }
     .wxSlider { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; font-size: 11px; color: #cfd6e0; }
     .wxSlider input[type=range] { width: 100%; padding: 0; accent-color: #6899cf; }
+    #cantModal { display: none; position: fixed; inset: 0; z-index: 42; background: rgba(7, 8, 16, 0.80); backdrop-filter: blur(5px); align-items: center; justify-content: center; }
+    #cantModal.open { display: flex; }
+    .cantCard { display: flex; gap: 14px; width: min(860px, 95vw); max-height: 88vh; padding: 14px 16px; background: rgba(16, 17, 26, 0.97); border: 1px solid #4a3a6e; border-radius: 12px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72); overflow: hidden; }
+    .cantSide { width: 220px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid #2b2740; padding-right: 12px; overflow-y: auto; }
+    .cantSide h3 { margin: 0 0 4px; font-size: 13px; color: #d8c8ff; }
+    #cantList { display: flex; flex-direction: column; gap: 4px; flex: 1; overflow-y: auto; }
+    #cantList button { text-align: left; font-size: 11px; padding: 6px 8px; flex: 0 0 auto; }
+    .cantMain { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+    .cantHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .cantHead h2 { margin: 0; font-size: 15px; color: #e9dfff; }
+    .cantClause { padding: 8px 10px; background: rgba(24, 22, 38, 0.85); border: 1px solid #383254; border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .cantRow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .cantRow select { flex: 1; min-width: 110px; background: #0d0c16; color: #e8ecf2; border: 1px solid #423c5c; border-radius: 6px; padding: 5px 6px; font-size: 12px; }
+    .cantMarks { display: flex; gap: 4px; flex-wrap: wrap; }
+    .cantMarks button { flex: 0 0 auto; font-size: 11px; padding: 3px 8px; }
+    .cantPreview { padding: 9px 11px; background: rgba(18, 14, 30, 0.92); border: 1px solid #4a3a6e; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+    .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; margin-right: 6px; }
+    .badge.COINCIDENTAL { background: #14532d; color: #86efac; }
+    .badge.BORDERLINE { background: #713f12; color: #fde68a; }
+    .badge.VULGAR { background: #701a75; color: #f5d0fe; }
+    .badge.IDIOM { background: #78350f; color: #fcd34d; border: 1px solid #f59e0b; }
+    #cantToast { display: none; position: fixed; left: 50%; bottom: 138px; transform: translateX(-50%); padding: 6px 14px; background: rgba(20, 14, 34, 0.92); border: 1px solid #8b5cf6; border-radius: 999px; font-size: 12px; color: #ede9fe; pointer-events: none; z-index: 30; white-space: nowrap; }
+    #cantToast.open { display: block; }
     /* GLOAM hook (gloamfx.js): the Gloam meter under the dig bar */
     #gloamMeter { position: fixed; left: 50%; bottom: 5px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 2px 10px; background: rgba(18, 14, 30, 0.72); border: 1px solid #4a3a6e; border-radius: 999px; font-size: 11px; color: #cdbdf5; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
     #gloamMeter .gl { color: #b48cff; font-weight: 600; letter-spacing: 0.04em; }
@@ -96,15 +119,51 @@
     <div class="row"><input id="seed" aria-label="Seed"><button id="go">Generate</button></div>
     <div class="row"><button id="walk">Walk (G)</button><button id="land">Somewhere on land</button></div>
     <div class="row"><button id="buildBtn">Build (B)</button><button id="digBtn">Dig (V)</button></div>
-    <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button></div>
+    <div class="row"><button id="lanternBtn">Lantern (L)</button><button id="invBtn">Bag (I)</button><button id="mapBtn" class="active">Map (M)</button><button id="cantBtn" title="Open Grimoire &amp; The Cant of the Nail (C)">Cant (C)</button></div>
     <!-- GLOAM hook (gloamfx.js) + AUDIO hook (audio.js) + WEATHER menu -->
     <div class="row"><button id="gloamBtn" class="active" title="Show or hide the drifting Gloam (the winds of magic)">Gloam</button><button id="muteBtn" class="active" title="Toggle procedural ambient &amp; footstep audio (U)">Sound (U)</button><button id="weatherBtn" title="Open Weather &amp; Disaster Test Menu (O)">Weather (O)</button></div>
     <div class="row"><button id="tPause">Pause</button><button id="tNormal">Real time</button><button id="tMin">1 min/s</button><button id="tFast">1 h/s</button></div>
     <div id="hud"></div>
-    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · O weather · U sound · G fly/walk · Esc frees mouse<br>
+    <div class="help">Click to look around · WASD / Arrows move · Space jump · B builder · V dig/fell · 1–5 tools · C grimoire · X cast Cant · T throw · P boulder · K fire · L lantern · E doors · I bag · M minimap · Tab world map · O weather · U sound · G fly/walk · Esc frees mouse<br>
     Radius 3,390 km (Mars-sized), gravity 7.8 m/s&sup2;, a day of 60 h. Engine review, milestone 1 (see ENGINE.md). <a href="index.html">The old scale-model simulator</a></div>
   </div>
   <div id="doorPrompt">Press E to open Door</div>
+  <div id="cantToast"></div>
+  <div id="cantModal">
+    <div class="cantCard">
+      <div class="cantSide">
+        <h3>Grimoire Verses</h3>
+        <div id="cantList"></div>
+        <div class="row"><button id="cantNewBtn">+ New</button><button id="cantDelBtn">Delete</button></div>
+        <button id="cantModeBtn" style="flex:0 0 auto;font-size:11px;">Words: All 40 (Sandbox)</button>
+      </div>
+      <div class="cantMain">
+        <div class="cantHead">
+          <h2>The Cant of the Nail — Verse Composer</h2>
+          <div class="wmBtns"><button id="cantCastBtn" class="active">Speak Verse (X)</button><button id="cantCloseBtn">Close (C)</button></div>
+        </div>
+        <div class="cantRow">
+          <input id="cantName" placeholder="Verse Name">
+          <select id="cantFocus" aria-label="Metallic Focus"></select>
+        </div>
+        <div class="cantClause">
+          <div class="dim" style="font-size:11px;">Clause 1 — [VERB] + [VOICE NOUN] + [VECTOR] + [MARKS]</div>
+          <div class="cantRow">
+            <select id="c1Verb"></select><select id="c1Noun"></select><select id="c1Vec"></select>
+          </div>
+          <div class="cantMarks" id="c1Marks"></div>
+        </div>
+        <div class="cantClause">
+          <div class="dim" style="font-size:11px;">Clause 2 (Optional) — [LINK] + [VERB] + [VOICE NOUN] + [VECTOR] + [MARKS]</div>
+          <div class="cantRow">
+            <select id="c2Link"></select><select id="c2Verb"></select><select id="c2Noun"></select><select id="c2Vec"></select>
+          </div>
+          <div class="cantMarks" id="c2Marks"></div>
+        </div>
+        <div class="cantPreview" id="cantPreview"></div>
+      </div>
+    </div>
+  </div>
   <div id="digbar">
     <div id="digLabel">Dig / Fell — aim at ground or tree trunk</div>
     <div class="bar"><div class="fill" id="digFill"></div></div>

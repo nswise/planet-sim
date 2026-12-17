@@ -309,6 +309,36 @@ export class Soundscape {
     }
   }
 
+  playCantVoice(voice = 'SAAL', vulgar = false, soft = false) {
+    if (!this.ensureActive()) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const vol = soft ? 0.07 : vulgar ? 0.16 : 0.11;
+    // Signature harmonic profile per Voice (CANT.md Section 1)
+    const chords = {
+      ITHRAX:  [587.3, 880.0, 1174.6],   // cold crystalline violet chime
+      OUMBRA:  [220.0, 329.6, 440.0],    // crackling storm resonance
+      SAAL:    [73.4, 110.0, 146.8],     // deep Drowned Bell sub-bass toll
+      UNNAMED: [123.5, 130.8, 185.0],    // eerie dissonant chorus
+      FOUNDER: [523.25, 783.99, 1046.5], // warm metallic gold seal chime
+    };
+    const freqs = soft ? chords.FOUNDER : (chords[voice] || chords.SAAL);
+    const dur = voice === 'SAAL' ? 1.5 : 0.95;
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = voice === 'OUMBRA' ? 'sawtooth' : voice === 'SAAL' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freqs[i], t);
+      if (voice === 'UNNAMED') osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.92, t + dur);
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass'; flt.frequency.value = voice === 'SAAL' ? 360 : 2400;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vol / freqs.length, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      osc.connect(flt); flt.connect(g); g.connect(this.master);
+      osc.start(t); osc.stop(t + dur + 0.04);
+    }
+  }
+
   playQuake(mag = 6.5) {
     if (!this.ensureActive()) return;
     const ctx = this.ctx, t = ctx.currentTime;

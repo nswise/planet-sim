@@ -146,10 +146,23 @@
      - Press `O` or click `Weather (O)` to open a clean floating drawer with 10 instant weather presets (`Natural (Auto)`, `Clear & Calm`, `Dense Mist / Fog`, `Light Rain (36 km/h)`, `Monsoon Storm`, `Snowfall`, `Alpine Blizzard`, `Dry Violent Gale`, `Typhoon / Superstorm`, `Volcanic Ashfall`), live Wind Speed (`0–180 km/h`) & Rain/Snow Rate (`0–60 mm/h`) sliders, and one-click planetary/cosmic disaster triggers (`Tidal Quake M6.5`, `Blood Eclipse (Wink)`, `Aurora Storm`, `Ignite Wildfire`, `Flip Day / Night`).
    - Verified live on RTX GPU (`verify_wind_storm.png`, `verify_rain_fixed.png`, `verify_weather_menu.png`) with 0 errors; all **171/171 `npm test`** tests pass.
 
-## Handover Brief for Claude Duet (2026-12-17, post-Iteration 9)
+20. **Iteration 10 (Cliff-Climbing & Volcano Seam Fixes + The Cant of the Nail Magic System — Phase 1):**
+   - **Fixed Volcano / Fan / Delta Cell-Midline Guillotine Walls (`src/engine/planet.js`, `src/engine/tectonics.js`):**
+     - Root cause: `planet.js` only queried `vnear[LAST.node]`, `fnear[LAST.node]`, and `dnear[LAST.node]` — a single grid node that jumps discontinuously along straight cell midlines (`ti = 0.5`), slicing overlapping volcanoes cleanly in half into giant straight vertical walls (and exposing underground purple-pink Gloamstone ore veins along the slice).
+     - Fixed by taking the unique union of `vnear`, `fnear`, and `dnear` across all 4 corner nodes of the current map cell in `planet.js`, and keeping the 3 *closest* volcanoes per node in `tectonics.js`.
+   - **Blocked Vertical Wall / Steep Cliff Climbing (`src/engine/main.js`):**
+     - Added horizontal waist/chest cliff-face raycasting (`slideAgainstCliffWalls`) and a strict `MAX_STEP_UP = 0.72 m` / `MIN_WALK_UP_DOT = 0.56` (~56°) guard in walking mode so players collide solidly and slide sideways along sheer rock walls instead of teleporting up 2,000 m cliffs.
+   - **Committed Canonical Magic GDD (`CANT.md`) & Implemented *The Cant of the Nail* (`src/engine/cant.js`, `src/engine/cantfx.js`, `tests/cant.test.mjs`, `src/engine/audio.js`, `world.html`, `src/engine/main.js`):**
+     - Full **40-Word Lexicon** across the Four Voices (`Ithrax`, `Oumbra`, `Saal`, `The Unnamed`) + `Founder Seals`, **5 Mythical Ore Focuses** (`Orichalcum`, `Star-Iron`, `Gloamstone`, `Blood Amber`, `Drowned Silver`), **Coincidental vs. Borderline vs. Vulgar Paradox Audibility** engine (`compileVerse`), and **all 15 Hidden True Idioms** detection & live physical 3D execution (*Quarry Blast*, *Founder's Span*, *Root-Fell*, *Dry-Well Siphon*, *Hearth-Ward*, *Glacier-Step*, *Gale-Sled*, *Ash-Quench*, *Star-Call*, *Founder's Ear*, *Cold-Forge*, *Dead-Air Shroud*, *Blind the Pupil*, *Nail-Drive*, *Borrowed Eyes*!).
+     - Built the **Grimoire & Verse Composer UI (`Cant (C)` / `C` key, speak active Verse with `X`)** with live Paradox & Idiom readout, Sandbox (all 40 words) vs Discovery (8 starter words) toggle, per-planet `localStorage` persistence, Voice-signature procedural chimes (`playCantVoice`), and escalating **Choir Backlash** stages (`Unheard → Murmur → Hum → Heard → The Eye Turns`).
+   - Verified live on RTX GPU (`verify_iter10_cant_ui.png`, `verify_iter10_cant_cast.png`): zero WebGL/console errors; all **174/174 `npm test`** tests pass.
+
+## Handover Brief for Claude Duet (2026-12-17, post-Iteration 10)
 
 ### Baseline & Invariants to Preserve
-- **Branch:** `origin/main` (clean working tree, `npm test` = **171/171 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **Branch:** `origin/main` (clean working tree, `npm test` = **174/174 pass**, `node tools/qa/run.mjs terrain --quick` = **7 pass, 2 warn, 0 fail** with **0 uphill river stretches/junctions**).
+- **New Canonical GDD:** Read `CANT.md` (*The Cant of the Nail*) alongside `PACK.md`, `LORE.md`, and `GLOAM.md`.
+- **Next Priority:** Real CC0 field-recording audio pack from BigSoundBank / Lots of Sounds / SoundDino lazy-packed into `build/audio/`, plus Phase 2 of *The Cant* (in-world word discovery at Founder monoliths / Ringfall craters / Far Side hermits).
 - **Build command:** `npm run build:world` (bundles `world-worker.txt`, `world.js`, flora, 18 Blender/Poly Haven rocks, 32 lazy-loaded Poly Haven 3D RPG props in `build/props/`, and **6 lazy-loaded skeletal-rigged creatures** in `build/creatures/`). Remember `build/` is gitignored.
 - **Key architectural gotchas:**
   1. **`terrain.plantShown` vs `terrain.shown` (`lod.js`, `plants.js`):** When `0.5 m` chunks (`n.l === 0`) are active around the player, their `node.plants` is `null` — trees live on their `1 m` parent chunks in `terrain.plantShown` (and `terrain.plants.shown`). Any code querying nearby trees MUST scan `terrain.plantShown`, NOT `terrain.shown`.

@@ -21,6 +21,8 @@ import { Minimap } from './minimap.js';
 import { WorldMap } from './worldmap.js';
 import { Soundscape } from './audio.js';
 import { LivingWorld } from './creatures.js';
+import { LEXICON, FOCUSES, compileVerse } from './cant.js';
+import { CantSystem } from './cantfx.js';
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -184,6 +186,7 @@ terrain.onReady = () => {
     worldObjects.loadForPlanet(terrain.fp);
     fallingTrees.loadForPlanet(terrain.fp);
     worldMap.loadForPlanet(terrain.fp);
+    if (cant) cant.loadForPlanet(terrain.fp);
   }
   footprints.clear();
   livingWorld.clear();
@@ -254,6 +257,125 @@ function selectTool(idOrIdx) { dig.selectTool(idOrIdx); }
 // ---------- end DIG hook ----------
 // GLOAM hook (see gloamfx.js): Gloam motes and ribbons, violet flames, the minimap needle, the Earth Rite's strength
 const gloamFx = new GloamFx(scene, { terrain, fire, minimap, dig, $ });
+// THE CANT OF THE NAIL (cant.js, cantfx.js): 40-word Verse magic, Grimoire, 15 Hidden Idioms & Choir Paradox
+const cant = new CantSystem(scene, { terrain, modifyTerrain: modifyTerrainWithPhysics, fallingTrees, props, fire, worldObjects, livingWorld, gloamFx, soundscape, dig });
+let cantOpen = false, cantToastTimer = 0;
+cant.onToast = (msg) => {
+  if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }
+  cantToastTimer = 4.5;
+};
+function cantCtx() {
+  const rNow = pos.length();
+  terrain.groundWater(U.x, U.y, U.z, GW);
+  const sep = Math.acos(THREE.MathUtils.clamp(sunDir.x, -1, 1));
+  const ecl = 1 - THREE.MathUtils.smoothstep(sep, GIANT_R - 0.01, GIANT_R + 0.015);
+  return {
+    pos, F, U, E, N, gH: GW[0], wl: GW[1], eclRed: ecl * Math.max(0, U.x),
+    shelter: Math.max(caveShade, indoorShade), worldObjects, fire, dig,
+    applyBoost: (dir, spd) => {
+      pos.addScaledVector(dir, spd * 0.25);
+      vUp += dir.dot(U) * spd * 0.85;
+    },
+  };
+}
+function renderCantComposer() {
+  if (!$('cantList')) return;
+  const listEl = $('cantList');
+  listEl.innerHTML = '';
+  cant.grimoire.forEach((v, i) => {
+    const b = document.createElement('button');
+    b.textContent = v.name || `Verse ${i + 1}`;
+    if (i === cant.activeIdx) b.className = 'active';
+    b.onclick = () => { cant.activeIdx = i; cant.save(); renderCantComposer(); };
+    listEl.appendChild(b);
+  });
+  if ($('cantModeBtn')) $('cantModeBtn').textContent = cant.sandboxAllWords ? 'Words: All 40 (Sandbox)' : `Words: ${cant.knownWords.size}/40 (Discovery)`;
+
+  const v = cant.getActiveVerse();
+  if ($('cantName')) $('cantName').value = v.name || '';
+  const fillSel = (el, role, cur, allowNone = false) => {
+    if (!el) return;
+    el.innerHTML = '';
+    if (allowNone) {
+      const o = document.createElement('option'); o.value = ''; o.textContent = '— No 2nd Clause —'; el.appendChild(o);
+    }
+    for (const w of Object.values(LEXICON)) {
+      if (w.role !== role) continue;
+      if (!cant.hasWord(w.word) && w.word !== cur) continue;
+      const o = document.createElement('option');
+      o.value = w.word;
+      o.textContent = role === 'noun' ? `${w.word} (${w.voice})` : w.word;
+      if (w.word === cur) o.selected = true;
+      el.appendChild(o);
+    }
+  };
+  if ($('cantFocus')) {
+    $('cantFocus').innerHTML = '';
+    for (const f of Object.values(FOCUSES)) {
+      const o = document.createElement('option'); o.value = f.id; o.textContent = `Focus: ${f.name}`;
+      if (f.id === (v.focus || 'none')) o.selected = true;
+      $('cantFocus').appendChild(o);
+    }
+  }
+  const c1 = v.clauses[0] || (v.clauses[0] = { verb: 'WAKE', noun: 'LIGHT', vector: 'SELF', marks: [] });
+  const c2 = v.clauses[1] || null;
+  fillSel($('c1Verb'), 'verb', c1.verb);
+  fillSel($('c1Noun'), 'noun', c1.noun);
+  fillSel($('c1Vec'), 'vector', c1.vector || 'TOUCH');
+  fillSel($('c2Link'), 'link', c2 ? c2.link : '', true);
+  fillSel($('c2Verb'), 'verb', c2 ? c2.verb : 'PUSH');
+  fillSel($('c2Noun'), 'noun', c2 ? c2.noun : 'FORCE');
+  fillSel($('c2Vec'), 'vector', c2 ? c2.vector : 'TOUCH');
+  for (const id of ['c2Verb', 'c2Noun', 'c2Vec']) if ($(id)) $(id).disabled = !c2;
+
+  const renderMarks = (el, clause) => {
+    if (!el) return;
+    el.innerHTML = '';
+    if (!clause) return;
+    for (const w of Object.values(LEXICON)) {
+      if (w.role !== 'mark' || (!cant.hasWord(w.word) && !(clause.marks || []).includes(w.word))) continue;
+      const b = document.createElement('button');
+      b.textContent = w.word;
+      const on = (clause.marks || []).includes(w.word);
+      if (on) b.className = 'active';
+      b.onclick = () => {
+        clause.marks = clause.marks || [];
+        if (on) clause.marks = clause.marks.filter((m) => m !== w.word);
+        else clause.marks.push(w.word);
+        cant.save(); renderCantComposer();
+      };
+      el.appendChild(b);
+    }
+  };
+  renderMarks($('c1Marks'), c1);
+  renderMarks($('c2Marks'), c2);
+
+  // Live Paradox & Idiom Compiler Preview
+  if ($('cantPreview')) {
+    const comp = compileVerse(v, cant.buildEnv(cantCtx()));
+    if (!comp.valid) {
+      $('cantPreview').innerHTML = `<span class="dim">${comp.reason}</span>`;
+    } else {
+      const idBadge = comp.idiom ? `<span class="badge IDIOM">TRUE IDIOM: ${comp.idiom.name}</span>` : '';
+      const idDesc = comp.idiom ? `<div style="color:#fde68a;margin-top:3px;">${comp.idiom.desc}</div>` : '';
+      const fDef = FOCUSES[comp.focus] || FOCUSES.none;
+      $('cantPreview').innerHTML =
+        `<span class="badge ${comp.vulgarity}">${comp.vulgarity}</span>${idBadge}` +
+        `<strong>Gloam:</strong> ${comp.gloamCost} · <strong>Choir Audibility:</strong> +${comp.audibilityDelta} heard · ` +
+        `<strong>Power:</strong> ×${comp.powerMult} · <strong>Deep Tier:</strong> ${comp.deepTier}` +
+        `<div class="dim" style="margin-top:2px;">${fDef.name}: ${fDef.desc}</div>${idDesc}`;
+    }
+  }
+}
+function toggleCantModal(force) {
+  cantOpen = force !== undefined ? !!force : !cantOpen;
+  if ($('cantModal')) $('cantModal').classList.toggle('open', cantOpen);
+  if ($('cantBtn')) $('cantBtn').classList.toggle('active', cantOpen);
+  if (cantOpen) {
+    renderCantComposer();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+}
 function toggleInv(force) {
   invOpen = force !== undefined ? !!force : !invOpen;
   if (invOpen && buildMode) toggleBuild(false);
@@ -457,6 +579,37 @@ if ($('lanternBtn')) $('lanternBtn').onclick = () => toggleLantern();
 if ($('invBtn')) $('invBtn').onclick = () => toggleInv();
 if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
 if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
+if ($('cantBtn')) $('cantBtn').onclick = () => toggleCantModal();
+if ($('cantCloseBtn')) $('cantCloseBtn').onclick = () => toggleCantModal(false);
+if ($('cantCastBtn')) $('cantCastBtn').onclick = () => { toggleCantModal(false); cant.castActive(cantCtx()); };
+if ($('cantModal')) $('cantModal').addEventListener('click', (e) => { if (e.target === $('cantModal')) toggleCantModal(false); });
+if ($('cantModeBtn')) $('cantModeBtn').onclick = () => { cant.sandboxAllWords = !cant.sandboxAllWords; cant.save(); renderCantComposer(); };
+if ($('cantNewBtn')) $('cantNewBtn').onclick = () => {
+  cant.grimoire.push({ name: `Verse #${cant.grimoire.length + 1}`, focus: 'none', clauses: [{ verb: 'WAKE', noun: 'LIGHT', vector: 'SELF', marks: [] }] });
+  cant.activeIdx = cant.grimoire.length - 1; cant.save(); renderCantComposer();
+};
+if ($('cantDelBtn')) $('cantDelBtn').onclick = () => {
+  if (cant.grimoire.length <= 1) return;
+  cant.grimoire.splice(cant.activeIdx, 1);
+  cant.activeIdx = Math.max(0, cant.activeIdx - 1); cant.save(); renderCantComposer();
+};
+if ($('cantName')) $('cantName').oninput = (e) => { cant.getActiveVerse().name = e.target.value; cant.save(); };
+if ($('cantFocus')) $('cantFocus').onchange = (e) => { cant.getActiveVerse().focus = e.target.value; cant.save(); renderCantComposer(); };
+const wireClause = (idx, field, elId) => {
+  if (!$(elId)) return;
+  $(elId).onchange = (e) => {
+    const v = cant.getActiveVerse();
+    if (idx === 1 && field === 'link') {
+      if (!e.target.value) v.clauses.length = 1;
+      else v.clauses[1] = v.clauses[1] ? { ...v.clauses[1], link: e.target.value } : { link: e.target.value, verb: 'PUSH', noun: 'FORCE', vector: 'TOUCH', marks: [] };
+    } else if (v.clauses[idx]) {
+      v.clauses[idx][field] = e.target.value;
+    }
+    cant.save(); renderCantComposer();
+  };
+};
+wireClause(0, 'verb', 'c1Verb'); wireClause(0, 'noun', 'c1Noun'); wireClause(0, 'vector', 'c1Vec');
+wireClause(1, 'link', 'c2Link'); wireClause(1, 'verb', 'c2Verb'); wireClause(1, 'noun', 'c2Noun'); wireClause(1, 'vector', 'c2Vec');
 if ($('weatherBtn')) $('weatherBtn').onclick = () => toggleWeatherMenu();
 if ($('wxCloseBtn')) $('wxCloseBtn').onclick = () => toggleWeatherMenu(false);
 if ($('wxWindSlider')) $('wxWindSlider').oninput = (e) => {
@@ -573,6 +726,9 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Tab') { e.preventDefault(); toggleWorldMap(); return; }
   if (e.code === 'Escape' && worldMap.open) { toggleWorldMap(false); return; }
+  if (e.code === 'Escape' && cantOpen) { toggleCantModal(false); return; }
+  if (e.code === 'KeyC' && walking) { toggleCantModal(); return; }
+  if (e.code === 'KeyX' && !buildMode && !cantOpen) { cant.castActive(cantCtx()); return; }
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyK') fire.igniteAimed(pos, F);   // FIRE hook (see fire.js)
   if (e.code === 'KeyB') toggleBuild();
@@ -691,7 +847,11 @@ const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.V
 // inside caves and into dug holes (falls back to analytic height when no mesh is loaded).
 const walkRay = new THREE.Raycaster();
 const walkOrig = new THREE.Vector3(), walkDir = new THREE.Vector3(), walkNear = [];
-function meshFloorAndCeil(r, u) {
+const prevWalkPos = new THREE.Vector3(), stepHoriz = new THREE.Vector3(), wallNrm = new THREE.Vector3();
+const MAX_STEP_UP = 0.72;      // max vertical ledge step-up without jumping (m)
+const MIN_WALK_UP_DOT = 0.56;  // cos(~56 deg): steeper rock walls cannot be spider-climbed!
+
+function gatherWalkMeshes() {
   walkNear.length = 0;
   for (const n of terrain.shown) {
     if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
@@ -699,9 +859,43 @@ function meshFloorAndCeil(r, u) {
     if (g.x > 4 || g.x + s < -4 || g.y > 4 || g.y + s < -4 || g.z > 4 || g.z + s < -4) continue;
     for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) walkNear.push(c);
   }
+}
+
+// Horizontal cliff-face raycast at waist & chest height: stops player clipping into vertical walls and slides along them.
+function slideAgainstCliffWalls(stepVec, u) {
+  const len = stepVec.length();
+  if (len < 1e-5 || !walkNear.length) return;
+  walkDir.copy(stepVec).multiplyScalar(1 / len);
+  const reach = 0.48 + len;
+  for (const eyeOff of [-0.85, -0.25]) {
+    walkOrig.copy(u).multiplyScalar(eyeOff);
+    walkRay.set(walkOrig, walkDir);
+    walkRay.near = 0.02; walkRay.far = reach;
+    const hits = walkRay.intersectObjects(walkNear, false);
+    if (hits.length && hits[0].face) {
+      wallNrm.copy(hits[0].face.normal);
+      const upDot = wallNrm.dot(u);
+      if (upDot < MIN_WALK_UP_DOT) {
+        // Project wall normal onto local tangent plane and cancel the into-wall motion
+        wallNrm.addScaledVector(u, -upDot);
+        if (wallNrm.lengthSq() > 1e-6) {
+          wallNrm.normalize();
+          const into = stepVec.dot(wallNrm);
+          if (into < 0) stepVec.addScaledVector(wallNrm, -into);
+        } else {
+          stepVec.set(0, 0, 0);
+        }
+      }
+    }
+  }
+}
+
+function meshFloorAndCeil(r, u, offset = null) {
+  gatherWalkMeshes();
   if (!walkNear.length) return null;
   // Cast down from slightly above head (+0.8 m) to find the real floor under feet
   walkOrig.copy(u).multiplyScalar(0.8);
+  if (offset) walkOrig.add(offset);
   walkDir.copy(u).negate();
   walkRay.set(walkOrig, walkDir);
   walkRay.near = 0.01; walkRay.far = 30;
@@ -713,6 +907,7 @@ function meshFloorAndCeil(r, u) {
   }
   // Cast up from eye to detect a cave ceiling right overhead (up to 24 m for tall karst halls)
   walkOrig.set(0, 0, 0);
+  if (offset) walkOrig.add(offset);
   walkRay.set(walkOrig, u);
   walkRay.near = 0.05; walkRay.far = 24;
   const up = walkRay.intersectObjects(walkNear, false);
@@ -753,26 +948,58 @@ function step() {
     swimNow = swim;
     const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
     const fw = H;
-    const mv = new THREE.Vector3();
-    if (keys.KeyW || keys.ArrowUp) mv.add(fw); if (keys.KeyS || keys.ArrowDown) mv.sub(fw);
-    if (keys.KeyD || keys.ArrowRight) mv.add(Rt); if (keys.KeyA || keys.ArrowLeft) mv.sub(Rt);
-    if (mv.lengthSq()) pos.addScaledVector(mv.normalize(), sp * dt);
+    prevWalkPos.copy(pos);
+    stepHoriz.set(0, 0, 0);
+    if (keys.KeyW || keys.ArrowUp) stepHoriz.add(fw); if (keys.KeyS || keys.ArrowDown) stepHoriz.sub(fw);
+    if (keys.KeyD || keys.ArrowRight) stepHoriz.add(Rt); if (keys.KeyA || keys.ArrowLeft) stepHoriz.sub(Rt);
+    if (stepHoriz.lengthSq()) stepHoriz.normalize().multiplyScalar(sp * dt);
     // Physical gale / violent storm wind shove when outdoors (fighting a 105+ km/h headwind or being buffeted by gusts!)
     const wfPrev = weatherState().windFeel;
     if (wfPrev && !swim && (wfPrev.pushE || wfPrev.pushN)) {
-      pos.addScaledVector(E, wfPrev.pushE * dt).addScaledVector(N, wfPrev.pushN * dt);
+      stepHoriz.addScaledVector(E, wfPrev.pushE * dt).addScaledVector(N, wfPrev.pushN * dt);
     }
+    if (!swim) {
+      gatherWalkMeshes();
+      slideAgainstCliffWalls(stepHoriz, U);
+    }
+    pos.add(stepHoriz);
     pos.setLength(r);
-    const hit = !swim ? meshFloorAndCeil(r, U) : null;
+    // Probe floor at the candidate horizontal step (offset relative to current floating origin prevWalkPos!)
+    const hit = !swim ? meshFloorAndCeil(r, U, stepHoriz) : null;
     if (hit && hit.floorNrm) floorNrm = hit.floorNrm;
-    const baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + gH + 1.7);
+    // Re-evaluate analytic ground height at the candidate new position (prevents stepping blindly up cliffs)
+    let candGH = gH;
+    if (stepHoriz.lengthSq() > 1e-8) {
+      const cl = pos.length() || 1;
+      candGH = terrain.groundHeight(pos.x / cl, pos.y / cl, pos.z / cl);
+    }
+    let baseFloor = swim ? R + wl - 0.2 : (hit && hit.floorR !== null ? hit.floorR : R + candGH + 1.7);
     const assetCol = resolveAssetCollisions(pos, U, terrain, worldObjects, baseFloor, fallingTrees);
+    onStruct = assetCol.floorR > baseFloor + 0.05;
+    // Block spider-climbing vertical cliffs / sheer rock walls when not on walkable stairs/structures!
+    if (!swim && !onStruct && stepHoriz.lengthSq() > 1e-8) {
+      const rise = baseFloor - r;
+      const tooSteepMesh = hit && hit.floorNrm && hit.floorNrm.dot(U) < MIN_WALK_UP_DOT && rise > 0.04;
+      const tooHighStep = rise > MAX_STEP_UP;
+      if (tooHighStep || tooSteepMesh) {
+        // Revert horizontal step into the cliff face and re-sample standing floor
+        pos.copy(prevWalkPos);
+        const h0 = meshFloorAndCeil(r, U);
+        if (h0 && h0.floorNrm) floorNrm = h0.floorNrm;
+        baseFloor = h0 && h0.floorR !== null ? h0.floorR : R + gH + 1.7;
+      }
+    }
     inCave = !!(hit && hit.ceilR < Infinity && hit.ceilR < r + 45);
     inRoof = !!(assetCol && (assetCol.sheltered || assetCol.ceilR < Infinity));
-    onStruct = assetCol.floorR > baseFloor + 0.05;
     const floor = Math.max(baseFloor, assetCol.floorR);
     const ceil = Math.min(hit ? hit.ceilR : Infinity, assetCol.ceilR);
-    vUp -= gravityAt(r) * dt;
+    // Gale-Sled idiom: drops gravity to 0.2g & couples player stride to live global wind!
+    const gravScale = cant.buffs.galeSled > 0 ? 0.22 : 1.0;
+    if (cant.buffs.galeSled > 0 && !onGround) {
+      const lw = weatherState().liveWind;
+      if (lw && lw.speed > 1) pos.addScaledVector(E, lw.u * 0.45 * dt).addScaledVector(N, lw.v * 0.45 * dt);
+    }
+    vUp -= gravityAt(r) * gravScale * dt;
     if (swim && keys.Space) vUp = 1;
     let nr = pos.length() + vUp * dt;
     if (nr > ceil && vUp > 0) { nr = ceil; vUp = 0; }
@@ -794,6 +1021,12 @@ function step() {
   camera.position.set(0, 0, 0);
   camera.up.copy(U);
   camera.lookAt(F);
+  // Borrowed Eyes idiom: briefly view the moon from a soaring Raven overhead!
+  if (cant.buffs.borrowedEyes > 0 && cant.buffs.borrowedRaven) {
+    const rv = cant.buffs.borrowedRaven;
+    camera.position.copy(rv.pos).sub(pos).addScaledVector(U, 1.2);
+    camera.lookAt(camera.position.clone().add(rv.H).addScaledVector(U, -0.35));
+  }
 
   terrain.update(pos, frameNo);
   if (buildMode && terrain.ready && !buildPrefab.startsWith('living:')) {
@@ -1018,6 +1251,12 @@ function step() {
 
   // GLOAM hook (see gloamfx.js): the field here, its motes, ribbons and tint, the Earth Rite, the meter
   gloamFx.update({ pos, U, N, E, dt, sunDir, alt, cave: caveShade, digHeld, keys, frameNo });
+  // THE CANT OF THE NAIL update (bursts, witchlight orbs, dormant anchors, buffs, toast)
+  cant.update({ pos, U, F, dt, walking });
+  if (cantToastTimer > 0) {
+    cantToastTimer -= dt;
+    if (cantToastTimer <= 0 && $('cantToast')) $('cantToast').classList.remove('open');
+  }
   // LIVING WORLD hook (creatures.js): biome wildlife, fantasy human pilgrims & cosmic-horror Choir Stalkers
   livingWorld.update({
     pos, U, N, E, F, dt, alt, gH, wl, sunDot: sd, eclipseRed: eclRed,
@@ -1047,7 +1286,7 @@ function step() {
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
-window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, livingWorld, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, toggleWeatherMenu, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
+window.__moon = { terrain, pos, camera, worldObjects, footprints, fallingTrees, livingWorld, cant, minimap, worldMap, soundscape, R, LEVELS, modifyTerrain: modifyTerrainWithPhysics, inventory: digInventory, toggleLantern, toggleInv, toggleWorldMap, toggleWeatherMenu, toggleCantModal, selectTool, lighting: () => ({ caveShade, indoorShade, hemi: hemi.intensity, sun: sun.intensity, exposure, lanternOn }) };
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;

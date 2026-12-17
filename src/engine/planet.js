@@ -35,7 +35,8 @@ function bedsAround(hs) {
   BEDS[0] = lo * LAYER; BEDS[1] = hi * LAYER;
   return BEDS;
 }
-const VK = new Int32Array(3), VDIST = new Float64Array(3);
+const VK = new Int32Array(12), VDIST = new Float64Array(12);
+const FK = new Int32Array(8), DK = new Int32Array(8), CN = new Int32Array(4);
 
 // Fade factor for an octave of wavelength w when nothing finer than minWave is wanted.
 const keep = (w, minWave) => clamp(w / minWave - 1, 0, 1);
@@ -126,20 +127,29 @@ export class PlanetShape {
     if (!map) { out[0] = this.noiseHeight(x, y, z, minWave); out[1] = 0; return out; }
     const base = sampleMapCubic(map, map.height, x, y, z);
     const node = LAST.node;
+    // All 4 corner nodes of the current map cell so volcanoes, fans & deltas never clip along cell midlines (ti=0.5)
+    const cS = map.S, cIds = map.ids, cO = LAST.base + LAST.j * cS + LAST.i;
+    CN[0] = cIds[cO]; CN[1] = cIds[cO + 1]; CN[2] = cIds[cO + cS]; CN[3] = cIds[cO + cS + 1];
     const layerHere = map.layer ? sampleLast(map, map.layer) : -1, shiftHere = map.shift ? sampleLast(map, map.shift) : 0;
     const glacHere = map.glac ? sampleLast(map, map.glac) : 0;
     const mnt = clamp(sampleMapCubic(map, map.mount, x, y, z), 0, 1);
-    // volcanoes near here (the map lists up to 3 per grid point)
+    // volcanoes near here: unique union across all 4 corner nodes of the cell
     let nv = 0, vw = 0;
     const V = map.vol;
-    if (map.vnear) for (let s = 0; s < 3; s++) {
-      const k = map.vnear[node * 3 + s];
-      if (k < 0) break;
-      const o = k * VS, dx = x - V[o], dy = y - V[o + 1], dz = z - V[o + 2];
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;
-      if (d > V[o + 15] * 1.2) continue;
-      VK[nv] = k; VDIST[nv++] = d;
-      vw = Math.max(vw, 1 - smooth(0.5 * V[o + 15], V[o + 15], d));
+    if (map.vnear) for (let ci = 0; ci < 4; ci++) {
+      const cn = CN[ci];
+      for (let s = 0; s < 3; s++) {
+        const k = map.vnear[cn * 3 + s];
+        if (k < 0) break;
+        let dup = false;
+        for (let u = 0; u < nv; u++) if (VK[u] === k) { dup = true; break; }
+        if (dup) continue;
+        const o = k * VS, dx = x - V[o], dy = y - V[o + 1], dz = z - V[o + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R;
+        if (d > V[o + 15] * 1.25) continue;
+        if (nv < 12) { VK[nv] = k; VDIST[nv++] = d; }
+        vw = Math.max(vw, 1 - smooth(0.5 * V[o + 15], V[o + 15], d));
+      }
     }
     const land = smooth(-40, 250, base);
     let h = base;
@@ -288,9 +298,18 @@ export class PlanetShape {
     // stream comes out onto a flat basin (tectonics.js map.fans). Added before
     // the rivers, so each river cuts its own trench through its fan.
     let rCover = -1, rKind = 0; // what the rivers left here (RLAST, for mineralAt and the tests)
-    if (map.fnear && base > 0) for (let q = 0; q < 2; q++) {
-      const k = map.fnear[node * 2 + q];
-      if (k < 0) break;
+    let nfk = 0;
+    if (map.fnear && base > 0) {
+      for (let ci = 0; ci < 4; ci++) for (let q = 0; q < 2; q++) {
+        const k = map.fnear[CN[ci] * 2 + q];
+        if (k < 0) break;
+        let dup = false;
+        for (let u = 0; u < nfk; u++) if (FK[u] === k) { dup = true; break; }
+        if (!dup && nfk < 8) FK[nfk++] = k;
+      }
+    }
+    for (let fi = 0; fi < nfk; fi++) {
+      const k = FK[fi];
       const Fa = map.fans, o = k * FS;
       const vx = x - Fa[o], vy = y - Fa[o + 1], vz = z - Fa[o + 2];
       const along = (vx * Fa[o + 3] + vy * Fa[o + 4] + vz * Fa[o + 5]) * R;
@@ -540,9 +559,18 @@ export class PlanetShape {
       h += (ht - h) * layered;
     }
     // deltas: a fan of flat, low land with branching channels where a big river meets the sea
-    if (map.dnear) for (let q = 0; q < 2; q++) {
-      const k = map.dnear[node * 2 + q];
-      if (k < 0) break;
+    let ndk = 0;
+    if (map.dnear) {
+      for (let ci = 0; ci < 4; ci++) for (let q = 0; q < 2; q++) {
+        const k = map.dnear[CN[ci] * 2 + q];
+        if (k < 0) break;
+        let dup = false;
+        for (let u = 0; u < ndk; u++) if (DK[u] === k) { dup = true; break; }
+        if (!dup && ndk < 8) DK[ndk++] = k;
+      }
+    }
+    for (let di = 0; di < ndk; di++) {
+      const k = DK[di];
       const D = map.deltas, o = k * DS;
       const vx = x - D[o], vy = y - D[o + 1], vz = z - D[o + 2];
       const along = (vx * D[o + 3] + vy * D[o + 4] + vz * D[o + 5]) * R;
