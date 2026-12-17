@@ -95,6 +95,13 @@ export const GROUND = [
   { e: 0.12, mu: 0.55, crr: 0.25 },  // 19 ash
   { e: 0.35, mu: 0.6, crr: 0.04 },   // 20 tuff
   { e: 0.35, mu: 0.55, crr: 0.03 },  // 21 salt
+  SOFTROCK,                          // 22 coal (brittle, soft rock)
+  ROCK,                              // 23 gold-bearing quartz
+  { e: 0.3, mu: 0.6, crr: 0.12 },    // 24 placer gold (river gravel)
+  ROCK,                              // 25 silver-lead ore
+  { e: 0.3, mu: 0.55, crr: 0.04 },   // 26 sulphur (soft, crumbly crystals)
+  SOFTROCK,                          // 27 jet
+  SOFTROCK,                          // 28 cinnabar
 ];
 export const BARK = { e: 0.35, mu: 0.5, crr: 0.05 };   // trunks
 const BODY_E = 0.45, BODY_MU = 0.4;             // stone on stone (body-body)
