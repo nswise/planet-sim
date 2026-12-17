@@ -88,23 +88,32 @@ export function scarpProfile(d, T, minWave) {
   return SCR;
 }
 
-// Tilted fault blocks: the zero lines of a noise at scale L metres, K to a
-// unit of noise, are the faults; each block rises in a scarp from its fault
-// and slopes back down to the next one. TB = [height, scree height].
+// Tilted fault blocks: open, gently sinuous linear fault strike coordinates
+// (domain-warped directional planes, so faults form natural Basin-and-Range
+// ridges and escarpments instead of closed oval contour rings). TB = [height, scree height].
 const TB = [0, 0];
 function tiltedBlocks(nd, sd, px, py, pz, ux, uy, uz, L, o, K, T, minWave) {
-  const n = nd(px / L + o, py / L - o, pz / L + 0.5 * o);
-  const gx = ND[0] / L, gy = ND[1] / L, gz = ND[2] / L;
+  // Choose a deterministic strike normal per seed & offset (orthogonal-ish across the sphere)
+  const a0 = hash3(sd, Math.round(o * 100), 3, 7) * 6.2831853;
+  const az = hash3(sd, Math.round(o * 100), 11, 19) * 1.4 - 0.7;
+  const ar = Math.sqrt(Math.max(0.01, 1 - az * az));
+  const ax = ar * Math.cos(a0), ay = az, az2 = ar * Math.sin(a0);
+  // Linear coordinate along strike normal + gentle 3D noise warp (warp < 0.35 so gradient never vanishes -> no closed rings!)
+  const wL = L * 1.4;
+  const n = nd(px / wL + o, py / wL - o, pz / wL + 0.5 * o);
+  const coord = (px * ax + py * ay + pz * az2) / L + 0.34 * n;
+  const gx = ax / L + 0.34 * ND[0] / wL, gy = ay / L + 0.34 * ND[1] / wL, gz = az2 / L + 0.34 * ND[2] / wL;
   const gr = gx * ux + gy * uy + gz * uz; // the gradient along the ground (per metre)
-  const g = Math.max(0.05 / L, Math.hypot(gx - gr * ux, gy - gr * uy, gz - gr * uz));
-  const s = n * K, i = Math.floor(s), u = s - i, dm = 1 / (K * g);
+  const g = Math.max(0.15 / L, Math.hypot(gx - gr * ux, gy - gr * uy, gz - gr * uz));
+  const s = coord * K, i = Math.floor(s), u = s - i, dm = 1 / (K * g);
   const Ti = T * (0.35 + 0.65 * hash3(sd, i, 17, 3)), Tn = T * (0.35 + 0.65 * hash3(sd, i + 1, 17, 3));
   const a = scarpProfile(u * dm, Ti, minWave), ha = a[0] * (1 - u), sa = a[1] > 0.3 ? a[1] * (1 - u) : 0;
   const b = scarpProfile((u - 1) * dm, Tn, minWave), hb = b[0], sb = b[1] > 0.3 ? b[1] : 0;
   if (hb > ha) { TB[0] = hb; TB[1] = sb; } else { TB[0] = ha; TB[1] = sa; }
   return TB;
 }
-const prof = (t) => 1 - (1 - t) * (1 - t) * Math.sqrt(1 - t); // an inselberg: steep foot, rounded top
+// Natural monadnock / inselberg profile: smooth foot (no white cliff ring), rising into a bold dome
+const prof = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t) * (0.4 + 0.6 * t));
 
 export function relief(ctx) {
   const L = RLAST;
@@ -158,20 +167,23 @@ export function relief(ctx) {
 
   // ---- 1. inselbergs (raise) ----
   if (guard > 0 && base > 30 && base < 2000 && mnt < 0.3 && lay < 0.45 && glac < 0.35) {
-    const n1 = N[5](px / 2600 + 9.3, py / 2600, pz / 2600);   // the domes, ~2.6 km apart
-    const k2 = n1 > 0.1 ? keep(500, minWave) * smooth(0.1, 0.2, n1) : 0; // koppies only round the domes
+    // Isolated rugged granite domes ~4.5 km apart with craggy irregular outlines (never uniform rings)
+    const warp = 0.22 * N[6](px / 1800 - 3.1, py / 1800, pz / 1800 + 2.7);
+    const n1 = N[5](px / 4400 + 9.3 + warp, py / 4400 + warp, pz / 4400 - warp);
+    const k2 = n1 > 0.25 ? keep(500, minWave) * smooth(0.25, 0.4, n1) : 0; // koppies only round the domes
     const n2 = k2 > 0 ? N[6](px / 700, py / 700 - 4.1, pz / 700) : -1;
-    if (n1 > 0.33 || n2 > 0.46) {
-      const reg = smooth(0.1, 0.35, N[4](px / 350000 + 1.7, py / 350000, pz / 350000)); // old shields
+    if (n1 > 0.48 || n2 > 0.52) {
+      const reg = smooth(0.18, 0.42, N[4](px / 350000 + 1.7, py / 350000, pz / 350000)); // old shields
       const mi = reg > 0 ? inselMask(base, mnt, lay, glac, shape.moisture(x, y, z)) * keep(1500, minWave) * reg : 0;
       if (mi > 0) {
-        const t1 = clamp((n1 - 0.38) / 0.3, 0, 1), t2 = clamp((n2 - 0.46) / 0.28, 0, 1);
+        const t1 = clamp((n1 - 0.52) / 0.28, 0, 1), t2 = clamp((n2 - 0.52) / 0.28, 0, 1);
         if (t1 > 0 || t2 > 0) {
-          const H1 = 140 + 220 * (0.5 + 0.5 * N[7](px / 9000, py / 9000 + 2.2, pz / 9000));
+          const crag = 0.78 + 0.22 * N[6](px / 450, py / 450, pz / 450);
+          const H1 = (120 + 200 * (0.5 + 0.5 * N[7](px / 9000, py / 9000 + 2.2, pz / 9000))) * crag;
           const w = guard * Math.max(H1 * prof(t1), 35 * prof(t2) * k2) * mi;
           if (w > h - h0) { h = h0 + w; if (L.scree) { cover = -1; L.scree = 0; } } // the dome stands over any scarp's scree
           L.insel = mi;
-          if (mi > 0.4) { rock = GRANITE; rockDepth = 400; }
+          if (mi > 0.4 && t1 > 0.2) { rock = GRANITE; rockDepth = 400; }
         } else if (mi > 0.4) { cover = GRAVEL; L.boulder = 1; } // fallen blocks round the foot
       }
     }

@@ -60,6 +60,13 @@
    - Built `tools/blender/fetch_polyhaven_props.mjs`, `tools/blender/build_props.py`, and `tools/pack-props.mjs` to download, ground (`Y = 0`), optimize (`<= 4.8k` tris, 512 px JPEG PBR), auto-hitbox, and lazy-pack **18 real CC0 Poly Haven 3D dark-fantasy/cosmic-horror RPG models** (`gothic_statue`, `large_castle_door`, `large_iron_gate`, `modular_wooden_pier`, `stone_fire_pit`, `street_lamp_01`, `Lantern_01`, `vintage_oil_lamp`, `brass_candleholders`, `treasure_chest`, `wine_barrel_01`, `wooden_crate_01`, `GothicCabinet_01`, `WoodenTable_01`, `WoodenChair_01`, `wooden_bookshelf_worn`, `vintage_grandfather_clock_01`, `dead_tree_trunk`) into `assets/props/` and `build/props/` (10.7 MB total, 0 KB startup cost — loaded on demand over `file://`).
    - Wired lazy `<script>` loading (`__propPack`) and automatic warm `PointLight` emitters (fire pit, street lamp, lanterns, candles) into `src/engine/worldobjects.js` and credited all 18 models in `CREDITS.md`. Note: `node tools/pack-props.mjs` should be added to `package.json` `build:world` right after merging `claude/unigine-design-port`.
 
+9. **Iteration 1 (post-merge polish with `claude/unigine-design-port`):**
+   - **Restored 0 uphill river junctions (`tectonics.js`, `mapcache.js` v10):** Excluded inland lakes (`lake[i] > -1e8`) from fjord carving so rivers entering inland lakes never drop below the lake surface. `node tools/qa/run.mjs terrain --quick` now passes **7 pass, 2 warn, 0 fail** (0 rises across all 33,829 stretches & junctions).
+   - **Fixed oval white-rimmed donut artifacts visible at 6 km (`landforms/relief.js`):** Replaced `prof(t) = 1 - (1-t)^2.5` (which put a vertical cliff ring around every 2.6 km noise peak) with an organic smooth-footed craggy monadnock profile (`4.4 km` warped spacing) and replaced closed noise-contour fault loops in `tiltedBlocks` with open linear strike planes + gentle noise warp. Visually verified clean natural mountain/valley plains at 6 km.
+   - **Dry wadi ribbon skip (`riverribbons.js`):** Ribbons now skip dry desert wadis matching `dry-desert.js` aridity & discharge rules.
+   - **Local tidal quakes wired (`weatherhook.js`):** Passes `[U.x, U.y, U.z]` observer direction into `W.events.update` and applies a subtle decaying camera ground-tremor shake on local `M >= 3` tidal quakes.
+   - **Added `MineralId.SALT` (id 21, append-only) & gothic dug faces (`minerals.js`, `dry-util.js`, `dry-desert.js`, `chunkgen.js`, `tests/landforms-drylands.test.mjs`):** Salt flats now report `SALT` instead of `CLAY`, and dug faces expose volcanic/basalt/obsidian rock, pale salt/ice, and cyan-tinted tidal crystal. All 73 unit tests pass.
+
 ## What is still open / suggested next steps
 
 1. **Remaining Blender species & small plants**

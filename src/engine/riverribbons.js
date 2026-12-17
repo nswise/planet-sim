@@ -236,6 +236,13 @@ export function addRiver(shape, map, A, step, origin, pos, side, riv, nrm, idx, 
     // under an ice sheet the stream is buried (landforms/ice-glacier.js): no strip
     if (iceSheetAt(shape, x, y, z, base) > 0) { prevOk = false; continue; }
     const q = flowAt(map, A, t);
+    // dry desert wadis (landforms/dry-desert.js): small rivers in arid land have no water
+    const mAt = shape.moisture(x, y, z), tAt = shape.temperature(y, Math.max(0, base));
+    if (mAt < 0.28 && tAt > 2 && q < 450) {
+      const arid = smooth(0.32, 0.14, mAt) * smooth(-2, 10, tAt);
+      const we = smooth(0.35, 0.75, arid) * smooth(-1, 5, tAt) * (1 - smooth(250, 900, q));
+      if (we > 0.5) { prevOk = false; continue; }
+    }
     let hw = 0.5 * channelWidth(q);
     if (map.estu) hw = Math.max(hw, shape.estuaryWidth(map, A, B, t, hw));
     const wl = Math.max(map.ocean[B] ? 0 : -1e9, shape.riverSurface(map, A, B, t));

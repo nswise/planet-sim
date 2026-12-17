@@ -10,7 +10,7 @@ import {
 } from '../src/engine/landforms/drylands.js';
 
 const R = 3390000;
-const SAND = 2, GRAVEL = 3, CLAY = 4, ICE = 17, SOIL = 1;
+const SAND = 2, GRAVEL = 3, CLAY = 4, ICE = 17, SOIL = 1, SALT = 21;
 const GRID = buildGrid(8);
 
 // a map with every field the same everywhere
@@ -152,7 +152,7 @@ test('wadis: small rivers in dry land keep their channel but lose their water; b
   assert.equal(wet.wl, 300);
 });
 
-test('salt flats: a lake in a dry basin dries to a dead-flat clay crust', () => {
+test('salt flats: a lake in a dry basin dries to a dead-flat salt crust', () => {
   const o = { floorLev: 200, wl: 200, base: 180, h: 180 };
   const pts = region(15, 25, 40, 11);
   const hs = [];
@@ -160,7 +160,7 @@ test('salt flats: a lake in a dry basin dries to a dead-flat clay crust', () => 
     const c = run(HOT_DRY, PLAIN, d, o);
     assert.ok(DRY_OUT.playa > 0.9);
     assert.ok(c.wl < c.h, 'no standing water');
-    assert.equal(c.cover, CLAY);
+    assert.equal(c.cover, SALT);
     hs.push(c.h);
   }
   assert.ok(Math.max(...hs) - Math.min(...hs) < 1e-9, 'dead flat');

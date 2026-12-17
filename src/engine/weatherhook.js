@@ -57,6 +57,7 @@ let SKY = null;        // the giant and the aurora drawings
 const skyState = { t: 0, pos: { x: 0, y: 0, z: 0 }, up: new THREE.Vector3(), sun: [1, 0, 0], giant: [1, 0, 0], giantDist: 0, ring: { n: [0, 1, 0], open: 0 },
   eclipse: 0, phase: 0, watched: 0, day: 0, air: 1, realT: 0, giantVisible: true, light: null, aurora: 0, next: null };
 let TERRAIN = null, SEED = 'Talveno';
+let quakeShake = 0, quakeLast = null;
 const pendingListeners = [];
 // VOXEL water hook: live tide + storm surge + wind waves on sea meshes (aWater.x < 0.5).
 // Wave frequencies are exact integer multiples of 2*PI/4096 (TEX_P) so waves are
@@ -108,6 +109,13 @@ export function weatherFrame(ctx) {
     const heightAt = (x, y, z) => { const l = Math.hypot(x, y, z); return sampleMap(map, map.height, x / l, y / l, z / l); };
     const model = new WeatherModel(map, terrain.shape, R, terrain.seed || hp.get('seed') || 'Talveno', W ? clock.t : clock.t0);
     const tides = new Tides(map, R), events = new EnvEvents(map, SEED);
+    events.on('seismic', (ev) => {
+      if (ev.local && ev.mag >= 3.0) {
+        const amp = clamp((ev.mag - 2.6) / 4.5, 0.08, 1.0) / (1 + (ev.distKm || 0) / 80);
+        quakeShake = Math.max(quakeShake, amp);
+        quakeLast = ev;
+      }
+    });
     for (const [ty, fn] of pendingListeners) events.on(ty, fn);
     W = { model, map, heightAt, clouds: new Clouds(scene, R, heightAt), precip: W ? W.precip : new Precip(scene), busy: model.spinUp(), spinning: true, tA: clock.t, tB: clock.t, tides, tideBusy: tides.build(), events };
     installEffects(scene, sun, hemi);
@@ -134,7 +142,13 @@ export function weatherFrame(ctx) {
   while (!W.spinning && W.tideBusy && performance.now() - t0 < budget + 2) if (W.tideBusy.next().done) W.tideBusy = null;
   for (const m of clouds.meshes) m.visible = !W.spinning;
   if (W.spinning) return;
-  W.events.update(clock.t, model);
+  W.events.update(clock.t, model, [U.x, U.y, U.z]);
+  if (quakeShake > 0.002) {
+    const tq = performance.now() / 1000;
+    const mag = quakeShake * 0.06;
+    camera.position.set(Math.sin(tq * 41) * mag, Math.cos(tq * 37) * mag, Math.sin(tq * 53) * mag);
+    quakeShake *= Math.exp(-dt * 1.4);
+  } else quakeShake = 0;
 
   // ---------- clouds ----------
   const blend = W.tB > W.tA ? clamp((clock.t - W.tB) / Math.max(1, W.tB - W.tA), 0, 1) : 1;

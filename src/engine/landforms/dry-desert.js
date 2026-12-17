@@ -170,7 +170,7 @@ export function desertForms(ctx, D, cl) {
       const hf = Math.max(ctx.h, F);
       ctx.h += (hf - ctx.h) * wp;
       ctx.wl = L - wp * (L - (F - 1));
-      if (wp > 0.5 && ctx.h < L - 0.5) { ctx.cover = MID.CLAY; ctx.rock = MID.CLAY; ctx.rockDepth = 3; }
+      if (wp > 0.5 && ctx.h < L - 0.5) { ctx.cover = MID.SALT; ctx.rock = MID.SALT; ctx.rockDepth = 3; }
       O.playa = wp;
     }
   }

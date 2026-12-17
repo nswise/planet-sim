@@ -667,7 +667,8 @@ export function buildWorldMap(seed, R, moistureAt, N = 256, log = () => {}) {
   const fjord = new Float32Array(n);
   for (let a = 0; a < count; a++) {
     const i = order[a], r = rec[i];
-    if (ocean[i] || r < 0 || flow[i] < RIVER_MIN) continue;
+    // Lakes hold a flat surface and never carve below sea level as a fjord
+    if (ocean[i] || r < 0 || flow[i] < RIVER_MIN || lake[i] > -1e8) continue;
     const own = 700 * glac[i] * (1 - smooth(0, 1100, height[i]));
     fjord[i] = ocean[r] ? own : Math.min(own, fjord[r]);
     if (fjord[i] < 1) fjord[i] = 0;

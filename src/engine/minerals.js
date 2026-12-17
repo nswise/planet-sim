@@ -28,7 +28,7 @@ import { TIDAL_HEAT_W_M2 } from '../environment.js';
 export const MineralId = {
   AIR: 0, SOIL: 1, SAND: 2, GRAVEL: 3, CLAY: 4, LIMESTONE: 5, SANDSTONE: 6, SHALE: 7,
   GRANITE: 8, BASALT: 9, OBSIDIAN: 10, SLATE: 11, SCHIST: 12, IRON_ORE: 13, COPPER_ORE: 14,
-  SULFIDES: 15, TIDAL_CRYSTAL: 16, ICE: 17, PEAT: 18, ASH: 19, TUFF: 20,
+  SULFIDES: 15, TIDAL_CRYSTAL: 16, ICE: 17, PEAT: 18, ASH: 19, TUFF: 20, SALT: 21,
 };
 
 // hardness 0..1 (how slowly it digs; 1 = hardest), density kg/m3
@@ -54,6 +54,7 @@ export const MINERALS = [
   { name: 'peat', hardness: 0.04, density: 1100 },
   { name: 'ash', hardness: 0.06, density: 900 },
   { name: 'tuff', hardness: 0.35, density: 1800 },
+  { name: 'salt', hardness: 0.18, density: 2160 },
 ];
 
 const M = MineralId;

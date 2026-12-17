@@ -7,7 +7,7 @@ const DB = 'moon-world-maps', STORE = 'maps';
 // (structured clone), so new typed-array layers are cached with no field list.
 // 8: tidal heating layers (tidal, tidalHeat, vent, quakeRate, quakeMax, tidalActivity).
 // 9: rivers: more and larger deltas, estuaries (estu), alluvial fans (fans, fnear).
-export const MAP_VERSION = 9;
+export const MAP_VERSION = 10;
 // layers a cached map of this version must have; a map missing one is rebuilt
 export const MAP_FIELDS = ['height', 'flow', 'quake', 'volc', 'tidal', 'vent', 'quakeRate', 'quakeMax', 'estu', 'fans'];
 

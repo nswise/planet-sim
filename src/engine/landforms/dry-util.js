@@ -16,7 +16,7 @@ export const keep = (w, minWave) => clamp(w / minWave - 1, 0, 1);
 export const smax = (a, b, k) => { const d = Math.abs(a - b); return d >= k ? Math.max(a, b) : Math.max(a, b) + (k - d) * (k - d) / (4 * k); };
 
 // MineralId numbers (minerals.js imports planet.js, which imports this: plain numbers here)
-export const MID = { SOIL: 1, SAND: 2, GRAVEL: 3, CLAY: 4, SHALE: 7, GRANITE: 8, SULFIDES: 15, ICE: 17, TUFF: 20 };
+export const MID = { SOIL: 1, SAND: 2, GRAVEL: 3, CLAY: 4, SHALE: 7, GRANITE: 8, SULFIDES: 15, ICE: 17, TUFF: 20, SALT: 21 };
 
 // The noises and hash seed of a shape (made once per shape).
 let lastShape = null, lastSet = null;
