@@ -10,6 +10,8 @@
 
 import * as THREE from 'three';
 import { R } from './planet.js';
+// GROUND OVERLAY hook (burnt ground from fire.js, puddles from puddles.js)
+import { groundOverlay } from './groundoverlay.js';
 import grass_c from '../../assets/textures/ground/grass_c.jpg';
 import grass_n from '../../assets/textures/ground/grass_n.jpg';
 import grass_r from '../../assets/textures/ground/grass_r.jpg';
@@ -159,6 +161,10 @@ vec3 gNrm;           // the ground's normal with the photos' relief (world space
 float gRough;
 #define GROUND_MIST
 float gMist;         // mist lying here, 0..1, drawn in the fog stage (materials.js)
+// GROUND OVERLAY (groundoverlay.js): burnt ground (fire.js) and puddle depth (puddles.js)
+uniform sampler2D tBurn; uniform vec4 uBurnC; uniform vec3 uBurnE; uniform vec3 uBurnN;
+uniform sampler2D tPud;  uniform vec4 uPudC;  uniform vec3 uPudE;  uniform vec3 uPudN;
+varying vec3 vRelG;  // position from the camera (precise, unlike vAbs)
 
 const int NL = ${LAYERS.length};
 const vec3 AVG[NL] = vec3[NL](${LAYERS.map(([n]) => v3(AVG[n])).join(', ')});
@@ -452,6 +458,20 @@ const BODY = /* glsl */`
   vec3 canopy = mix(vec3(0.030, 0.050, 0.022), vec3(0.016, 0.040, 0.014), smoothstep(18.0, 26.0, Tc) * smoothstep(0.5, 0.8, M));
   canopy = mix(canopy, vec3(0.028, 0.040, 0.030), cold) * (0.8 + 0.4 * nKm);
   col = mix(col, canopy, canopyF * 0.85);
+  // GROUND OVERLAY: burnt ground near the player (fire.js) - char, with grey ash in patches
+  if (uBurnC.w > 0.0 && vDist < uBurnC.w * 0.5) {
+    vec3 bq = vRelG - uBurnC.xyz;
+    vec2 bt = vec2(dot(bq, uBurnE), dot(bq, uBurnN)) / uBurnC.w + 0.5;
+    float burnV = texture(tBurn, bt).r;
+    float bEdge = 1.0 - smoothstep(0.42, 0.5, max(abs(bt.x - 0.5), abs(bt.y - 0.5)));
+    float burnK = smoothstep(0.25, 0.7, burnV + (n4 - 0.5) * 0.35) * bEdge * (1.0 - sn);
+    if (burnK > 0.003) {
+      float ashK = smoothstep(0.62, 0.8, n4 * 0.7 + n16 * 0.3) * smoothstep(0.85, 1.0, burnV);
+      vec3 charC = mix(vec3(0.018, 0.016, 0.014), vec3(0.16, 0.155, 0.15), ashK);
+      col = mix(col, charC, burnK * 0.92);
+      rough = mix(rough, 0.95, burnK);
+    }
+  }
   // wet ground: water-edge wetness + live rain wetness (darker and smoother)
   float rainWet = uWeather.x * (1.0 - sn);
   float wetD = max(wetG * (1.0 - rk) * (1.0 - sn), rainWet * (1.0 - rk * 0.35));
@@ -459,13 +479,23 @@ const BODY = /* glsl */`
   rough = mix(rough, max(0.18, rough * 0.42), wetD);
   // rainwater pools gathering in flat hollows & micro-depressions, with live raindrop ripples
   float puddleK = 0.0;
-  if (uWeather.y > 0.02 && vDist < 130.0) {
+  // GROUND OVERLAY: water standing in the real hollows round the player (puddles.js), m deep
+  float pudD = 0.0, pudIn = 0.0;
+  if (uPudC.w > 0.0) {
+    vec3 pq = vRelG - uPudC.xyz;
+    vec2 pt = vec2(dot(pq, uPudE), dot(pq, uPudN)) / uPudC.w + 0.5;
+    pudIn = 1.0 - smoothstep(0.4, 0.5, max(abs(pt.x - 0.5), abs(pt.y - 0.5)));
+    pudD = texture(tPud, pt).r * 0.25 * step(0.001, pudIn);
+  }
+  if ((uWeather.y > 0.02 || pudD > 0.0) && vDist < 130.0) {
     float flatG = smoothstep(0.90, 0.98, slope);
     float aboveSea = smoothstep(-0.5, 0.5, hgt);
     float pDistF = 1.0 - smoothstep(75.0, 130.0, vDist);
     float microH = 0.55 * (1.0 - n4) + 0.30 * (1.0 - n16) + 0.35 * hollow;
     float thresh = mix(0.76, 0.44, uWeather.y);
     puddleK = smoothstep(thresh - 0.045, thresh + 0.045, microH) * flatG * aboveSea * (1.0 - sn) * pDistF;
+    // GROUND OVERLAY: where the real hollows are known, the water stands there instead
+    puddleK = mix(puddleK, smoothstep(0.002, 0.012, pudD + (n4 - 0.5) * 0.006) * aboveSea * (1.0 - sn), pudIn);
     if (puddleK > 0.005) {
       // Flat pool surface reflects the sky & darkens the submerged mud/stone underneath
       nAcc = mix(nAcc, upW, puddleK * 0.97);
@@ -559,6 +589,11 @@ export function groundMaterial(uCam, uWeather) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKYVIS);
+    // GROUND OVERLAY hook (see groundoverlay.js)
+    Object.assign(sh.uniforms, groundOverlay);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRelG;')
+      .replace('#include <project_vertex>', 'vRelG = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
   };
   m.customProgramCacheKey = () => 'moon-ground-5';
   return m;

@@ -179,7 +179,7 @@ Three small heat terms on top of the sunshine. They are pure functions in `heat.
 | Mist, haze | Damp air, dust, smoke | Partial (haze) |
 | Dew | Night cooling below the dew point | To do |
 | Frost, hoar frost, rime | Dew below freezing, fog freezing on surfaces | To do |
-| Puddles, flooding, flash floods | Rain faster than the ground drinks | Partial (rain fills hollows) |
+| Puddles, flooding, flash floods | Rain faster than the ground drinks | Partial: puddles yes (puddles.js, puddlemath.js): within 24 m of you the real hollows of the ground, dug pits included, are found on a 1 m grid by depression filling and fill with rain and their catchment's runoff to the rim and no higher (the rest spills on); they drain by infiltration by soil (Rawls et al. 1982 saturated conductivity: clay 0.6 mm/h, silt loam 6.8, sand 210, gravel ~500) and evaporation (~0.03 + 0.012·T mm/h, sun and wind raise it: 3-6 mm on a warm sunny day). Beyond 24 m the noise puddles stay. No flooding or flash floods yet |
 | Drought | Long spells without rain | To do |
 | Snowpack, avalanches | Snow building up on slopes | Partial (snow, no avalanches) |
 
@@ -194,7 +194,7 @@ Three small heat terms on top of the sunshine. They are pure functions in `heat.
 | Polar low | Cold air over open sea | To do |
 | Sandstorm, dust storm | Strong wind over dry ground | To do |
 | Heat wave, cold snap | Air masses stuck in place | To do |
-| Wildfire weather | Heat, drought, wind | Partial (fire spreads when dry) |
+| Wildfire weather | Heat, drought, wind | Yes, near you (fire.js, firemath.js): K lights plants or ground; dry lightning in thunderstorms (~0.1 cloud-to-ground flashes per km² a minute under a storm, a fire in dry fuel from ~1 in 7 strikes, almost never in rain). Spread cell to cell by Rothermel (1972) with Anderson's (1982) fuel models: grass ~0.1 km/h in still air, 2-10 km/h before a 10-15 m/s wind; litter under trees 15-200 m/h; grass under open trees 0.2-1 km/h; crown fire ~1 km/h at 10 m/s; faster upslope; fuel moisture from temperature and humidity (Simard 1968), ground wetness and rain, with each fuel's moisture of extinction (grass 12%, litter 25-30%); rain puts it out. Burnt trees stay as charred snags, burnt ground dark (kept per planet). Within 250 m of you; no regrowth yet |
 
 ## 7. Light and sky effects
 | Element | How it arises | Status |
