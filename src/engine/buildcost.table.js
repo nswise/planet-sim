@@ -77,5 +77,22 @@ export const PIECE_VOLUMES = {
     darkStone: 1.0752,
     obsidian: 1.6553,
     runeGlow: 0.107
+  },
+  warden_ash_ring: {
+    stone: 0.0285,
+    darkStone: 0.0637,
+    obsidian: 0.0161
+  },
+  warden_fire_pit: {
+    stone: 0.0285,
+    darkStone: 0.0637,
+    obsidian: 0.0293,
+    lanternGlass: 0.0242
+  },
+  founder_seal: {
+    darkStone: 0.4755,
+    stone: 0.7429,
+    plank: 0.0113,
+    iron: 0.0022
   }
 };

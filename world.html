@@ -139,6 +139,27 @@
     #panel.hudHidden ~ #bodyToast, #panel.hudHidden ~ #bodyPrompt { display: none; }
     #bodyFade { position: fixed; inset: 0; background: #050307; opacity: 0; pointer-events: none; z-index: 50; transition: opacity 120ms linear; }
     /* end BODY hook */
+    /* FIRST HOUR hook (firsthour.js, FIRSTHOUR.md): the first-hour checklist (Survival), the waystation's E prompt, the page you read */
+    #firstHour { display: none; position: fixed; top: 14px; right: 14px; width: 214px; padding: 8px 11px 8px; background: rgba(12, 15, 22, 0.62); backdrop-filter: blur(8px); border: 1px solid rgba(205, 184, 145, 0.20); border-radius: 12px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32); font-size: 11px; color: #cdc3ad; z-index: 7; }
+    #firstHour.open { display: block; }
+    #firstHour.drawer { display: none; }
+    #panel.hudHidden ~ #firstHour { display: none; }
+    #firstHour .fhHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #a89f8c; }
+    #firstHour .fhHide { background: none; border: none; padding: 0 2px; font-size: 10px; color: #7f786b; cursor: pointer; text-transform: none; letter-spacing: 0.02em; }
+    #firstHour .fhHide:hover { color: #d6b272; }
+    #firstHour .fhList { list-style: none; margin: 0; padding: 0; }
+    #firstHour .fhList li { position: relative; padding: 2px 0 2px 15px; line-height: 1.3; }
+    #firstHour .fhList li::before { content: '\25CB'; position: absolute; left: 0; top: 2px; font-size: 9px; color: #7f786b; }
+    #firstHour .fhList li.done { color: #7f786b; text-decoration: line-through; text-decoration-color: rgba(127, 120, 107, 0.6); }
+    #firstHour .fhList li.done::before { content: '\2713'; color: #9fb46a; }
+    #firstHour .fhWay { margin-top: 4px; color: #8f897b; font-size: 10px; }
+    #fhPrompt { display: none; position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); padding: 5px 12px; background: rgba(18, 22, 30, 0.86); border: 1px solid #d6b272; border-radius: 999px; font-size: 12px; color: #f6e3ba; pointer-events: none; }
+    #fhPrompt.open { display: block; }
+    #fhNote { display: none; position: fixed; left: 50%; bottom: 236px; transform: translateX(-50%); width: min(440px, 80vw); padding: 11px 15px 12px; background: rgba(30, 26, 20, 0.88); backdrop-filter: blur(6px); border: 1px solid rgba(214, 178, 114, 0.40); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); color: #e9dcc0; font-family: Georgia, 'Times New Roman', serif; font-size: 13px; line-height: 1.45; pointer-events: none; z-index: 29; }
+    #fhNote.open { display: block; }
+    #fhNote .fhNoteTitle { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #c9a86a; margin-bottom: 5px; font-family: inherit; }
+    #panel.hudHidden ~ #fhPrompt, #panel.hudHidden ~ #fhNote { display: none; }
+    /* end FIRST HOUR hook */
   </style>
 </head>
 <body>
@@ -169,6 +190,9 @@
   <!-- BODY hook (body.js): Survival body panel, warning toasts, the E prompt (rest / gather), the collapse fade -->
   <div id="bodyHud"></div><div id="bodyToast"></div><div id="bodyPrompt"></div><div id="bodyFade"></div>
   <!-- end BODY hook -->
+  <!-- FIRST HOUR hook (firsthour.js): the first-hour checklist, the waystation's E prompt, the page you are reading -->
+  <div id="firstHour"></div><div id="fhPrompt"></div><div id="fhNote"></div>
+  <!-- end FIRST HOUR hook -->
   <div id="cantModal">
     <div class="cantCard">
       <div class="cantSide">

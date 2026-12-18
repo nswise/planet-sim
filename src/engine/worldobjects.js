@@ -389,6 +389,68 @@ function buildRitualAltar(withLight = true) {
   return g;
 }
 
+// ---------------------------------------------------------------- FIRST HOUR prefabs (see firsthour.js, FIRSTHOUR.md)
+// The Warden waystation's own pieces, category 'Authored' (not in the build palette).
+// warden_ash_ring: a cold hearth (its id must NOT match crafting.js HEAT_PREFAB, so it
+// gives no heat); warden_fire_pit: the same ring relit (it matches HEAT_PREFAB: warmth,
+// rest and hot crafting, like any fire pit). founder_seal: a Founders' standing slab
+// with a disc of red-gold (orichalcum, LORE.md: the Founders' blood).
+let FH_MATS = null;
+function fhMats() {
+  if (FH_MATS) return FH_MATS;
+  // base colours reuse the getMats look colours (tools/measure-prefabs.mjs measures pieces by
+  // base colour); the fire's glow and the red of the gold come from the emissive terms
+  FH_MATS = {
+    ash: new THREE.MeshStandardMaterial({ color: 0x74767c, roughness: 1.0, metalness: 0.0 }),
+    char: new THREE.MeshStandardMaterial({ color: 0x252830, roughness: 0.95, metalness: 0.0 }),
+    ember: new THREE.MeshStandardMaterial({ color: 0x252830, emissive: 0xff4a12, emissiveIntensity: 1.8, roughness: 0.8 }),
+    flame: new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xff8a2a, emissiveIntensity: 2.4, transparent: true, opacity: 0.82, depthWrite: false, roughness: 1.0 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xbfa07e, emissive: 0x5a2410, emissiveIntensity: 0.35, roughness: 0.34, metalness: 0.88 }),
+  };
+  return FH_MATS;
+}
+function buildWardenHearth(lit, withLight = true) {
+  const g = new THREE.Group(), M = getMats(), F = fhMats();
+  // a ring of ten fist-to-head sized stones, ~1.1 m across
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, r = 0.55 + 0.03 * Math.sin(i * 2.7);
+    addBox(g, i % 3 ? M.darkStone : M.stone, 0.24 + 0.05 * Math.sin(i * 1.9), 0.15 + 0.04 * Math.cos(i * 2.3), 0.2,
+      Math.cos(a) * r, 0.07, Math.sin(a) * r, 0.12 * Math.sin(i), -a, 0.1 * Math.cos(i * 1.3));
+  }
+  addCyl(g, F.ash, 0.46, 0.48, 0.03, 14, 0, 0.015, 0);
+  // half-burnt logs lying across the ash
+  for (const [a, x, z] of [[0.3, 0.05, -0.04], [1.9, -0.06, 0.08], [3.4, 0.08, 0.1]]) addCyl(g, F.char, 0.05, 0.065, 0.62, 6, x, 0.07, z, 0, a, Math.PI / 2);
+  if (lit) {
+    addCyl(g, F.ember, 0.28, 0.32, 0.05, 10, 0, 0.05, 0);
+    addCyl(g, F.flame, 0.0, 0.17, 0.62, 7, 0, 0.36, 0);
+    addCyl(g, F.flame, 0.0, 0.11, 0.44, 6, 0.12, 0.27, 0.05, 0.12, 0, -0.18);
+    addCyl(g, F.flame, 0.0, 0.1, 0.38, 6, -0.1, 0.24, -0.06, -0.1, 0, 0.2);
+    g.traverse((o) => { if (o.isMesh && o.material === F.flame) o.castShadow = false; });
+    if (withLight) {
+      const pt = new THREE.PointLight(0xff7b29, 10, 16, 1.6);
+      pt.position.set(0, 0.65, 0);
+      pt.userData.flicker = { base: 10, amp: 0.28, speed: 7.5, phase: Math.random() * 6.28 };
+      g.add(pt);
+    }
+  }
+  return g;
+}
+function buildFounderSeal() {
+  const g = new THREE.Group(), M = getMats(), F = fhMats();
+  addBox(g, M.darkStone, 1.5, 0.3, 0.9, 0, 0.1, 0, 0, 0.1, 0);
+  // the slab, leaning a little after ages in the ground
+  const slab = new THREE.Group();
+  slab.rotation.set(-0.05, 0, 0.035);
+  g.add(slab);
+  addBox(slab, M.stone, 0.95, 2.3, 0.34, 0, 1.35, 0);
+  addBox(slab, M.darkStone, 1.04, 0.16, 0.42, 0, 2.55, 0);
+  addBox(slab, M.darkStone, 0.82, 0.035, 0.02, 0, 1.12, 0.175);
+  // the seal: a disc of red-gold set in the face, a darker boss in its middle
+  addCyl(slab, F.gold, 0.27, 0.27, 0.05, 24, 0, 1.6, 0.18, Math.PI / 2, 0, 0);
+  addCyl(slab, M.iron, 0.11, 0.11, 0.06, 12, 0, 1.6, 0.19, Math.PI / 2, 0, 0);
+  return g;
+}
+
 // ---------------------------------------------------------------- composite prefab builders
 // Demonstrates assembling modular pieces into complete RPG buildings!
 function buildComposite(parts, isGhost) {
@@ -599,6 +661,31 @@ export const PREFABS = {
     clearRadius: 1.8,
     build: (isGhost) => buildRitualAltar(!isGhost),
     colliders: [{ type: 'box', min: [-1.2, 0, -0.8], max: [1.2, 1.22, 0.8], walkable: true }],
+    snapPoints: [],
+  },
+  // ---- FIRST HOUR: the Warden waystation's own pieces (category 'Authored': not in the palette) ----
+  warden_ash_ring: {
+    id: 'warden_ash_ring', name: 'Cold Hearth', category: 'Authored',
+    clearRadius: 1.4,
+    build: () => buildWardenHearth(false),
+    colliders: [],
+    snapPoints: [],
+  },
+  warden_fire_pit: {
+    id: 'warden_fire_pit', name: 'Warden Hearth', category: 'Authored',
+    clearRadius: 1.6,
+    build: (isGhost) => buildWardenHearth(true, !isGhost),
+    colliders: [],
+    snapPoints: [],
+  },
+  founder_seal: {
+    id: 'founder_seal', name: 'Founder Seal', category: 'Authored',
+    clearRadius: 1.6,
+    build: () => buildFounderSeal(),
+    colliders: [
+      { type: 'box', min: [-0.75, 0, -0.45], max: [0.75, 0.25, 0.45], walkable: true },
+      { type: 'box', min: [-0.5, 0.25, -0.2], max: [0.5, 2.65, 0.2], walkable: false },
+    ],
     snapPoints: [],
   },
 };
