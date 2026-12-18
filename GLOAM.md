@@ -90,8 +90,10 @@ Gloam slides down the giant's field lines.
   a second while it works; a drained pool weakens it to half the local strength.
 - **Attention**: every unit drawn is heard by the Choir. The count is kept per
   planet (`localStorage planet-sim-gloam-<fp>`): unheard (< 10), a murmur, the
-  hum, heard, the Eye turns (> 900). It is the seed of a corruption mechanic;
-  nothing reads it yet.
+  hum, heard, the Eye turns (> 900). BODY: this is now the one Heard meter
+  (heard.js, saved as `planet-sim-heard-<fp>`, the old key migrated) that the
+  Cant feeds too; stages are cant.js choirStage (90 / 300 for the Hum and Heard).
+  Its fade and effects: BODY.md.
 - **HUD**: the violet Gloam meter under the dig bar shows the local strength,
   the pool (thin line), the Rite's multiplier and the attention.
 

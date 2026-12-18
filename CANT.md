@@ -56,6 +56,8 @@ audibility = baseWordCost * vulgarityMultiplier * exposureMultiplier * materialD
 
 ## **Escalating Choir Backlash (Paradox Stages)**
 
+> Where Heard lives now: `gloam.heard` (gloamFx.heard) is an alias of the one Heard meter in `src/engine/heard.js`, shared with the Gloam rites (GloamWell.attention) and saved per planet (`planet-sim-heard-<fp>`). A Verse's Audibility goes in through it; its fade, the Wink's spike and the stage effects are in BODY.md.
+
 * Unheard to Murmur: Lantern flame flickers violet; minimap Gloam needle twitches; distant sub-audible hum in the soundscape.  
 * Hum: Nearby campfires shift violet and spread faster; puddles ripple against the wind; wildlife (stags/ravens) bolt from the caster.  
 * Heard: Localized tidal micro-quake knocks loose boulders; phantom Eye reflections appear in wet surfaces; Choir Stalkers begin pathing toward your last loud Verse's coordinates.  
