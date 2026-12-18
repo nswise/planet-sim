@@ -12,6 +12,7 @@ import { clone as cloneSkinned } from '../../vendor/addons/utils/SkeletonUtils.j
 import { R } from './planet.js';
 import { transportHeading, yawHeading } from './physics.js';
 import { CREATURE_SPECS, desiredPopulation, chooseBehavior } from './creaturemath.js';
+import { verseAlarmBehavior } from './cantcost.js'; // CANT COSTS hook: creatures that heard a Verse (cantfx.js)
 
 const loader = new GLTFLoader();
 const CACHE = new Map(); // id -> { scene, clips }
@@ -337,7 +338,8 @@ export class LivingWorld {
         }
       }
 
-      const beh = chooseBehavior(a, {
+      // CANT COSTS hook (see cantcost.js): a Verse heard lately (flee / turn and watch / come) comes first
+      const beh = verseAlarmBehavior(a, { distToPlayer: dist, playerLookingAt, dt }) || chooseBehavior(a, {
         distToPlayer: dist,
         playerLookingAt,
         playerRunning: !!running,
@@ -355,8 +357,8 @@ export class LivingWorld {
 
       // Desired steering yaw
       let turn = beh.turnBias;
-      if (beh.state === 'flee' || beh.state === 'flee_fire' || beh.state === 'stalk' || beh.state === 'greet' || beh.state === 'circle') {
-        const ref = (beh.state === 'flee_fire' && nearFirePos) ? nearFirePos : pos;
+      if (beh.state === 'flee' || beh.state === 'flee_fire' || beh.state === 'stalk' || beh.state === 'greet' || beh.state === 'circle' || beh.steer) { // CANT COSTS: beh.steer
+        const ref = beh.target || ((beh.state === 'flee_fire' && nearFirePos) ? nearFirePos : pos); // CANT COSTS: beh.target
         _tan.subVectors(ref, a.pos);
         _tan.addScaledVector(_U, -_tan.dot(_U));
         if (_tan.lengthSq() > 1e-6) {
