@@ -33,6 +33,7 @@ import workerSrc from '../../build/world-worker.txt';
 import { weatherFrame, weatherHud, weatherState, WEATHER_PRESETS, setWeatherPreset, setWeatherCustom, triggerQuake, setAuroraBoost, jumpToBloodEclipse } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 import { winkGround } from './giant.js'; // GIANT hook: the Wink's red dimness on the ground (see giant.js, GIANT.md)
 import { installSurvival } from './survival.js'; // SURVIVAL hook (see survival.js, BUILDING.md)
+import { installBody } from './body.js'; // BODY hook (see body.js, BODY.md): the body in Survival, the Heard meter's effects, rest at a fire pit
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -289,6 +290,7 @@ const cant = new CantSystem(scene, { terrain, modifyTerrain: modifyTerrainWithPh
 // SURVIVAL hook (see survival.js): Creative/Survival mode, building costs, bucking logs, picking up stones, crafting
 const survival = installSurvival({ $, worldObjects, PREFABS, dig, fallingTrees, props, terrain, cant, pos, buildMode: () => buildMode });
 window.__survival = survival;
+const body = installBody({ scene, $, survival, dig, worldObjects, fire, gloamFx, cant, soundscape, terrain, fallingTrees }); // BODY hook (see body.js)
 let cantOpen = false, cantToastTimer = 0;
 cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }
@@ -1018,6 +1020,7 @@ function step() {
   fpsSmooth += ((1 / rawDt) - fpsSmooth) * 0.08;
   frameNo++;
   hour = (hour + dt * timeScale / 3600) % DAY_HOURS;
+  hour = (hour + body.timeSkip(dt, timeScale) / 3600) % DAY_HOURS; // BODY hook: resting by a fire passes 8 h in ~20 s
   sunAt(hour);
   frame();
 
@@ -1345,6 +1348,7 @@ function step() {
   gloamFx.update({ pos, U, N, E, dt, sunDir, alt, cave: caveShade, digHeld, keys, frameNo });
   // THE CANT OF THE NAIL update (bursts, witchlight orbs, dormant anchors, buffs, toast)
   cant.update({ pos, U, F, dt, walking });
+  body.update({ pos, U, F, dt, timeScale, walking, onGround, vUp, swim: swimNow, shelter: Math.max(caveShade, indoorShade), cave: caveShade, eclRed, keys, digHeld }); // BODY hook (see body.js)
   if (cantToastTimer > 0) {
     cantToastTimer -= dt;
     if (cantToastTimer <= 0 && $('cantToast')) $('cantToast').classList.remove('open');

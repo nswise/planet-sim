@@ -367,3 +367,158 @@ export function gearFor(mode, kit, starter) {
   if (mode === 'survival') return new Set(kit && Array.isArray(kit.survival) ? kit.survival : SURVIVAL_KIT);
   return new Set([...starter, ...((kit && Array.isArray(kit.creative)) ? kit.creative : [])]);
 }
+
+// ---------- foraging (E with nothing else to do, Survival) ----------
+// A forage spot is a ~25 m patch of ground; each gives up to FORAGE.PER_CELL
+// finds and one more grows back each local day. What you find depends on what
+// grows there and the season: dead wood under trees (fallen branches: ~1 kg),
+// berries in the warm half of the year, mushrooms under trees in the damp late
+// season, hazelnuts under broadleaf trees in autumn.
+export const FORAGE = { CELL_M: 25, PER_CELL: 3, REGROW_H: 60.35, KEEP: 300 };
+const fhash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; };
+export function forageKey(x, y, z) {
+  const c = FORAGE.CELL_M;
+  return `${Math.round(x / c)},${Math.round(y / c)},${Math.round(z / c)}`;
+}
+// How many finds a spot has left at game time tH. ledger: { key: [used, tLast] }
+export function forageLeft(ledger, key, tH) {
+  const e = ledger[key];
+  if (!e) return FORAGE.PER_CELL;
+  const grown = Math.floor(Math.max(0, tH - e[1]) / FORAGE.REGROW_H);
+  return clamp(FORAGE.PER_CELL - e[0] + grown, 0, FORAGE.PER_CELL);
+}
+// What one forage finds. ctx: { key, tH, trees (count within 8 m), broadleaf (bool),
+// season (seasons.js warmSeason, -1 deep winter .. 1 high summer), T (air C),
+// wet (ground wetness 0..1), lat }. Returns [{ id, name, kind, kg }] and uses the spot.
+export function forage(ledger, ctx) {
+  const left = forageLeft(ledger, ctx.key, ctx.tH);
+  if (left <= 0) return { finds: [], spent: true };
+  const n = FORAGE.PER_CELL - left;
+  const r = (salt) => fhash(`${ctx.key}|${n}|${salt}|${Math.floor(ctx.tH / FORAGE.REGROW_H)}`);
+  const finds = [];
+  const s = ctx.season || 0, T = ctx.T === undefined ? 15 : ctx.T, trees = ctx.trees || 0;
+  const frozen = T < 0 && s < -0.3;
+  if (trees > 0) finds.push({ id: 'timber', name: 'Timber', kind: 'timber', kg: 0.8 + 0.6 * r('w') });   // fallen branches
+  if (!frozen && s > 0.15 && T > 6 && Math.abs(ctx.lat || 0) < 66 && r('b') < 0.55) finds.push({ id: 'wild berries', name: FOODS['wild berries'].name, kind: 'food', kg: 0.25 });
+  if (!frozen && trees > 0 && s > -0.4 && T > 3 && r('m') < 0.3 + 0.4 * clamp(ctx.wet || 0, 0, 1)) finds.push({ id: 'mushrooms', name: FOODS.mushrooms.name, kind: 'food', kg: 0.3 });
+  if (!frozen && ctx.broadleaf && s > -0.1 && s < 0.7 && r('n') < 0.35) finds.push({ id: 'hazelnuts', name: FOODS.hazelnuts.name, kind: 'food', kg: 0.1 });
+  if (!finds.length) return { finds, spent: false };
+  const e = ledger[ctx.key];
+  if (e) { const grown = Math.floor(Math.max(0, ctx.tH - e[1]) / FORAGE.REGROW_H); e[0] = Math.max(0, e[0] - grown) + 1; e[1] = ctx.tH; }
+  else ledger[ctx.key] = [1, ctx.tH];
+  // keep the ledger small: forget the oldest spots
+  const keys = Object.keys(ledger);
+  if (keys.length > FORAGE.KEEP) { keys.sort((a, b) => ledger[a][1] - ledger[b][1]); for (const k of keys.slice(0, keys.length - FORAGE.KEEP)) delete ledger[k]; }
+  return { finds, spent: false };
+}
+
+// ---------- the saved run (per planet) ----------
+// { v, body, kit: { survival, creative }, started, start, hearth, piles: [{ x, y, z, items, t }], forage }
+export const MAX_PILES = 4;
+export const PILE_RANGE = 2.5;
+export class BodyRun {
+  constructor(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+    this.storage = storage; this.fp = null;
+    this.state = new BodyState();
+    this.reset();
+  }
+  reset() {
+    this.state.reset();
+    this.kit = { survival: null, creative: null };
+    this.started = false; this.start = null; this.hearth = null; this.piles = []; this.forage = {};
+    this.dirty = false;
+    return this;
+  }
+  static key(fp) { return 'planet-sim-body-' + fp; }
+  // The pack's gear for a mode (and the start's food the first time in Survival).
+  // pack: { gear: Set, items, _add? }; starter: digrates STARTER_KIT. Returns { gaveFood }.
+  applyKit(pack, mode, starter, from = null) {
+    if (from && from !== mode) this.rememberKit(pack, from, starter);
+    pack.gear = gearFor(mode, this.kit, starter);
+    let gaveFood = false;
+    if (mode === 'survival' && !this.started) {
+      this.started = true; gaveFood = true;
+      for (const [id, n] of STARTING_FOOD) {
+        const f = FOODS[id], it = pack.items[id] || (pack.items[id] = { name: f.name, kind: 'food', kg: 0 });
+        it.kg += f.portion * n;
+      }
+      this.kit.survival = [...pack.gear];
+    }
+    pack.dirty = true; this.dirty = true;
+    return { gaveFood };
+  }
+  // Note what the pack owns now as `mode`'s kit (Creative keeps only what is beyond the starter set).
+  rememberKit(pack, mode, starter) {
+    if (mode === 'survival') this.kit.survival = [...pack.gear];
+    else this.kit.creative = [...pack.gear].filter((id) => !starter.includes(id));
+    this.dirty = true;
+  }
+  respawnPoint() { return this.hearth || this.start; }
+  // Collapse at `at` ({ x, y, z }): half the pack's materials fall into a pile
+  // there; returns { pile, to } (to: where you wake, or null).
+  collapse(items, at) {
+    const pile = dropShare(items, DROP_SHARE);
+    let p = null;
+    if (pileKg(pile) > 1e-4) {
+      p = { x: at.x, y: at.y, z: at.z, items: pile.items, t: Date.now() };
+      this.piles.push(p);
+      while (this.piles.length > MAX_PILES) this.piles.shift();   // the oldest is lost
+    }
+    const s = this.state;
+    s.health = 35; s.core = Math.max(s.core, 36.2); s.fatigue = Math.max(s.fatigue, 60); s.food = Math.max(s.food, 15);
+    this.dirty = true;
+    return { pile: p, to: this.respawnPoint() };
+  }
+  nearestPile(pos, range = Infinity) {
+    let best = null, bd = range * range;
+    for (const p of this.piles) {
+      const d = (p.x - pos.x) ** 2 + (p.y - pos.y) ** 2 + (p.z - pos.z) ** 2;
+      if (d <= bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  // Recover the pile within PILE_RANGE of pos into items; returns kg (0 if none).
+  recover(items, pos, range = PILE_RANGE) {
+    const p = this.nearestPile(pos, range);
+    if (!p) return 0;
+    const kg = takePile(items, p);
+    this.piles.splice(this.piles.indexOf(p), 1);
+    this.dirty = true;
+    return kg;
+  }
+  setHearth(p) { this.hearth = { x: p.x, y: p.y, z: p.z }; this.dirty = true; }
+  setStart(p) { if (!this.start) { this.start = { x: p.x, y: p.y, z: p.z }; this.dirty = true; } }
+
+  toJSON() {
+    const pt = (p) => (p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) } : null);
+    return {
+      v: BODY_VERSION, body: this.state.toJSON(), kit: this.kit, started: this.started,
+      start: pt(this.start), hearth: pt(this.hearth),
+      piles: this.piles.map((p) => ({ ...pt(p), items: p.items, t: p.t })),
+      forage: this.forage,
+    };
+  }
+  fromJSON(o) {
+    this.reset();
+    if (!o || o.v !== BODY_VERSION) return this;
+    this.state.fromJSON(o.body);
+    const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : null);
+    this.kit = { survival: ids(o.kit && o.kit.survival), creative: ids(o.kit && o.kit.creative) };
+    this.started = !!o.started;
+    const pt = (p) => (p && [p.x, p.y, p.z].every(Number.isFinite) ? { x: p.x, y: p.y, z: p.z } : null);
+    this.start = pt(o.start); this.hearth = pt(o.hearth);
+    this.piles = Array.isArray(o.piles) ? o.piles.filter((p) => pt(p) && p.items).map((p) => ({ ...pt(p), items: p.items, t: p.t || 0 })) : [];
+    this.forage = o.forage && typeof o.forage === 'object' ? o.forage : {};
+    return this;
+  }
+  loadForPlanet(fp) {
+    this.fp = fp; this.reset();
+    if (!this.storage || !fp) return this;
+    try { this.fromJSON(JSON.parse(this.storage.getItem(BodyRun.key(fp)) || 'null')); } catch { this.reset(); }
+    return this;
+  }
+  save() {
+    if (!this.storage || !this.fp) return false;
+    try { this.storage.setItem(BodyRun.key(this.fp), JSON.stringify(this.toJSON())); this.dirty = false; return true; } catch { return false; }
+  }
+}
