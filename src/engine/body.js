@@ -42,6 +42,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const REST_REACH = 3.5;      // m from a fire pit or hearth to rest by it
 const FALL_GRACE_S = 4;      // no fall damage just after a load, a wake or a teleport
 const BROADLEAF = /Oak|Beech|Maple|Willow|Birch/;
+const UP = new THREE.Vector3(0, 1, 0);
 
 export function installBody(d) {
   const { scene, $, survival, dig, worldObjects, fire, gloamFx, cant, soundscape, fallingTrees } = d;
@@ -52,8 +53,8 @@ export function installBody(d) {
     run, state: s, resting: null, down: 0,
     env: null, act: null, feelsLike: 15, flags: {}, perfMs: 0,
   };
-  let key = '', lastMode = null, grace = FALL_GRACE_S, lastVUp = 0, wasOnGround = true;
-  let lastSave = 0, uiT = 0, scanT = 0, near = { pitQ: 0, pitD: Infinity, pit: null, burnQ: 0, burning: false, hearth: false };
+  let key = '', lastMode = null, grace = FALL_GRACE_S, lastVUp = 0, wasOnGround = true, fromFlight = false;
+  let lastSave = 0, uiT = 0, scanT = 1, near = { pitQ: 0, pitD: Infinity, pit: null, burnQ: 0, burning: false, hearth: false };
   const prevPos = new THREE.Vector3(), tmp = new THREE.Vector3(), foot = new THREE.Vector3();
   let havePrev = false;
 
@@ -84,6 +85,7 @@ export function installBody(d) {
   survival.pickup = (pos, F) => {
     if (B.resting) { stopRest('You get up from the fire'); return true; }
     if (survival.harvest.findPickable(pos, F) || !survival.isSurvival()) return pick0(pos, F);
+    scan(pos, tmp.copy(pos).normalize().clone());   // fresh: what is near now
     if (recoverPile(pos)) return true;
     if (startRest(pos)) return true;
     if (doForage(pos)) return true;
@@ -184,8 +186,8 @@ export function installBody(d) {
       if (!m.visible) continue;
       // positions are from the moon's centre; the camera sits at the origin
       const pu = tmp.set(p.x, p.y, p.z).normalize();
-      m.position.set(p.x - pos.x, p.y - pos.y, p.z - pos.z).addScaledVector(pu, -1.2);
-      m.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, pu);
+      m.position.set(p.x - pos.x, p.y - pos.y, p.z - pos.z).addScaledVector(pu, -1.42);
+      m.quaternion.setFromUnitVectors(UP, pu);
     }
   }
 
@@ -309,7 +311,7 @@ export function installBody(d) {
     if (k !== key) { key = k; applyMode(fp, mode); if (mode === 'survival') run.setStart(pos); stopRest(); }
     const surv = mode === 'survival';
     const shelter = clamp(io.shelter || 0, 0, 1);
-    if (t0 - scanT > 250) { scanT = t0; scan(pos, U); }
+    scanT += dt; if (scanT >= 0.25) { scanT = 0; scan(pos, U); }   // 4 Hz
 
     // ---- the Heard meter (both modes) ----
     const ws = weatherState(), here = ws && ws.here;
@@ -332,15 +334,19 @@ export function installBody(d) {
     if (surv && io.walking && !B.down) {
       const gdt = dt * (B.resting ? REST_SCALE : (io.timeScale || 1));
       grace = Math.max(0, grace - dt);
-      // falls: the landing speed is the last frame's fall speed
-      if (io.onGround && !wasOnGround && grace <= 0) {
-        const dmg = s.fall(-lastVUp, io.swim);
-        if (dmg > 0) { toast(dmg > 40 ? 'You land hard: something breaks' : 'You land hard'); if (B.resting) stopRest(); }
-      }
       // what you are doing
       let speed = 0;
       if (havePrev) { tmp.copy(pos).sub(prevPos); const up = tmp.dot(U); speed = Math.sqrt(Math.max(0, tmp.lengthSq() - up * up)) / Math.max(dt, 1e-3); }
       if (speed > 30) { speed = 0; grace = FALL_GRACE_S; }                   // a teleport, not a run
+      // falls: the landing speed is the last frame's fall speed (none after flying
+      // until you are down, nor just after a load, a wake or a teleport)
+      if (io.onGround && !wasOnGround) {
+        if (grace <= 0 && !fromFlight) {
+          const dmg = s.fall(-lastVUp, io.swim);
+          if (dmg > 0) { toast(dmg > 40 ? 'You land hard: something breaks' : 'You land hard'); if (B.resting) stopRest(); }
+        }
+        fromFlight = false;
+      }
       const working = io.digHeld && dig.active;
       const kind = io.swim ? 'swim' : working ? (dig.tool && dig.tool.fells ? 'fell' : 'dig') : speed > 2.6 ? 'run' : speed > 0.3 ? 'walk' : 'stand';
       // the air here
@@ -376,6 +382,7 @@ export function installBody(d) {
       for (const w of checkWarnings(s, { feelsLike: B.feelsLike, burning: near.burning }, B.flags)) toast(w.text);
       if (s.health <= 0) collapse(pos);
     } else if (B.resting) stopRest();
+    if (!io.walking) fromFlight = true;
     if (B.down > 0) {
       B.down -= dt;
       const f = $('bodyFade'); if (f) f.style.opacity = String(clamp(1.2 - Math.abs(B.down - 1.5) / 1.5, 0, 1));
