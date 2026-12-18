@@ -96,3 +96,17 @@ Antigravity's iterations 6–14 already did audio, the world map and pins, falle
 - **Crafting** (crafting.js): 17 recipes in the pack drawer (smelting, picks, axe, shovel, gauntlets, lens, the five Ore Focuses). Hot work needs a placed fire pit within 6 m and runs in real time. In Survival a Cant verse whose focus isn't crafted casts with focus `none`.
 - **main.js**: 5 lines (import, install after `new CantSystem`, `window.__survival`, E-key pickup after the door check). Everything else wraps instance methods.
 - **Open**: nothing seen on screen yet; the starter kit still owns the basic tools in Survival; terracing, scene import and summoning are still free in Survival; there is no built-in hearth prefab (the Stone Fire Pit is the heat source).
+
+## 8. Body and one Heard meter (branch claude/body-heard, PR #4, Dec 18)
+- `heard.js` is the one Choir-attention meter, saved per planet (`planet-sim-heard-<fp>`). `gloamFx.heard` and `GloamWell.attention` both read and write it (old attention migrated). Stages come from `choirStage` in cant.js. Fades faster sheltered or by fire; the Wink adds to it under open sky.
+- `body.js` / `bodymath.js` (Survival only): Health, Warmth (core-temperature heat balance), Wet, Fatigue, Hunger, fall damage, rest at a fire pit with E (sets respawn), collapse with a recoverable pile. BODY.md explains the figures. main.js: 4 marked BODY lines.
+
+## 9. Cant costs and Discovery (branch claude/cant-costs, PR #5, Dec 18)
+- `cantcost.js` (pure): body cost of a Verse, local Gloam strength, hearing radius. Paid through `cant.bodyCost` (set by body.js, Survival only).
+- Survival is Discovery mode (8 starter words) via `cant.setMode` from survival.js; Creative keeps all 40. Add word sources with `cant.discoverWord(word, source)`; listen with `cant.onWordDiscovered`.
+- Verse strength scales with the local Gloam; new GloamStore (raw gloamstone + Gloamstone Focus). Creatures react at cast time; factions can hook `cant.onVerseHeard(fn)`. CANT.md section 9.
+
+## 10. The first hour (branch claude/first-hour, PR #6, Dec 18)
+- `firsthour.js`, `firsthourmath.js`, `firsthour.text.js` (all text, easy to edit), FIRSTHOUR.md. A Warden waystation placed once per planet 40-120 m from the river-bank spawn: cold hearth (first respawn), cache, Founder Seal (teaches SOFT), three pages, and a Survival-only checklist.
+- Authored objects use `fh:` ids: the builder can't delete or undo them and they are not saved as player builds. New prefabs `warden_ash_ring`, `warden_fire_pit`, `founder_seal` (category 'Authored'); buildcost.table.js regenerated.
+- main.js: 2 marked FIRST HOUR lines. Nothing in sections 8-10 has been seen in a browser yet.
