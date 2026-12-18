@@ -80,8 +80,16 @@ export const BASIC_TOOLS = [
   { id: 'stone_axe',  key: '4', name: 'Stone Axe', fells: true, rate: 0.35, base: 'axe' },
   { id: 'wood_spade', key: '2', name: 'Wooden Spade', digAs: 'shovel', rate: 0.55, base: 'shovel' },
 ];
+// CREATURES (creaturehunt.js, CREATURES.md): kit for the hunting loop, made by
+// crafting and worn or carried (no keys; shown under the pack list):
+//   - Stone Knife: a knapped flake with a sharp edge, for butchering and skinning;
+//   - Hide Cloak: a rawhide cloak over the usual clothes, +0.8 clo (bodymath.js).
+export const HUNT_GEAR = [
+  { id: 'stone_knife', name: 'Stone Knife', gear: true, info: 'a sharp flake: butcher a carcass quickly, take its hide' },
+  { id: 'hide_cloak', name: 'Hide Cloak', gear: true, info: 'worn over your clothes: warmer (+0.8 clo)' },
+];
 // everything the pack can hold, and the starter set (crafting is not built yet)
-export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR, ...BASIC_TOOLS];
+export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR, ...BASIC_TOOLS, ...HUNT_GEAR];
 export const STARTER_KIT = ['hands', 'shovel', 'pickaxe', 'iron_pick', 'axe', 'rite'];
 export const toolById = (id) => EQUIPMENT.find((t) => t.id === id) || TOOLS.find((t) => t.id === id) || null;
 export const pickById = (id) => PICKS.find((t) => t.id === id) || null;

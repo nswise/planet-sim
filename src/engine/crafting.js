@@ -57,6 +57,8 @@ export const CRAFT_SOURCES = {
   tidal: ids('tidal crystal'),
   glass: ids('glass'),
   mushrooms: ids('mushrooms'),        // BODY: food (bodymath.js FOODS)
+  hide: ids('hide'),                  // CREATURES: from a butchered stag or wolf (creaturehunt.js)
+  meat: ids('raw meat'),
 };
 // fuel, as kg of charcoal per kg of each
 export const FUEL = [['coal', 1], ['peat', 0.45], ['timber', 0.2]];
@@ -64,6 +66,7 @@ export const MAT_LABEL = {
   timber: 'timber', stone: 'stone', iron: 'iron', steel: 'steel', ironore: 'iron ore', stariron: 'star-iron',
   orichalcum: 'orichalcum', gloamstone: 'gloamstone', amber: 'blood amber', dsilver: 'drowned silver',
   sand: 'sand', tidal: 'tidal crystal', glass: 'glass', mushrooms: 'mushrooms',
+  hide: 'hide', meat: 'raw meat',
 };
 
 // out: { gear: id } | { item: { id, name, kind, kg } } | { focus: id, kg }
@@ -88,6 +91,15 @@ export const RECIPES = [
   // chalked sigils on a struck stone, sealed with a bead of blood amber.
   { id: 'rite', name: 'Earth Rite (sigil stone)', out: { gear: 'rite' }, in: [['stone', 0.5], ['amber', 0.05]], min: 30 },
   { id: 'roast_mushrooms', name: 'Roast mushrooms', out: { item: { id: 'roast mushrooms', name: 'Roast mushrooms', kind: 'food', kg: 0.25 } }, in: [['mushrooms', 0.3]], fuel: 0.1, heat: true, min: 5 },
+  // CREATURES (CREATURES.md): the hunting loop. A usable flake is struck from a
+  // flint or chert core in minutes (knapping experiments); a few hundred grams
+  // of stone are spent with the waste. A rawhide cloak: a fresh hide scraped,
+  // dried and worked soft (real hide-working takes days of drying; compressed
+  // here, as all crafting is). Roasting meat: ~30 % of its mass is water lost
+  // (USDA: 120 -> 158 kcal/100 g), so 0.35 kg raw gives 0.27 kg roast.
+  { id: 'stone_knife', name: 'Stone Knife (knapped)', out: { gear: 'stone_knife' }, in: [['stone', 0.4]], min: 6 },
+  { id: 'hide_cloak', name: 'Hide Cloak', out: { gear: 'hide_cloak' }, in: [['hide', 3]], needs: ['stone_knife'], min: 40 },
+  { id: 'roast_meat', name: 'Roast meat', out: { item: { id: 'roast meat', name: 'Roast meat', kind: 'food', kg: 0.27 } }, in: [['meat', 0.35]], fuel: 0.15, heat: true, min: 6 },
   { id: 'axe', name: 'Woodcutter Axe', out: { gear: 'axe' }, in: [['iron', 1.5], ['timber', 1]], fuel: 1.5, heat: true, min: 45 },
   { id: 'shovel', name: 'Iron Shovel', out: { gear: 'shovel' }, in: [['iron', 2], ['timber', 1.2]], fuel: 1.5, heat: true, min: 40 },
   { id: 'gauntlets', name: 'Warded Gauntlets', out: { gear: 'gauntlets' }, in: [['iron', 1.5], ['dsilver', 0.2]], fuel: 1, heat: true, min: 90 },
@@ -170,7 +182,7 @@ export class Crafter {
     if (!r) return 'unknown recipe';
     if (ctx.creative) return '';
     if (this.job) return 'busy with another job';
-    for (const g of r.needs || []) if (!this.pack.owns(g)) return `needs ${g === 'gauntlets' ? 'Warded Gauntlets' : g}`;
+    for (const g of r.needs || []) if (!this.pack.owns(g)) return `needs ${g === 'gauntlets' ? 'Warded Gauntlets' : g === 'stone_knife' ? 'a Stone Knife' : g}`;
     const plan = planCraft(this.pack.items, r);
     if (!plan.ok) return 'short ' + Object.entries(plan.short).map(([m, kg]) => `${kg < 1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg'} ${m === 'fuel' ? 'fuel (charcoal)' : MAT_LABEL[m] || m}`).join(', ');
     return '';

@@ -13,6 +13,8 @@ import { R } from './planet.js';
 import { transportHeading, yawHeading } from './physics.js';
 import { CREATURE_SPECS, desiredPopulation, chooseBehavior } from './creaturemath.js';
 import { verseAlarmBehavior } from './cantcost.js'; // CANT COSTS hook: creatures that heard a Verse (cantfx.js)
+import { CreatureMinds } from './creaturemind.js'; // CREATURES step 3: senses, awareness, reactions (CREATURES.md)
+import { NOISE_DB, ambientDb } from './creaturesense.js';
 
 const loader = new GLTFLoader();
 const CACHE = new Map(); // id -> { scene, clips }
@@ -115,6 +117,39 @@ export class LivingWorld {
     this.nextUid = 1;
     this._tick = 0;
     if (scene && scene.userData && scene.userData.skyEnvMap) _envMapRef = scene.userData.skyEnvMap;
+    // CREATURES step 3 (creaturemind.js): each creature's senses and mind. creaturehunt.js
+    // fills this.extra each frame (wind, light, noise, fires, the body...) and handles
+    // bites, kills and carcasses; without it the minds still run on what update() gets.
+    this.minds = new CreatureMinds();
+    this.minds.onCall = (id, d) => { if (this.onCall) this.onCall(id, d); };
+    this.extra = null;
+    this._mctx = { agents: this.agents };
+  }
+
+  // CREATURES hook for factions (step 4): fn(ev) when a creature becomes alert or
+  // reacts to you; ev = { agent, from, to, cause, dist, player, reaction } and fn may
+  // change ev.reaction. Returns an unsubscribe. (The Cant's hook is cant.onVerseHeard.)
+  onCreatureAlert(fn) { return this.minds.onCreatureAlert(fn); }
+
+  // The minds' frame context: what update() was given, plus this.extra.
+  _mindCtx(args) {
+    const c = this._mctx;
+    c.now = (c.now || 0) + args.dt; c.dt = args.dt;
+    c.player = args.pos; c.U = args.U; c.agents = this.agents;
+    const sd = args.sunDot ?? 0.4;
+    c.sunDot = sd;
+    c.night = sd < -0.04;
+    c.wink = (args.eclipseRed || 0) > 0.25;
+    c.light = Math.max(0.12, Math.min(1, (sd + 0.1) / 0.25)) * (1 - 0.7 * (args.eclipseRed || 0));
+    c.running = !!args.running && !!args.walking;
+    c.moving = c.running || !!args.walking;
+    c.noiseDb = c.running ? NOISE_DB.run : c.moving ? NOISE_DB.walk : NOISE_DB.still;
+    c.ambient = ambientDb(0, 0);
+    c.windSpeed = 0; c.wind = c.wind || { x: 0, y: 0, z: 0 };
+    c.choirTier = (args.heard || 0) > 0.5 ? 3 : (args.heard || 0) > 0.25 ? 2 : (args.heard || 0) > 0.05 ? 1 : 0;
+    c.impacts = null;
+    if (this.extra) Object.assign(c, this.extra);
+    return c;
   }
 
   clear() {
@@ -292,7 +327,7 @@ export class LivingWorld {
 
       const counts = {};
       for (const k of Object.keys(CREATURE_SPECS)) counts[k] = 0;
-      for (const a of this.agents) counts[a.id] = (counts[a.id] || 0) + 1;
+      for (const a of this.agents) if (!a.dead) counts[a.id] = (counts[a.id] || 0) + 1; // CREATURES: carcasses do not count
 
       for (const id of Object.keys(target)) {
         if ((counts[id] || 0) < target[id]) {
@@ -303,6 +338,7 @@ export class LivingWorld {
 
     // 2. Step each living agent: AI steering, full-sphere motion, grounding, skeletal animation
     this._tick++;
+    this.minds.beginFrame(this._mindCtx(arguments[0])); // CREATURES step 3: the minds' frame (creaturemind.js)
     let closestCall = null;
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
@@ -312,6 +348,8 @@ export class LivingWorld {
         this.agents.splice(i, 1);
         continue;
       }
+
+      if (a.dead) { this._drawDead(a, pos, dist); continue; } // CREATURES: a carcass lies still (creaturehunt.js)
 
       a.phase += dt;
       a.stateTimer -= dt;
@@ -339,7 +377,9 @@ export class LivingWorld {
       }
 
       // CANT COSTS hook (see cantcost.js): a Verse heard lately (flee / turn and watch / come) comes first
-      const beh = verseAlarmBehavior(a, { distToPlayer: dist, playerLookingAt, dt }) || chooseBehavior(a, {
+      const beh = verseAlarmBehavior(a, { distToPlayer: dist, playerLookingAt, dt })
+        || this.minds.behavior(a, { dist, lookingAt: playerLookingAt, nearFireDist, expired }) // CREATURES step 3: senses and moods (creaturemind.js)
+        || chooseBehavior(a, {
         distToPlayer: dist,
         playerLookingAt,
         playerRunning: !!running,
@@ -461,10 +501,34 @@ export class LivingWorld {
     }
   }
 
+  // CREATURES: a carcass lies on its side where it fell; it keeps its place as the world moves.
+  _drawDead(a, pos, dist) {
+    if (!a._deadPosed && a.loaded) {
+      a._deadPosed = true;
+      if (a.mixer) a.mixer.stopAllAction();
+      _U.copy(a.pos).normalize();
+      _X.crossVectors(_U, a.H).normalize();
+      _m4.makeBasis(_X, _U, a.H);
+      a.group.quaternion.setFromRotationMatrix(_m4);
+      a.group.rotateZ(Math.PI / 2);
+      a.deadLift = a.spec.radius * a.scale * 0.5;   // lying on its side: lift it out of the ground
+    }
+    if (!a._deadPosed) {
+      _U.copy(a.pos).normalize();
+      _X.crossVectors(_U, a.H).normalize();
+      _m4.makeBasis(_X, _U, a.H);
+      a.group.quaternion.setFromRotationMatrix(_m4);
+    }
+    a.group.position.copy(a.pos).sub(pos);
+    if (a.deadLift) a.group.position.addScaledVector(_U.copy(a.pos).normalize(), a.deadLift);
+    const vis = dist < 125;
+    if (a.group.visible !== vis) a.group.visible = vis;
+  }
+
   hudSummary() {
     if (!this.agents.length) return '';
     const by = {};
-    for (const a of this.agents) by[a.id] = (by[a.id] || 0) + 1;
+    for (const a of this.agents) if (!a.dead) by[a.id] = (by[a.id] || 0) + 1;
     const parts = [];
     for (const [id, n] of Object.entries(by)) {
       const nm = CREATURE_SPECS[id]?.name || id;

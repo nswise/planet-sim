@@ -98,7 +98,19 @@ export const FOODS = {
   'roast mushrooms': { name: 'Roast mushrooms', kcalPerKg: 360, portion: 0.25 },
   'hazelnuts':       { name: 'Hazelnuts', kcalPerKg: 6300, portion: 0.1 },
   'trail ration':    { name: 'Trail ration', kcalPerKg: 3600, portion: 0.5 },
+  // CREATURES (creaturehunt.js): meat from a carcass. USDA FoodData Central,
+  // game meat, deer: raw 120 kcal/100 g, roasted 158 kcal/100 g (roasting
+  // drives off water). Raw meat yields less of its energy (cooking raises the
+  // net energy of meat: Carmody et al. 2011, PNAS) and may upset the gut
+  // (creaturemind.js RAW_MEAT).
+  'raw meat':        { name: 'Raw meat', kcalPerKg: 1200, portion: 0.3, raw: 0.75, note: 'better and safer roasted by a fire' },
+  'roast meat':      { name: 'Roast meat', kcalPerKg: 1580, portion: 0.25 },
 };
+// CREATURES: a hide cloak worn over the usual outdoor clothes. ISO 9920 /
+// ASHRAE 55 garment tables put a heavy coat or cloak at ~0.6-0.9 clo; we take 0.8.
+export const HIDE_CLOAK_CLO = 0.8;
+// The clothing worn (clo) for gear owned (a Set or anything with has()).
+export const wornClo = (gear) => BODY.CLO + (gear && gear.has && gear.has('hide_cloak') ? HIDE_CLOAK_CLO : 0);
 export const isFood = (id) => Object.prototype.hasOwnProperty.call(FOODS, id);
 // Food points from eating kg of a food.
 export function foodPoints(id, kg) {
@@ -164,6 +176,7 @@ export function metabolicW(a = {}) {
 
 // ---------- the heat balance ----------
 // env: { T (air C), wind (m/s at body height), shelter 0..1, inWater, waterT, fireQ (W/m2 incident), rain (mm/h), snow 0..1 }
+//      clo: clothing worn (default BODY.CLO; wornClo() adds a hide cloak)
 // s: { core (C), wet 0..1 }; M: metabolic W.
 // Returns { net, metab, shiver, dry, resp, evap, water, fire, dryRate (/h), wetRate (/h) }.
 export function heatBalance(env, s, M) {
@@ -185,12 +198,12 @@ export function heatBalance(env, s, M) {
   if (env.inWater) {
     const Tw = env.waterT === undefined ? waterTempC(T) : env.waterT;
     const Rt = env.still ? BODY.TISSUE_R : BODY.TISSUE_R_SWIM;
-    water = A * (s.core - Tw) / (Rt + clothingR(BODY.CLO, 1) * 0.15);
+    water = A * (s.core - Tw) / (Rt + clothingR(env.clo || BODY.CLO, 1) * 0.15);   // CREATURES: env.clo (a hide cloak)
     water = Math.max(0, water);
   } else {
     const v = env.wind || 0;
     const Ra = 1 / (convectiveH(v) + BODY.H_RAD);
-    dry = A * (Tskin - T) / (clothingR(BODY.CLO, s.wet) + Ra);
+    dry = A * (Tskin - T) / (clothingR(env.clo || BODY.CLO, s.wet) + Ra);
     // wet clothing dries by evaporation, and some of that heat comes from you
     // (the rest from the air, the wind and the fire)
     const dr = dryRate(env, s.wet);

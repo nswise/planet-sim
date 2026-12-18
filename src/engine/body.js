@@ -27,7 +27,7 @@
 
 import * as THREE from 'three';
 import { BodyRun, BODY, REST_SCALE, FOODS, isFood, foodPoints, windChillC, airTempFallback, caveTempC, waterTempC,
-  fireFlux, checkWarnings, pileKg, forage, forageKey, forageLeft } from './bodymath.js';
+  fireFlux, checkWarnings, pileKg, forage, forageKey, forageLeft, wornClo } from './bodymath.js';
 import { heardMeter, stageEffects, winkExposure, watchedShare } from './heard.js';
 import { choirStage } from './cant.js';
 import { setGazeBias, getGazeBias, eyeGaze } from './giantlook.js';
@@ -163,7 +163,7 @@ export function installBody(d) {
       b.style.cssText = 'font-size:11px;padding:3px 6px;margin:0 4px 4px 0';
       b.textContent = `Eat ${f.name.toLowerCase()} (+${Math.round(pts)})`;
       b.title = `${fmtMass(kg)}, about ${Math.round(kg * f.kcalPerKg * (f.raw || 1))} kcal${f.note ? ' · ' + f.note : ''}`;
-      b.onclick = () => eat(id);
+      b.onclick = () => B.eat(id);   // CREATURES: B.eat, so creaturehunt.js can wrap it (raw meat)
       box.appendChild(b);
     }
     list.appendChild(box);
@@ -244,7 +244,9 @@ export function installBody(d) {
     }
     if (pr) {
       let txt = '';
+      const ex = B.extraPrompt ? B.extraPrompt(pos) : '';   // CREATURES: e.g. "E: butcher the stag" (creaturehunt.js)
       if (B.resting) txt = 'E: get up';
+      else if (ex) txt = ex;
       else if (run.nearestPile(pos, 2.5)) txt = 'E: gather your dropped things';
       else if (near.pit && near.pitD <= REST_REACH) txt = 'E: rest by the fire';
       pr.textContent = txt;
@@ -370,6 +372,7 @@ export function installBody(d) {
         T, wind, shelter, rain: rate, snow: here ? here.snow || 0 : 0,
         inWater: !!io.swim, waterT: waterTempC(T), still: false,
         fireQ: near.pitQ + near.burnQ, burning: near.burning,
+        clo: wornClo(pack.gear),                                          // CREATURES: a hide cloak adds clo
         eyeTurns: fx.drainHealth || fx.drainWarmth ? { warmth: fx.drainWarmth, health: fx.drainHealth } : null,
       };
       const act = { kind, speed, load: pack.totalKg, resting: !!B.resting, restMul: fx.restMul };
@@ -428,6 +431,17 @@ export function installBody(d) {
   // Returns game seconds to add to the clock this frame (0 unless resting).
   B.timeSkip = (dt, timeScale = 1) => (B.resting ? dt * Math.max(0, REST_SCALE - timeScale) : 0);
   B.isResting = () => !!B.resting;
+  // CREATURES hook (creaturehunt.js): a wolf's bite, raw meat gone bad. Survival only;
+  // Creative takes no harm. Returns the Health taken.
+  B.hurt = (pts, msg, fatigue = 0) => {
+    if (!survival.isSurvival() || B.down || !(pts > 0)) return 0;
+    s.health = clamp(s.health - pts, 0, 100);
+    if (fatigue > 0) s.fatigue = clamp(s.fatigue + fatigue, 0, 100);
+    run.dirty = true;
+    if (B.resting) stopRest('Something wakes you');
+    if (msg) toast(msg);
+    return pts;
+  };
 
   if (typeof window !== 'undefined') window.__body = B;
   return B;
