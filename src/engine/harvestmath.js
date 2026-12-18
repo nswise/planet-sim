@@ -45,7 +45,7 @@ export function buckSeconds(toolId, d, H, now) {
   const t = toolById(toolId);
   if (!t || !t.fells) return Infinity;
   const per = Math.max(10, AXE_BUCK_30CM_S * ((Math.max(0.05, d) * BOLE_TAPER) / 0.3) ** 2);
-  const mul = (toolId === 'rite' ? getRiteMultiplier() : 1) * buffMul('fell', now);
+  const mul = (toolId === 'rite' ? getRiteMultiplier() : 1) * (t.rate || 1) * buffMul('fell', now);   // BODY: a stone axe is slower
   return (per * buckCuts(H)) / mul;
 }
 const CONIFER = /pine|spruce|fir|cedar|redwood|larch|yew|juniper|cypress|hemlock/i;

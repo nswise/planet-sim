@@ -36,6 +36,7 @@ import { eclipseAt, GIANT_DIST, GIANT_R } from './sky.js';
 import { tidalProxy } from './heat.js';
 import { ORBIT_HOURS, TIDAL_HEAT_W_M2 } from '../environment.js';
 import { hashString, mulberry32, makeNoise3 } from '../noise.js';
+import { HeardMeter, heardWord } from './heard.js';   // BODY: one Heard meter for the Cant and the rites
 
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -193,10 +194,15 @@ export function riteMultiplier(strength) {
 
 // What a person may draw where they stand: a pool that fills with the local
 // strength (POOL units at strength 1, refilled in REFILL_S seconds) and thins
-// where it is drawn. Every unit drawn is heard: `attention` counts them, the
-// seed of a corruption mechanic, kept per planet.
+// where it is drawn. Every unit drawn is heard: `attention` is now an alias of
+// the one Heard meter (heard.js), which the Cant feeds too; it is saved per
+// planet there (an old saved attention is migrated on load).
 export class GloamWell {
-  constructor() { this.pool = 0; this.cap = 0; this.attention = 0; this.fp = null; this.dirty = false; this.lastSave = 0; }
+  constructor(meter = new HeardMeter()) { this.pool = 0; this.cap = 0; this.meter = meter; this.dirty = false; this.lastSave = 0; }
+  get attention() { return this.meter.total; }
+  set attention(v) { this.meter.total = v; this.dirty = true; }
+  get fp() { return this.meter.fp; }
+  set fp(v) { this.meter.fp = v; }
   step(dt, strength) {
     this.cap = GLOAM.POOL * clamp(strength, 0, 1);
     const fill = (GLOAM.POOL / GLOAM.REFILL_S) * clamp(strength, 0, 1);
@@ -204,29 +210,22 @@ export class GloamWell {
     return this.pool;
   }
   get fraction() { return this.cap > 0 ? this.pool / this.cap : 0; }
-  // Draw up to `amount`; returns what was really drawn.
-  draw(amount) {
+  // Draw up to `amount`; returns what was really drawn. opts.heard === false:
+  // drawn quietly (the Cant draws so, then adds its own Audibility).
+  draw(amount, opts) {
     const got = Math.max(0, Math.min(amount, this.pool));
     this.pool -= got;
-    if (got > 0) { this.attention += got; this.dirty = true; }
+    if (got > 0 && !(opts && opts.heard === false)) { this.meter.add(got, 'rite'); this.dirty = true; }
     return got;
   }
-  // per planet, like the pack (pack.js) and the felled trees
-  key(fp) { return `planet-sim-gloam-${fp}`; }
-  load(fp, store = globalThis.localStorage) {
-    this.fp = fp; this.attention = 0; this.dirty = false;
-    try { const s = store && store.getItem(this.key(fp)); if (s) this.attention = Math.max(0, +JSON.parse(s).attention || 0); } catch (e) { /* none saved */ }
-  }
-  save(store = globalThis.localStorage) {
-    if (!this.fp || !store) return;
-    try { store.setItem(this.key(this.fp), JSON.stringify({ attention: this.attention })); this.dirty = false; } catch (e) { /* storage full or off */ }
-  }
+  // per planet, like the pack (pack.js) and the felled trees (heard.js keys)
+  key(fp) { return HeardMeter.key(fp); }
+  load(fp, store = globalThis.localStorage) { this.meter.load(fp, store); this.dirty = false; }
+  save(store = globalThis.localStorage) { if (this.meter.save(store)) this.dirty = false; }
 }
 
-// How the Choir regards someone who has drawn `a` units.
-export function attentionWord(a) {
-  return a < 10 ? 'unheard' : a < 60 ? 'a murmur' : a < 240 ? 'the hum' : a < 900 ? 'heard' : 'the Eye turns';
-}
+// How the Choir regards someone who has been heard `a` (cant.js choirStage, in lower case).
+export function attentionWord(a) { return heardWord(a); }
 
 // The way a compass needle points (radians from north, + east) where Gloam
 // pools: it drifts from north towards the Eye (the sub-planetary point, +X).

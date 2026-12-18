@@ -67,8 +67,13 @@ export function eyeOffset(t, seed = 'Talveno') {
   const s = (hashString(seed + ':eye') >>> 0) % 9973;
   const n = noise1(t / EYE_WANDER_H, s) * 2 - 1;                 // -1..1, smooth
   const wobble = 0.06 * Math.sin((TAU * t) / 41) + 0.04 * (noise1(t / 9, s + 5) * 2 - 1);
-  return 1.45 * n * n * n + wobble;
+  return (1.45 * n * n * n + wobble) * (1 - gazeBias);
 }
+// BODY hook (heard.js, body.js): when the Choir has heard you, the Eye turns to
+// track the moon (0 = its own wandering, 1 = full on). Eased by the caller.
+let gazeBias = 0;
+export function setGazeBias(b) { gazeBias = Number.isFinite(b) ? Math.max(0, Math.min(1, b)) : 0; return gazeBias; }
+export const getGazeBias = () => gazeBias;
 // How squarely the Eye faces the moon now (1 = full on, 0 = 90 degrees away
 // or more). A hook for gameplay: LORE.md says tides, quakes and Gloam rise
 // when it does. Nothing uses it yet.

@@ -56,13 +56,14 @@ export const CRAFT_SOURCES = {
   sand: ids('sand'),
   tidal: ids('tidal crystal'),
   glass: ids('glass'),
+  mushrooms: ids('mushrooms'),        // BODY: food (bodymath.js FOODS)
 };
 // fuel, as kg of charcoal per kg of each
 export const FUEL = [['coal', 1], ['peat', 0.45], ['timber', 0.2]];
 export const MAT_LABEL = {
   timber: 'timber', stone: 'stone', iron: 'iron', steel: 'steel', ironore: 'iron ore', stariron: 'star-iron',
   orichalcum: 'orichalcum', gloamstone: 'gloamstone', amber: 'blood amber', dsilver: 'drowned silver',
-  sand: 'sand', tidal: 'tidal crystal', glass: 'glass',
+  sand: 'sand', tidal: 'tidal crystal', glass: 'glass', mushrooms: 'mushrooms',
 };
 
 // out: { gear: id } | { item: { id, name, kind, kg } } | { focus: id, kg }
@@ -77,6 +78,16 @@ export const RECIPES = [
   { id: 'steel_pick', name: 'Steel Pick', out: { gear: 'steel_pick' }, in: [['steel', 2.5], ['timber', 1.5]], fuel: 2, heat: true, min: 75 },
   { id: 'stariron_pick', name: 'Star-iron Pick', out: { gear: 'stariron_pick' }, in: [['stariron', 3], ['timber', 1.5]], fuel: 3, heat: true, min: 90 },
   { id: 'orichalcum_pick', name: 'Orichalcum-edged Pick', out: { gear: 'orichalcum_pick' }, in: [['steel', 2.2], ['orichalcum', 0.6], ['timber', 1.5]], fuel: 3, heat: true, min: 120 },
+  // BODY: the Survival start is bare hands and a stone pick, so the first axe
+  // and spade come from stone and wood (digrates.js BASIC_TOOLS). A hafted
+  // stone axe is a ~1 kg ground head lashed into a ~0.6 kg haft; a fire-
+  // hardened digging spade is carved from ~2 kg of a split log.
+  { id: 'stone_axe', name: 'Stone Axe (lashed)', out: { gear: 'stone_axe' }, in: [['stone', 1.5], ['timber', 0.8]], min: 15 },
+  { id: 'wood_spade', name: 'Wooden Spade (fire-hardened)', out: { gear: 'wood_spade' }, in: [['timber', 2.5]], fuel: 0.3, heat: true, min: 20 },
+  // The Earth Rite (the Gloam's placeholder spell, key 5) is not in the Survival start:
+  // chalked sigils on a struck stone, sealed with a bead of blood amber.
+  { id: 'rite', name: 'Earth Rite (sigil stone)', out: { gear: 'rite' }, in: [['stone', 0.5], ['amber', 0.05]], min: 30 },
+  { id: 'roast_mushrooms', name: 'Roast mushrooms', out: { item: { id: 'roast mushrooms', name: 'Roast mushrooms', kind: 'food', kg: 0.25 } }, in: [['mushrooms', 0.3]], fuel: 0.1, heat: true, min: 5 },
   { id: 'axe', name: 'Woodcutter Axe', out: { gear: 'axe' }, in: [['iron', 1.5], ['timber', 1]], fuel: 1.5, heat: true, min: 45 },
   { id: 'shovel', name: 'Iron Shovel', out: { gear: 'shovel' }, in: [['iron', 2], ['timber', 1.2]], fuel: 1.5, heat: true, min: 40 },
   { id: 'gauntlets', name: 'Warded Gauntlets', out: { gear: 'gauntlets' }, in: [['iron', 1.5], ['dsilver', 0.2]], fuel: 1, heat: true, min: 90 },

@@ -173,8 +173,9 @@ export class CantSystem {
     // Draw Gloam & record Choir Audibility (CANT.md Section 3)
     const focus = FOCUSES[comp.focus] || FOCUSES.none;
     if (gloamFx && typeof gloamFx.draw === 'function') {
-      const drawn = gloamFx.draw(comp.gloamCost * (focus.farSideBattery ? 0.35 : 0.6));
-      // Push exact Paradox Audibility into the Choir attention counter!
+      // BODY (heard.js): drawn quietly, so the Choir hears the Verse's Audibility once, not the draw too
+      const drawn = gloamFx.draw(comp.gloamCost * (focus.farSideBattery ? 0.35 : 0.6), { heard: false });
+      // Push exact Paradox Audibility into the Choir attention counter (gloamFx.heard is the Heard meter)!
       if (gloamFx.heard !== undefined) {
         gloamFx.heard = (gloamFx.heard || 0) + comp.audibilityDelta;
       }

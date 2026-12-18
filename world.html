@@ -119,6 +119,26 @@
     #gloamMeter .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #6a3fc9, #a57cf2 60%, #cfe07a); transition: width 200ms linear; }
     #gloamMeter .pool { position: absolute; left: 0; bottom: 0; height: 2px; width: 0%; background: #efe6ff; opacity: 0.75; }
     #gloamTxt { color: #a99cc8; }
+    /* BODY hook (body.js, BODY.md): the body panel in Survival (five thin bars, the Heard stage), warning toasts, the E prompt, the collapse fade */
+    #bodyHud { display: none; position: fixed; left: 14px; bottom: 14px; width: 176px; padding: 8px 10px 7px; background: rgba(12, 15, 22, 0.66); backdrop-filter: blur(8px); border: 1px solid rgba(205, 184, 145, 0.20); border-radius: 12px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36); font-size: 10px; color: #cdc3ad; pointer-events: none; z-index: 8; }
+    #bodyHud.open { display: block; }
+    #panel.hudHidden ~ #bodyHud { display: none; }
+    #bodyHud .bRow { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+    #bodyHud .bRow span { width: 44px; letter-spacing: 0.04em; color: #a89f8c; }
+    #bodyHud .bBar { flex: 1; height: 3px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+    #bodyHud .bFill { height: 100%; width: 0%; transition: width 400ms linear; }
+    #bodyHud .b_health { background: #c9614f; } #bodyHud .b_warmth { background: linear-gradient(90deg, #6f9fd8, #e0a55a); }
+    #bodyHud .b_wetness { background: #5f8fc2; } #bodyHud .b_fatigue { background: #9a958a; } #bodyHud .b_food { background: #8fae5c; }
+    #bodyHud .bHeard { margin-top: 5px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #8c84a6; }
+    #bodyHud .bHeard[data-tier="2"] { color: #a98fd8; } #bodyHud .bHeard[data-tier="3"] { color: #c08cf0; } #bodyHud .bHeard[data-tier="4"] { color: #e07a9c; }
+    #bodyHud .bInfo { margin-top: 3px; color: #8f897b; line-height: 1.35; }
+    #bodyToast { display: none; position: fixed; left: 50%; bottom: 196px; transform: translateX(-50%); padding: 5px 13px; background: rgba(12, 15, 22, 0.78); backdrop-filter: blur(6px); border: 1px solid rgba(205, 184, 145, 0.30); border-radius: 999px; font-size: 12px; color: #eadfc6; pointer-events: none; z-index: 30; white-space: nowrap; }
+    #bodyToast.open { display: block; }
+    #bodyPrompt { display: none; position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); padding: 5px 12px; background: rgba(18, 22, 30, 0.86); border: 1px solid #d6b272; border-radius: 999px; font-size: 12px; color: #f6e3ba; pointer-events: none; }
+    #bodyPrompt.open { display: block; }
+    #panel.hudHidden ~ #bodyToast, #panel.hudHidden ~ #bodyPrompt { display: none; }
+    #bodyFade { position: fixed; inset: 0; background: #050307; opacity: 0; pointer-events: none; z-index: 50; transition: opacity 120ms linear; }
+    /* end BODY hook */
   </style>
 </head>
 <body>
@@ -146,6 +166,9 @@
   </div>
   <div id="doorPrompt">Press E to open Door</div>
   <div id="cantToast"></div>
+  <!-- BODY hook (body.js): Survival body panel, warning toasts, the E prompt (rest / gather), the collapse fade -->
+  <div id="bodyHud"></div><div id="bodyToast"></div><div id="bodyPrompt"></div><div id="bodyFade"></div>
+  <!-- end BODY hook -->
   <div id="cantModal">
     <div class="cantCard">
       <div class="cantSide">
