@@ -182,11 +182,13 @@ export function installSurvival(d) {
     S.ledger.loadForPlanet(fp);
     S.crafter.loadForPlanet(fp);
     S.harvest.loadForPlanet(fp);
+    if (cant && cant.setMode) cant.setMode(S.mode);   // CANT COSTS hook (see cantcost.js): Survival = Discovery words
     renderModeButtons(); decoratePalette(); renderCraft();
   }
   S.setMode = (m) => {
     S.mode = m === 'survival' ? 'survival' : 'creative';
     if (S.fp) saveMode(S.fp, S.mode);
+    if (cant && cant.setMode) cant.setMode(S.mode);   // CANT COSTS hook (see cantcost.js): Survival = Discovery words
     renderModeButtons(); decoratePalette(); renderCraft();
     dig.toast(S.mode === 'survival'
       ? 'Survival: building and crafting cost what your pack holds; throwing needs a stone'

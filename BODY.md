@@ -76,6 +76,16 @@ Five bars, 0-100: **Health**, **Warmth** (core temperature 35-37 C), **Wet**
 - **Warnings** (toasts, once each with hysteresis): soaked, numb hands,
   shivering, the cold in your bones, hungry, starving, worn out, burning, badly hurt.
 
+## The Cant costs the body (CANT.md "Costs and Discovery")
+
+Each spoken Verse in Survival takes heat out of the core and adds Fatigue
+(`cantcost.js verseBodyCost / payVerseCost`, paid through `cant.bodyCost`, set
+by body.js): units = Gloam cost x (1 + ln(1 + loudness)); 0.25 kJ of core heat
+and 1.1 kJ of work (72 kJ per Fatigue point) per unit. A starter verse -0.013 C
+and +0.2 Fatigue; Star-Call -0.38 C and +6. The Cant never takes the core below
+35.0 C nor Fatigue past 100; what the body cannot pay weakens the Verse (down to
+a quarter), with a toast. Creative costs nothing.
+
 ## E: pile, rest, forage (after doors and stone pickup; no new key)
 
 `survival.pickup` is wrapped: a door (main.js) first, then a stone you look at,
@@ -111,6 +121,7 @@ per planet (`planet-sim-body-<fp>`).
 
 ## Hooks
 
+- body.js `CANT COSTS hook`: sets `cant.bodyCost` (Survival only).
 - main.js (4 lines marked `BODY hook`): the import; `installBody(...)` after
   the Survival install; `hour += body.timeSkip(dt, timeScale)` after the clock
   step; `body.update({...})` after `cant.update`.

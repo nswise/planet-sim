@@ -37,6 +37,7 @@ import { STARTER_KIT, TOOLS } from './digrates.js';
 import { R } from './planet.js';
 import { warmSeason } from './seasons.js';
 import { fmtMass } from './pack.js';
+import { verseBodyCost, payVerseCost } from './cantcost.js';   // CANT COSTS: a spoken Verse costs warmth and fatigue
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const REST_REACH = 3.5;      // m from a fire pit or hearth to rest by it
@@ -79,6 +80,14 @@ export function installBody(d) {
     grace = FALL_GRACE_S;
     pack.save(); run.save();
   }
+
+  // ---------- CANT COSTS hook (see cantcost.js): each spoken Verse costs the body (Survival only) ----------
+  if (cant) cant.bodyCost = (comp) => {
+    if (!survival.isSurvival() || B.down) return null;
+    const r = payVerseCost(s, verseBodyCost(comp));
+    run.dirty = true;
+    return r;
+  };
 
   // ---------- E: pile, rest, forage (after doors and stone pickup) ----------
   const pick0 = survival.pickup;

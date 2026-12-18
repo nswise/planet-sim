@@ -1,11 +1,20 @@
 // The Cant of the Nail — Live 3D Execution Engine, Persistent Grimoire, Active Buffs,
 // Dormant Anchors, Hidden True Idioms, and Escalating Choir Backlash (CANT.md).
+// CANT COSTS (cantcost.js, CANT.md "Costs and Discovery"): each Verse draws the
+// local Gloam (stored Gloam in Gloamstone where it is thin) and its strength
+// follows what it got; in Survival it costs warmth and fatigue (body.js) and the
+// words are found in the world (Discovery); creatures and people within hearing
+// react at cast time (onVerseHeard lets later factions react their own way).
 
 import * as THREE from 'three';
 import { R } from './planet.js';
 import { MineralId, MINERALS } from './minerals.js';
 import { LEXICON, VOICES, FOCUSES, STARTER_WORDS, PRESET_VERSES, compileVerse, choirStage } from './cant.js';
 import { triggerQuake, weatherState } from './weatherhook.js';
+// CANT COSTS (cantcost.js, CANT.md "Costs and Discovery"): body, local Gloam, who hears, discovery
+import { planGloamDraw, verseGloamNeed, ambientGloam, GloamStore, whoHears, applyAlarms,
+  wordsFound, CAST_WORD_SOURCES, WORLD_WORD_SOURCES } from './cantcost.js';
+import { heardMeter } from './heard.js';
 
 const VOICE_HEX = {
   ITHRAX:  0xb48cff,
@@ -25,7 +34,14 @@ export class CantSystem {
     scene.add(this.root);
 
     this.fp = null;
-    this.sandboxAllWords = true; // default true so user can immediately explore all 40 words & 15 idioms (toggleable to Discovery 8-Starter mode!)
+    // CANT COSTS: Creative keeps all 40 words (sandbox); Survival is Discovery (setMode, from survival.js)
+    this.mode = 'creative';
+    this._sandbox = true; // default true so user can immediately explore all 40 words & 15 idioms (toggleable to Discovery 8-Starter mode!)
+    this.store = new GloamStore();        // stored Gloam in the pack's Gloamstone (cantcost.js)
+    this.bodyCost = null;                 // (comp) => { factor, note } | null: set by body.js (Survival)
+    this.verseHeardHandlers = [];         // onVerseHeard(fn): fn(ev) may change ev.heard[i].reaction
+    this.onWordDiscovered = null;         // (word, source) => void
+    this._uiT = 0; this._wordT = 0; this._storeSaveT = 0;
     this.knownWords = new Set(STARTER_WORDS);
     this.grimoire = PRESET_VERSES.map((v) => ({ ...v, clauses: v.clauses.map((c) => ({ ...c, marks: [...(c.marks || [])] })) }));
     this.activeIdx = 0;
@@ -54,8 +70,32 @@ export class CantSystem {
     this.orbGeo = new THREE.SphereGeometry(0.22, 14, 10);
   }
 
+  // ---- CANT COSTS: Discovery in Survival, all words in Creative ----
+  get sandboxAllWords() { return this._sandbox; }
+  set sandboxAllWords(v) {
+    if (this.mode === 'survival' && v) {
+      // in Survival the words are found in the world (the grimoire's mode button cannot open them all)
+      if (this.fp) this._toast('Survival: Cant words are found in the world. Creative mode has all 40.');
+      this._sandbox = false;
+      return;
+    }
+    this._sandbox = !!v;
+  }
+  setMode(mode) {
+    this.mode = mode === 'survival' ? 'survival' : 'creative';
+    this._sandbox = this.mode !== 'survival';   // words already discovered stay known
+  }
+  // Subscribe to Verses being heard; returns an unsubscribe function. ev: { comp, pos,
+  // loud, radius, horrorR, heard: [{ agent, reaction: 'flee'|'wary'|'drawn'|null, dist }] }.
+  onVerseHeard(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this.verseHeardHandlers.push(fn);
+    return () => { this.verseHeardHandlers = this.verseHeardHandlers.filter((f) => f !== fn); };
+  }
+
   loadForPlanet(fp) {
     this.fp = fp;
+    this.store.load(fp);
     if (typeof localStorage === 'undefined' || !fp) return;
     try {
       const raw = JSON.parse(localStorage.getItem('planet-sim-cant-' + fp) || 'null');
@@ -63,7 +103,7 @@ export class CantSystem {
         if (Array.isArray(raw.grimoire) && raw.grimoire.length) this.grimoire = raw.grimoire;
         if (Array.isArray(raw.knownWords)) this.knownWords = new Set([...STARTER_WORDS, ...raw.knownWords]);
         if (typeof raw.activeIdx === 'number') this.activeIdx = Math.max(0, Math.min(this.grimoire.length - 1, raw.activeIdx));
-        if (typeof raw.sandboxAllWords === 'boolean') this.sandboxAllWords = raw.sandboxAllWords;
+        if (typeof raw.sandboxAllWords === 'boolean' && this.mode !== 'survival') this._sandbox = raw.sandboxAllWords;   // CANT COSTS: Survival stays Discovery
       }
     } catch {}
   }
@@ -88,12 +128,17 @@ export class CantSystem {
     return this.sandboxAllWords || this.knownWords.has(w);
   }
 
-  discoverWord(w) {
+  // The hook for learning a word (CANT COSTS: optional source, a callback, returns
+  // true when the word is new). Step 2's hand-made word sources call this.
+  discoverWord(w, source) {
     if (LEXICON[w] && !this.knownWords.has(w)) {
       this.knownWords.add(w);
       this.save();
-      this._toast(`Discovered Cant Word: ${w} (${LEXICON[w].desc})`);
+      this._toast(`Discovered Cant Word: ${w}${source ? ` — ${source}` : ''} (${LEXICON[w].desc})`);
+      if (this.onWordDiscovered) this.onWordDiscovered(w, source || null);
+      return true;
     }
+    return false;
   }
 
   _toast(msg) {
@@ -172,14 +217,24 @@ export class CantSystem {
 
     // Draw Gloam & record Choir Audibility (CANT.md Section 3)
     const focus = FOCUSES[comp.focus] || FOCUSES.none;
+    // CANT COSTS: the Verse draws the local Gloam (and stored Gloam where it is thin);
+    // its strength follows what it got, and the body's share in Survival (body.js)
+    const gs = this._gloamHere();
+    const plan = planGloamDraw({ need: verseGloamNeed(comp, focus.farSideBattery), pool: gs.pool, store: this.store.charge, strength: gs.s });
+    if (plan.fromStore > 0) this.store.spend(plan.fromStore);
+    const bodyRes = typeof this.bodyCost === 'function' ? this.bodyCost(comp) : null;
+    const strength = plan.power * (bodyRes ? bodyRes.factor : 1);
+    comp.gloamPower = +plan.power.toFixed(2);
+    comp.bodyFactor = bodyRes ? +bodyRes.factor.toFixed(2) : 1;
+    comp.strength = +strength.toFixed(2);
+    comp.powerMult = +(comp.powerMult * strength).toFixed(2);
     if (gloamFx && typeof gloamFx.draw === 'function') {
       // BODY (heard.js): drawn quietly, so the Choir hears the Verse's Audibility once, not the draw too
-      const drawn = gloamFx.draw(comp.gloamCost * (focus.farSideBattery ? 0.35 : 0.6), { heard: false });
+      if (plan.fromLocal > 0) gloamFx.draw(plan.fromLocal, { heard: false });
       // Push exact Paradox Audibility into the Choir attention counter (gloamFx.heard is the Heard meter)!
       if (gloamFx.heard !== undefined) {
         gloamFx.heard = (gloamFx.heard || 0) + comp.audibilityDelta;
       }
-      void drawn;
     }
 
     // Voice-matched procedural audio chime
@@ -193,7 +248,7 @@ export class CantSystem {
     const longM = comp.clauses.some((c) => (c.marks || []).includes('LONG'));
     const deep = comp.deepTier;
     const dur = (longM ? 30 : 12) * comp.powerMult;
-    const rad = (wide ? 6.5 : 3.2) * (0.85 + 0.15 * deep);
+    const rad = (wide ? 6.5 : 3.2) * (0.85 + 0.15 * deep) * (0.55 + 0.45 * strength);   // CANT COSTS: weak Verses reach less
     const aimP = this._aimPoint(pos, F, c0.vector === 'BOLT' ? 18 : 6.0);
 
     // Visual casting burst
@@ -208,7 +263,7 @@ export class CantSystem {
       if (id === 'quarry_blast') {
         modifyTerrain(aimP, rad * 0.55, 'subtract', 0);
         if (props && typeof props.dropBoulder === 'function') {
-          for (let k = 0; k < 3; k++) props.dropBoulder(pos.clone().addScaledVector(F, 3 + k * 1.4), F.clone().multiplyScalar(16 + k * 4));
+          for (let k = 0; k < 3; k++) props.dropBoulder(pos.clone().addScaledVector(F, 3 + k * 1.4), F.clone().multiplyScalar((16 + k * 4) * (0.5 + 0.5 * strength)));
         }
       } else if (id === 'founders_span') {
         this.buffs.foundersSpan = Math.max(this.buffs.foundersSpan, dur);
@@ -234,7 +289,7 @@ export class CantSystem {
         modifyTerrain(impactP, 3.8, 'subtract', 0);
         triggerQuake(5.2);
         if (soundscape) soundscape.playQuake(5.2);
-        if (dig && dig.pack && typeof dig.pack.add === 'function') dig.pack.add('star_iron', 18 * deep);
+        if (dig && dig.pack && typeof dig.pack.add === 'function') dig.pack.add('star_iron', 18 * deep * strength);
         this._spawnPulse(impactP, U, 0xff6b35, 11, 1.8);
       } else if (id === 'founders_ear') {
         // Acoustic 4x mineral scan around caster
@@ -337,11 +392,39 @@ export class CantSystem {
       }
     }
 
+    // ---- 4. CANT COSTS: who hears it, what it cost, what it taught ----
+    this._hearVerse(comp, pos, env);
+    if (comp.gloamPower < 0.95) msg += ` · thin Gloam: ${Math.round(comp.gloamPower * 100)}%`;
+    if (bodyRes && bodyRes.paidC > 0.02) msg += ` · body −${bodyRes.paidC.toFixed(2)} °C`;
+    if (bodyRes && bodyRes.note) msg += ` · ${bodyRes.note}`;
     this._toast(msg);
+    if (!this._sandbox) for (const f of wordsFound(CAST_WORD_SOURCES, env, this.knownWords)) this.discoverWord(f.word, f.source);
     return comp;
   }
 
+  // CANT COSTS: the local Gloam where the player stands { s: strength 0..1, pool }.
+  _gloamHere() {
+    const g = this.d.gloamFx;
+    if (!g) return { s: 1, pool: Infinity };
+    const s = Number.isFinite(g.s) ? g.s : (g.here && Number.isFinite(g.here.strength) ? g.here.strength : 1);
+    const pool = g.well && Number.isFinite(g.well.pool) ? g.well.pool : Infinity;
+    return { s, pool };
+  }
+
+  // CANT COSTS: creatures and people within hearing react, once, at cast time.
+  _hearVerse(comp, pos, env) {
+    const lw = this.d.livingWorld;
+    const ev = whoHears(lw ? lw.agents : [], pos, comp, { highWind: env && env.highWind });
+    ev.comp = comp; ev.pos = pos.clone();
+    for (const fn of this.verseHeardHandlers) { try { fn(ev); } catch (e) { console.warn('onVerseHeard', e); } }
+    applyAlarms(ev, pos);
+    this.lastHeardBy = ev;
+    return ev;
+  }
+
   update({ pos, U, F, dt, walking }) {
+    // 0. CANT COSTS: charge stored Gloam, find words in the world (1 Hz), the grimoire's Gloam line (4 Hz)
+    this._costsFrame(dt);
     // 1. Expanding burst rings
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const p = this.pulses[i];
@@ -416,3 +499,35 @@ export class CantSystem {
     }
   }
 }
+
+// ---- CANT COSTS: per-frame upkeep (cheap: a few multiplies a frame, the rest at 1-4 Hz) ----
+CantSystem.prototype._costsFrame = function (dt) {
+  const pack = this.d.dig && this.d.dig.pack;
+  const gs = this._gloamHere();
+  if (pack && typeof pack.kgOf === 'function') this.store.step(dt, gs.s, pack.kgOf('gloamstone'), pack.kgOf('focus gloamstone'));
+  this._storeSaveT += dt;
+  if (this.store.dirty && this._storeSaveT > 5) { this._storeSaveT = 0; this.store.save(); }
+  this._wordT += dt;
+  if (this._wordT >= 1) {
+    this._wordT = 0;
+    if (!this._sandbox && this.fp) {
+      const ctx = { heard: heardMeter.total, packKg: (id) => (pack && pack.kgOf ? pack.kgOf(id) : 0) };
+      for (const f of wordsFound(WORLD_WORD_SOURCES, ctx, this.knownWords)) this.discoverWord(f.word, f.source);
+    }
+  }
+  this._uiT += dt;
+  if (this._uiT >= 0.25 && typeof document !== 'undefined') {
+    this._uiT = 0;
+    const modal = document.getElementById('cantModal');
+    const el = document.getElementById('cantGloamLine');
+    if (el && modal && modal.classList.contains('open')) {
+      const amb = ambientGloam(gs.s);
+      const word = amb >= 0.999 ? 'full' : amb >= 0.6 ? 'thinning' : 'thin';
+      const store = this.store.cap > 0.5 ? ` · stored ${Math.round(this.store.charge)}/${Math.round(this.store.cap)} in Gloamstone` : '';
+      const t = `Gloam here: ${gs.s.toFixed(2)} (${word}) · Verses here speak at ${Math.round(Math.max(0.2, amb) * 100)}%${store ? store + ' (spent first where thin)' : ''}`
+        + ` · Words: ${this._sandbox ? 'all 40 (Creative)' : this.knownWords.size + '/40 (Discovery)'}`
+        + (this.mode === 'survival' ? ' · Survival: Verses cost warmth and fatigue' : '');
+      if (el.textContent !== t) el.textContent = t;
+    }
+  }
+};

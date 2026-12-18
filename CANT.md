@@ -334,3 +334,58 @@ The game never lists these in a spellbook. Each idiom is strictly valid under th
 * Coincidental Trick: None (always Vulgar on the Watched Hemisphere; safe only if cast from under a cave mouth or roofed tower).  
 * Discovery Clue: Whispered directly into the player's audio channel (U) if you stand still while a flock of Ravens circles overhead at Hum corruption or higher.
 
+
+# **9\. Costs and Discovery**
+
+Code: `src/engine/cantcost.js` (pure, `tests/cantcost.test.mjs`), applied by `cantfx.js` at cast time; the body's share is paid by `body.js`, creatures react through one hook in `creatures.js`, the mode comes from `survival.js`. The Cant above is unchanged: these are costs and reasons to travel, not new rules of grammar.
+
+## The body pays (Survival only)
+
+Every spoken Verse takes warmth out of the speaker's core and leaves them tired, by its Gloam cost and its own loudness (its Audibility before the place's exposure, so the same Verse costs the same body under the Eye and on the Far Side):
+
+```
+units   = gloamCost x (1 + ln(1 + loudness))
+core   -= 0.25 kJ x units / 260 kJ per K      (BODY.md: 75 kg, 3.47 kJ/kg/K)
+fatigue += 1.1 kJ x units / 72 kJ per point   (BODY.md: pts/h = (M - 150 W) / 20)
+```
+
+| Verse | Core | Fatigue |
+| :---- | :---- | :---- |
+| WAKE LIGHT SELF (starter, Coincidental) | -0.013 C | +0.2 |
+| Quarryman's Whisper (REND STONE TOUCH DEEP) | -0.07 C | +1.1 |
+| Gale-Sled (Vulgar) | -0.14 C | +2.2 |
+| Star-Call (Extreme Vulgar) | -0.38 C (like ~9 min in 10 C water) | +6 (some five minutes of hard running) |
+
+Creative costs nothing. **When the body is spent** the Verse still goes off, but the Cant never takes the core below 35.0 C or Fatigue past 100: whatever share of the cost the body cannot pay, the Verse loses (down to a quarter of its strength). The toast says so: "cold: the Verse comes out thin", or below 60 % "your voice cracks: too cold / worn to carry the Verse". No dice: rest by a fire and the full Verse comes back.
+
+## The Verse draws the local Gloam (both modes)
+
+A Verse draws 0.6 x its Gloam cost (0.35 with a Gloamstone focus) from the local Gloam well (gloam.js: 30 units x the local strength, refilling in 45 s) and from **stored Gloam**. Local Gloam counts at `strength / 0.45` (at most 1): typical Watched ground (~0.55) is full; the Far Side (~0.12-0.2) gives 30-45 %. Stored Gloam always counts in full. Where the local Gloam is thinner than full the store is spent first; elsewhere it only tops up a drained well. **Strength = what the Verse got / what it needed, never below 20 %.** It scales the Verse's power (durations, pushes), its radius (`0.55 + 0.45 x strength`), the Quarry Blast's boulders and Star-Call's iron. Spamming Verses in one spot drains the well, so they thin out there too. The Audibility is not reduced: a weak Verse is heard as loudly.
+
+**The store**: raw gloamstone in the pack holds up to 60 units (60 x (1 - e^-kg): a handful of crystal ~38), the crafted Gloamstone Focus 30 more. It charges quietly from thick Gloam (0.25 units/s at strength >= 0.55, nothing below 0.3), so you charge it on the Watched Hemisphere and carry it to the Far Side; it is saved per planet (`planet-sim-gloamstore-<fp>`). Lose the stone and you lose its charge.
+
+The grimoire (C) shows the local Gloam, what a Verse speaks at here, the stored charge and the words known (one marked line under the preview). The Gloam meter at the bottom of the HUD still shows the local strength.
+
+## Others hear you cast (both modes)
+
+At cast time (no per-frame scans), every creature and person in the living world is checked once against two radii:
+- **ears**: the Verse as a voice of 50 dB(A) for loudness 1, +10 dB per tenfold (speech ~50-60 dB at 1 m, raised ~70, a shout ~80-88: Pearsons et al. 1977), falling off as the inverse square to 30 dB of still woods (45 dB in a gale): **10 m x sqrt(loudness)**, 4..220 m. A starter verse: 10 m; Gale-Sled: 57 m; Star-Call: 143 m;
+- **the Choir's ear** (horrors only): 15 m x sqrt(Audibility), 6..260 m, so they hear far under the Eye and little on the Far Side.
+
+| Who | Reaction (for 6 + 2 sqrt(loudness) s, at most 40 s) |
+| :---- | :---- |
+| Animals (ravens, stags, wolves, trout) | flee |
+| People (pilgrims, wardens, scribes, races) | stop and turn to watch you; a loud **Vulgar** Verse within a third of the radius makes them flee |
+| Monsters (orcs, trolls, wights...) | stop and watch you |
+| Horrors | walk to where the Verse was spoken (a watched Choir Stalker still freezes) |
+
+**Hook for factions**: `cant.onVerseHeard(fn)` (returns an unsubscribe). `fn(ev)` gets `{ comp, pos, loud, radius, horrorR, heard: [{ agent, reaction, dist }] }` before the reactions are applied and may change any `reaction` ('flee', 'wary', 'drawn', or null to ignore). `cant.lastHeardBy` keeps the last event.
+
+## Discovery
+
+**Creative** keeps all 40 words (sandbox). **Survival** is Discovery: the 8 starter words, plus every word already found (switching modes never wipes them); in Survival the grimoire's mode button cannot open all 40. For now words are found by:
+- speaking any Verse beside the thing: **EMBER** by a fire, **WIND** in a gale (10 m/s+), **WATER** by water or snow, **ANCHOR** at a Ritual Altar;
+- the Choir's whispers (as the lexicon says): **FLESH** at A Murmur, **DREAD** at The Hum, **HOLLOW** at Heard;
+- carrying a mined mythical ore (star-iron, orichalcum, gloamstone, blood amber, drowned silver): **VEIN**.
+
+**Hook for hand-made sources (step 2)**: `cant.discoverWord(word, source)` learns a word (returns true if it was new, toasts it with the source, saves it, and calls `cant.onWordDiscovered(word, source)` if set). Founder monoliths, ruins and hermits should call it.
