@@ -24,6 +24,7 @@ import { activity as auroraActivity } from './aurora.js';
 import { weatherState } from './weatherhook.js';
 import { setRiteMultiplier } from './digrates.js';
 import { findThermalVents } from './geysermath.js';
+import { heardMeter, heardNorm, stageEffects } from './heard.js';   // BODY: the one Heard meter (heard.js)
 
 const N_MOTES = 3000, BOX = 64;                  // motes, and the box they wrap in (m)
 const N_RIB = 24, SEG = 48, BOX_R = 220;         // ribbons, segments each, their box (m)
@@ -168,7 +169,10 @@ export class GloamFx {
     this.seed = null;
     this.here = { strength: 0, dir: [1, 0, 0], speed: 0, surge: 0, field: 0, pool: 0, parts: {} };
     this.s = 0; this.vis = 0; this.bright = 0;
-    this.well = new GloamWell();
+    this.well = new GloamWell(heardMeter);   // BODY: attention is the shared Heard meter
+    // BODY: what the living world reads (main.js passes last.heard to creatures.js, 0..1);
+    // value is left at 0 as before (nothing fed it): an owner's choice to wire.
+    this.last = { value: 0, heard: 0 };
     this.riteMul = GLOAM.RITE_MIN;
     this.enabled = true;
     try { this.enabled = (globalThis.localStorage && localStorage.getItem(PREF_KEY)) !== 'off'; } catch (e) { /* default on */ }
@@ -241,7 +245,10 @@ export class GloamFx {
     const b = this.$('gloamBtn'); if (b) b.classList.toggle('active', this.enabled);
     try { localStorage.setItem(PREF_KEY, this.enabled ? 'on' : 'off'); } catch (e) { /* no storage */ }
   }
-  draw(amount) { return this.well.draw(amount); }
+  draw(amount, opts) { return this.well.draw(amount, opts); }
+  // BODY: the Cant's counter (cantfx.js reads and adds to gloamFx.heard) is the Heard meter
+  get heard() { return heardMeter.total; }
+  set heard(v) { const add = (+v || 0) - heardMeter.total; if (add > 0) heardMeter.add(add, 'cant'); else heardMeter.total = v; }
 
   // ctx: { pos, U, N, E, dt, sunDir, alt, cave, digHeld, keys, frameNo, t (optional game hours) }
   update(ctx) {
@@ -274,14 +281,17 @@ export class GloamFx {
     if (working) this.draw(GLOAM.RITE_DRAW_PER_S * dt);
     this.riteMul = riteMultiplier(this.s * (GLOAM.RITE_FLOOR + (1 - GLOAM.RITE_FLOOR) * this.well.fraction));   // a drained pool weakens it
     setRiteMultiplier(this.riteMul);
-    if (this.well.dirty && performance.now() - this.lastSave > 5000) { this.well.save(); this.lastSave = performance.now(); }
+    if ((this.well.dirty || heardMeter.dirty) && performance.now() - this.lastSave > 5000) { this.well.save(); this.lastSave = performance.now(); }
+    // BODY: the Heard stage's small effects (heard.js stageEffects): compass drift, vignette, creatures
+    const hfx = stageEffects(heardMeter.total);
+    this.last.heard = heardNorm(heardMeter.total);
     // ---------- violet flames where it pools ----------
     if (this.d.fire) this.d.fire.gloamViolet = H.pool * clamp(this.s / 0.7, 0, 1);
     // ---------- the compass needle drifts towards the Eye ----------
     const ex = 1 - U.x * U.x, ey = -U.x * U.y, ez = -U.x * U.z;      // +X along the ground
     const eyeBear = Math.atan2(ex * E.x + ey * E.y + ez * E.z, ex * N.x + ey * N.y + ez * N.z);
     const wob = 0.12 * Math.sin(performance.now() / 1000 * 0.9) * (0.5 + H.surge);
-    this.needle = compassDrift(eyeBear, H.pool, wob);
+    this.needle = compassDrift(eyeBear, Math.max(H.pool, hfx.drift), wob);
     // ---------- motes and ribbons ----------
     const show = this.enabled && this.bright > 0.004;
     const realT = (performance.now() / 1000) % 3600;
@@ -305,7 +315,7 @@ export class GloamFx {
       mu.uScale.value = hpx / (2 * Math.tan((65 * Math.PI) / 360));
     } else { this.motes.visible = false; this.ribbons.visible = false; }
     // the screen: only when it is strong, and kept faint
-    const scr = this.enabled ? sstep(0.6, 0.92, this.s) * (0.35 + 0.65 * this.vis) * altF : 0;
+    const scr = Math.max(this.enabled ? sstep(0.6, 0.92, this.s) * (0.35 + 0.65 * this.vis) * altF : 0, hfx.vignette);   // BODY: the Hum darkens the edges
     this.screen.visible = scr > 0.01;
     if (this.screen.visible) {
       const asp = typeof innerWidth !== 'undefined' ? innerWidth / Math.max(1, innerHeight) : 1.6;
@@ -346,8 +356,8 @@ export class GloamFx {
 
   // the minimap's Gloam needle: north, drifting towards the Eye where Gloam pools
   drawNeedle(ctx, S, cx, cy, rad) {
-    const p = this.here.pool;
-    if (!(this.s > 0.02)) return;
+    const p = Math.max(this.here.pool, stageEffects(heardMeter.total).drift);   // BODY: heard drifts it too
+    if (!(this.s > 0.02) && !(p > 0)) return;
     const a = this.needle, r1 = rad - 3, r0 = rad - 15;
     const x1 = cx + Math.sin(a) * r1, y1 = cy - Math.cos(a) * r1, x0 = cx + Math.sin(a) * r0, y0 = cy - Math.cos(a) * r0;
     ctx.save();

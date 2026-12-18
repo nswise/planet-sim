@@ -35,6 +35,7 @@ import {
   setDigSpeedMultiplier, getDigSpeedMultiplier, addDigBuff, removeDigBuff, buffMul,
   PICKS, GEAR, pickById, needsGauntlets, chipRateM3h, baseDigRate,
   getRiteMultiplier, // GLOAM hook: the rite's strength follows the local Gloam
+  BASIC_TOOLS, // BODY: the Stone Axe and the Wooden Spade
 } from './digrates.js';
 import { Pack, fmtMass, CARRY_COMFORT_KG } from './pack.js';
 import { OUTCROP, outcropLedger, outcropVolume, chipVolume } from './outcrops.js';   // ORES
@@ -112,6 +113,8 @@ export class DigController {
     if (!t) return;
     // ORES: key 3 (and the Stone Pickaxe button) takes the pick chosen in the drawer
     if (t.id === 'pickaxe' && typeof idOrIdx === 'number') t = pickById(this.pickId) || this.bestPick();
+    // BODY: keys 2 and 4 take the Wooden Spade or the Stone Axe when the iron ones are not owned
+    if (!this.pack.owns(t.id)) { const b = BASIC_TOOLS.find((x) => x.base === t.id && this.pack.owns(x.id)); if (b) t = b; }
     if (!this.pack.owns(t.id)) { this.toast(`You do not have the ${t.name} yet`); return; }
     if (t.pick) this.pickId = t.id;
     this.tool = t;
@@ -130,7 +133,8 @@ export class DigController {
     if (grid) {
       grid.innerHTML = '';
       for (const tl0 of TOOLS) {
-        const tl = tl0.id === 'pickaxe' ? pickById(this.pickId) || tl0 : tl0;   // ORES: key 3 is the chosen pick
+        let tl = tl0.id === 'pickaxe' ? pickById(this.pickId) || tl0 : tl0;   // ORES: key 3 is the chosen pick
+        if (!this.pack.owns(tl.id)) tl = BASIC_TOOLS.find((x) => x.base === tl.id && this.pack.owns(x.id)) || tl;   // BODY
         const b = document.createElement('button');
         b.textContent = `${tl.key}. ${tl.name}`;
         if (tl.id === this.tool.id) b.className = 'active';

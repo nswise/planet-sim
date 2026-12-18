@@ -68,8 +68,20 @@ export const GEAR = [
   { id: 'gauntlets', name: 'Warded Gauntlets', gear: true, info: 'lets you handle raw gloamstone' },
   { id: 'lens',      name: 'Gloam Lens',       gear: true, info: 'shows ore veins and outcrops nearby' },
 ];
+// BODY (body.js, crafting.js): the first tools a Survival start can make from
+// stones and dead wood. Keys 2 and 4 take them when the iron ones are not owned.
+//   - Stone Axe: flaked stone head lashed to a haft. Felling experiments with
+//     replica stone axes (e.g. Saraydar & Shimada 1971; Townsend's New Guinea
+//     observations, 1969) found them some 2-4 times slower than a steel axe:
+//     we take x0.35 for felling and bucking.
+//   - Wooden Spade: a fire-hardened wooden blade with no iron shoe. Our own
+//     estimate: x0.55 of the iron shovel in loose ground and soil, useless in rock.
+export const BASIC_TOOLS = [
+  { id: 'stone_axe',  key: '4', name: 'Stone Axe', fells: true, rate: 0.35, base: 'axe' },
+  { id: 'wood_spade', key: '2', name: 'Wooden Spade', digAs: 'shovel', rate: 0.55, base: 'shovel' },
+];
 // everything the pack can hold, and the starter set (crafting is not built yet)
-export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR];
+export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR, ...BASIC_TOOLS];
 export const STARTER_KIT = ['hands', 'shovel', 'pickaxe', 'iron_pick', 'axe', 'rite'];
 export const toolById = (id) => EQUIPMENT.find((t) => t.id === id) || TOOLS.find((t) => t.id === id) || null;
 export const pickById = (id) => PICKS.find((t) => t.id === id) || null;
@@ -156,8 +168,9 @@ export function baseDigRate(toolId, mn) {
   }
   const info = MINERALS[mn];
   if (!info || mn === M.AIR) return 0;
-  const cls = classOf(mn), row = RATE[pickById(toolId) ? 'pickaxe' : toolId] || RATE.hands;
-  return cls === CLASS.ROCK ? rockRate(toolId, info.hardness, mn) : row[cls];
+  const tl = toolById(toolId), like = tl && tl.digAs;   // BODY: the wooden spade digs as a weaker shovel
+  const cls = classOf(mn), row = RATE[pickById(toolId) ? 'pickaxe' : like || toolId] || RATE.hands;
+  return cls === CLASS.ROCK ? rockRate(toolId, info.hardness, mn) : row[cls] * (like ? tl.rate : 1);
 }
 export function digRateM3h(toolId, mn, now) { return baseDigRate(toolId, mn) * buffMul('dig', now); }
 export const digRateM3s = (toolId, mn, now) => digRateM3h(toolId, mn, now) / 3600;
@@ -201,7 +214,7 @@ export function fellSeconds(toolId, d, now) {
   const t = toolById(toolId);
   if (!t || !t.fells) return Infinity;
   const base = Math.max(20, AXE_30CM_S * (Math.max(0.05, d) / 0.3) ** 2);
-  return base / ((toolId === 'rite' ? riteMul : 1) * buffMul('fell', now));
+  return base / ((toolId === 'rite' ? riteMul : 1) * (t.rate || 1) * buffMul('fell', now));
 }
 // Trunk diameter (m) at the cut from a tree's height (m) and its instance scale:
 // the same rule fallingtrees.js uses for its stump (radius = s x (0.014 H + 0.045)).
