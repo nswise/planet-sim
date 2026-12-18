@@ -41,6 +41,7 @@
 // pick you chose in the pack drawer (or the best you own).
 
 import { MINERALS, MineralId } from './minerals.js';
+import { WEAPON_GEAR } from './weaponmath.js';   // WEAPONS: craftable weapons are equipment too
 
 const M = MineralId;
 
@@ -89,7 +90,7 @@ export const HUNT_GEAR = [
   { id: 'hide_cloak', name: 'Hide Cloak', gear: true, info: 'worn over your clothes: warmer (+0.8 clo)' },
 ];
 // everything the pack can hold, and the starter set (crafting is not built yet)
-export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR, ...BASIC_TOOLS, ...HUNT_GEAR];
+export const EQUIPMENT = [...TOOLS.filter((t) => t.id !== 'pickaxe'), ...PICKS, ...GEAR, ...BASIC_TOOLS, ...HUNT_GEAR, ...WEAPON_GEAR];   // WEAPONS: weaponmath.js
 export const STARTER_KIT = ['hands', 'shovel', 'pickaxe', 'iron_pick', 'axe', 'rite'];
 export const toolById = (id) => EQUIPMENT.find((t) => t.id === id) || TOOLS.find((t) => t.id === id) || null;
 export const pickById = (id) => PICKS.find((t) => t.id === id) || null;

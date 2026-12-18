@@ -167,8 +167,10 @@ Weights scale with the creature's size (mass x scale^3). A fist stone thrown at
 ~20 m/s carries ~140 J: it **kills a raven or a trout outright**, takes ~1/8 of
 a stag's life and ~1/5 of a wolf's (and sends both running). A wounded animal
 below half its life **limps** (x0.6 speed). A rolling granite boulder (P; 0.8 m
-across ~720 kg at 3 m/s ~3 kJ) kills a stag. People, monsters and horrors cannot
-be killed (people are scared, monsters annoyed, horrors drawn).
+across ~720 kg at 3 m/s ~3 kJ) kills a stag. People, monsters and horrors can
+now be hurt and killed too, by weapons and by stones (WEAPONS.md).
+
+**The horror rule** (WEAPONS.md): Choir Stalkers, Star-Spawn, Mi-Go and Shoggoths are truly hurt only by fire, star-iron, orichalcum, drowned silver (and the Cant); iron, steel, wood and stone only stagger them (x0.05).
 
 **Carcasses**: a kill lies on its side where it fell (birds drop to the ground,
 fish float up). Saved per planet (`localStorage planet-sim-carcass-<fp>`, up to
