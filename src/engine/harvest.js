@@ -160,10 +160,9 @@ export class Harvest {
       this.d.props.world.remove(b);
     } else {
       item = stoneItem(p.kind);
-      const d = p.node.rocks;
-      d.size[p.i] = 0;
+      p.node.rocks.size[p.i] = 0;
       this.picks.add(p.id, p.x, p.y, p.z);
-      d.pickV = this.picks.version;
+      this.hideEverywhere(p.id, p.x, p.y, p.z);
       if (this.d.terrain.rocks) this.d.terrain.rocks.sig = -1;
     }
     this.pack._add(item.id, item.name, item.kind || 'rubble', p.kg);
@@ -172,15 +171,33 @@ export class Harvest {
     return true;
   }
 
-  // Keep picked rocks gone in chunks that are (re)built (cheap: only nodes not yet checked).
-  applyPicks() {
+  // The same rock held by another live chunk (a finer or coarser one) goes too.
+  hideEverywhere(id, x, y, z) {
+    const rocks = this.d.terrain && this.d.terrain.rocks;
+    if (!rocks) return;
+    for (const node of rocks.live) {
+      const d = node.rocks, s = node.size || 0;
+      if (!d || x < node.ox - 1 || x > node.ox + s + 1 || y < node.oy - 1 || y > node.oy + s + 1 || z < node.oz - 1 || z > node.oz + s + 1) continue;
+      for (let i = 0; i < d.n; i++) {
+        if (d.cls[i] > 1 || !(d.size[i] > 0) || d.rec[i * PER + R_ID] !== id) continue;
+        const o = i * 16, dx = node.ox + d.mat[o + 12] - x, dy = node.oy + d.mat[o + 13] - y, dz = node.oz + d.mat[o + 14] - z;
+        if (dx * dx + dy * dy + dz * dz < 0.25) d.size[i] = 0;
+      }
+    }
+  }
+
+  // Keep picked rocks gone in chunks that are (re)built (cheap: each chunk is
+  // checked once, when it arrives or the planet's list is loaded).
+  applyPicks(budget = 80) {
     const rocks = this.d.terrain && this.d.terrain.rocks;
     if (!rocks || !this.picks.size) return 0;
-    const v = this.picks.version;
-    let n = 0;
+    const v = this.picks.epoch;
+    let n = 0, left = budget;
+    this.more = false;
     for (const node of rocks.live) {
       const d = node.rocks;
       if (!d || d.pickV === v) continue;
+      if (left-- <= 0) { this.more = true; break; }   // the rest next frame (no long frame after a load)
       d.pickV = v;
       for (let i = 0; i < d.n; i++) {
         if (d.cls[i] > 1 || !(d.size[i] > 0)) continue;
@@ -277,7 +294,7 @@ export class Harvest {
         if (!far) s.stump.position.set(x, y, z);
       }
     }
-    if (now - this.pickT > PICK_APPLY_GAP_MS) {
+    if (now - this.pickT > PICK_APPLY_GAP_MS || this.more) {
       this.pickT = now;
       this.applyPicks();
       if (this.picks.dirty && now - this.lastPicksSave > 2000) { this.picks.save(); this.lastPicksSave = now; }

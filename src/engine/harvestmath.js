@@ -137,32 +137,40 @@ export const PICK_VERSION = 1;
 export class PickLedger {
   constructor(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
     this.storage = storage; this.fp = null;
-    this.list = [];            // { id, x, y, z }
-    this.ids = new Set();      // the lattice ids in the list (a quick first test)
+    this.list = [];            // { id, x, y, z }, oldest first
+    this.ids = new Map();      // id -> its entries (ids repeat only between far-apart chunks)
     this.version = 0; this.dirty = false;
+    this.epoch = 0;            // bumped when a planet's list is loaded (chunks are checked again then)
   }
   static key(fp) { return 'planet-sim-picked-' + fp; }
   get size() { return this.list.length; }
+  _index(p) { const a = this.ids.get(p.id); if (a) a.push(p); else this.ids.set(p.id, [p]); }
   add(id, x, y, z) {
     if (this.has(id, x, y, z)) return false;
-    this.list.push({ id: id >>> 0, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) });
-    this.ids.add(id >>> 0);
-    if (this.list.length > 4000) { this.list.shift(); this.ids = new Set(this.list.map((p) => p.id)); }
+    const p = { id: id >>> 0, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2) };
+    this.list.push(p); this._index(p);
+    if (this.list.length > 4000) {
+      const old = this.list.shift(), a = this.ids.get(old.id);
+      if (a) { a.splice(a.indexOf(old), 1); if (!a.length) this.ids.delete(old.id); }
+    }
     this.version++; this.dirty = true;
     return true;
   }
   has(id, x, y, z) {
-    if (!this.ids.has(id >>> 0)) return false;
-    for (const p of this.list) if (p.id === id >>> 0 && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 0.25) return true;
+    const a = this.ids.get(id >>> 0);
+    if (!a) return false;
+    for (const p of a) if ((p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 0.25) return true;
     return false;
   }
   loadForPlanet(fp) {
-    this.fp = fp; this.list = []; this.ids = new Set(); this.version++; this.dirty = false;
+    this.fp = fp; this.list = []; this.ids = new Map(); this.version++; this.epoch++; this.dirty = false;
     if (!this.storage || !fp) return this;
     try {
       const o = JSON.parse(this.storage.getItem(PickLedger.key(fp)) || 'null');
-      if (o && o.v === PICK_VERSION && Array.isArray(o.list)) for (const p of o.list) if (p && Number.isFinite(p.x)) { this.list.push({ id: p.id >>> 0, x: p.x, y: p.y, z: p.z }); this.ids.add(p.id >>> 0); }
-    } catch { this.list = []; this.ids = new Set(); }
+      if (o && o.v === PICK_VERSION && Array.isArray(o.list)) {
+        for (const q of o.list) if (q && Number.isFinite(q.x)) { const p = { id: q.id >>> 0, x: q.x, y: q.y, z: q.z }; this.list.push(p); this._index(p); }
+      }
+    } catch { this.list = []; this.ids = new Map(); }
     return this;
   }
   save() {
