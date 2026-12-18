@@ -32,6 +32,7 @@ import { gravityAt, transportHeading, yawHeading, headingFromYaw } from './physi
 import workerSrc from '../../build/world-worker.txt';
 import { weatherFrame, weatherHud, weatherState, WEATHER_PRESETS, setWeatherPreset, setWeatherCustom, triggerQuake, setAuroraBoost, jumpToBloodEclipse } from './weatherhook.js'; // WEATHER hook (weather specialist): seasons, sun tilt, weather, clouds, rain — see WEATHER.md
 import { winkGround } from './giant.js'; // GIANT hook: the Wink's red dimness on the ground (see giant.js, GIANT.md)
+import { installSurvival } from './survival.js'; // SURVIVAL hook (see survival.js, BUILDING.md)
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -285,6 +286,9 @@ function selectTool(idOrIdx) { dig.selectTool(idOrIdx); }
 const gloamFx = new GloamFx(scene, { terrain, fire, minimap, dig, $ });
 // THE CANT OF THE NAIL (cant.js, cantfx.js): 40-word Verse magic, Grimoire, 15 Hidden Idioms & Choir Paradox
 const cant = new CantSystem(scene, { terrain, modifyTerrain: modifyTerrainWithPhysics, fallingTrees, props, fire, worldObjects, livingWorld, gloamFx, soundscape, dig });
+// SURVIVAL hook (see survival.js): Creative/Survival mode, building costs, bucking logs, picking up stones, crafting
+const survival = installSurvival({ $, worldObjects, PREFABS, dig, fallingTrees, props, terrain, cant, pos, buildMode: () => buildMode });
+window.__survival = survival;
 let cantOpen = false, cantToastTimer = 0;
 cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }
@@ -812,6 +816,7 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyE') {
     const d = worldObjects.findNearestDoor(pos, 4.2);
     if (d) soundscape.playDoor(worldObjects.toggleDoor(d));
+    else survival.pickup(pos, F); // SURVIVAL hook (harvest.js): pick up the stone you look at
   }
   if (e.code === 'Space' && walking && onGround) { vUp = JUMP_MS; onGround = false; }
 });

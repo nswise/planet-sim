@@ -85,3 +85,14 @@ your list (audio, world map, survival mode, log collision, QA).
   (`winkGround`), 5,000 stars, ringfall meteors with an `onRingfall` hook. Quality knob
   `#giantq=0|1|2`. Never compiled on a GPU here: please check it first.
 - Checks after merging: `npm test` 165/165, 97 modules, both esbuild steps, worker smoke OK.
+
+## 7. Survival mode, bucking, stone pickup, crafting (branch claude/survival-crafting, Dec 18)
+
+Antigravity's iterations 6–14 already did audio, the world map and pins, fallen-log collision and weather on structures, so this branch takes task 1 of the Dec 18 handover brief plus the crafting half of milestone 2. Details in BUILDING.md.
+
+- **Creative / Survival** switch at the top of the World Builder (B) and pack (I) drawers, saved per planet. Survival building costs come from measured piece volumes (`tools/measure-prefabs.mjs` writes `src/engine/buildcost.table.js`; a test fails if it is stale) times real densities in `buildcost.js` (one tunable table, `COST_SCALE` knob = 1). Place takes, delete (X) refunds 80 %, undo 100 %.
+- **Bucking** (harvest.js): V mode + axe on a settled fallen trunk, ~90 s per 30 cm cut, one cut per 3 m; adds limb wood (axe-felled trees already paid their stem at felling) or the whole tree (Cant-felled).
+- **Stone pickup**: E when no door is in reach picks up loose stones, pebble patches and thrown stones by real mass (limit 23 kg); picked rocks stay gone per planet. In Survival, T needs a stone in the pack.
+- **Crafting** (crafting.js): 17 recipes in the pack drawer (smelting, picks, axe, shovel, gauntlets, lens, the five Ore Focuses). Hot work needs a placed fire pit within 6 m and runs in real time. In Survival a Cant verse whose focus isn't crafted casts with focus `none`.
+- **main.js**: 5 lines (import, install after `new CantSystem`, `window.__survival`, E-key pickup after the door check). Everything else wraps instance methods.
+- **Open**: nothing seen on screen yet; the starter kit still owns the basic tools in Survival; terracing, scene import and summoning are still free in Survival; there is no built-in hearth prefab (the Stone Fire Pit is the heat source).
