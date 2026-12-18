@@ -19,6 +19,7 @@
 
 import { MINERALS, MineralId } from './minerals.js';
 import { STARTER_KIT, EQUIPMENT } from './digrates.js';
+import { WEAPON_KG } from './weaponmath.js';   // WEAPONS: weapons carried count in the load
 
 const M = MineralId;
 export const PACK_VERSION = 1;
@@ -68,7 +69,9 @@ export class Pack {
   static key(fp) { return 'planet-sim-pack-' + fp; }
 
   // ---- totals ----
-  get totalKg() { let s = 0; for (const it of Object.values(this.items)) s += it.kg; return s; }
+  get totalKg() { let s = this.gearKg; for (const it of Object.values(this.items)) s += it.kg; return s; }
+  // WEAPONS (weaponmath.js): the mass of the weapons owned (tools are not counted)
+  get gearKg() { let s = 0; for (const k of this.gear) s += WEAPON_KG[k] || 0; return s; }
   get overloaded() { return this.totalKg > CARRY_COMFORT_KG; }
   kgOf(id) { return this.items[id] ? this.items[id].kg : 0; }
 
