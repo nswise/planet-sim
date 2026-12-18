@@ -116,3 +116,9 @@ Antigravity's iterations 6–14 already did audio, the world map and pins, falle
 - `creaturemind.js` (pure): awareness unaware -> curious -> alert -> react, with decay and a 30 s memory; species behaviour (stag herds flee, wolf packs follow, test and bite the weak but fear fire and stone hits, raven sentinels, trout scatter, people watch or back off, monsters guard territory, horrors follow the Heard stage); hunting maths and the carcass ledger (saved per planet as `planet-sim-carcass-<fp>`).
 - `creaturehunt.js`: glue. Stones and boulders hurt creatures; stag and wolf carcasses are butchered with E (stone knife, axe or hands) for meat and hide. New recipes Stone Knife, Hide Cloak (0.8 clo), Roast Meat. `body.hurt` added (Survival only). Hook: `livingWorld.onCreatureAlert(fn)`. CREATURES.md has every figure and its source.
 - main.js: 2 marked CREATURES lines. No line-of-sight blocking yet. Not seen in a browser.
+
+## 12. Weapons (branch claude/weapons, Dec 18)
+- `weaponmath.js` (pure, 12 tests) and `weapons.js` (browser). 12 weapons from fire-hardened spear, club, sling and self bow up to steel, star-iron, orichalcum and drowned-silver blades; recipes appended to crafting.js, gear appended to digrates.js EQUIPMENT, weapon mass counted by pack.js.
+- Controls, no new keys: 1 takes up the chosen weapon (again: fists), left click strikes (hold and release for bow and sling), right click blocks or braces. E searches the dead.
+- Creatures have life and fight back (Survival only); armed people turn hostile when attacked. Horrors are truly hurt only by fire, star-iron, orichalcum and drowned silver. Hooks `livingWorld.onCreatureHurt(fn)` and `onCreatureKilled(fn)` for factions. WEAPONS.md has the figures.
+- main.js: 2 marked WEAPONS lines. Not seen in a browser.

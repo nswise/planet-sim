@@ -140,7 +140,7 @@ it as hostile.
   ground where it appeared (30 m): aware of you inside it, they **threaten**:
   stalk to 9 m and circle; outside it they watch, and go back home beyond 45 m.
   Struck: goblins and spiders run, the others threaten for 10 s. Goblins and
-  spiders still shy from fire. No damage yet (factions are step 4).
+  spiders still shy from fire. They fight back and can hurt you since the weapons branch (WEAPONS.md).
 - **Horrors**: tied to the Heard meter's stage (`choirStage`): at The Murmur and
   up they hear +6 dB per stage, and a light you carry draws them from 40 m per
   stage; once aware they walk to where they last noticed you. Unheard, they keep
