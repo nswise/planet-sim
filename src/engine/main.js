@@ -35,6 +35,7 @@ import { winkGround } from './giant.js'; // GIANT hook: the Wink's red dimness o
 import { installSurvival } from './survival.js'; // SURVIVAL hook (see survival.js, BUILDING.md)
 import { installBody } from './body.js'; // BODY hook (see body.js, BODY.md): the body in Survival, the Heard meter's effects, rest at a fire pit
 import { installFirstHour } from './firsthour.js'; // FIRST HOUR hook (see firsthour.js, FIRSTHOUR.md): the Warden waystation and the first-hour checklist
+import { installCreatureHunt } from './creaturehunt.js'; // CREATURES hook (see creaturehunt.js, CREATURES.md): creatures sense and react to you, hunting and carcasses
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -293,6 +294,7 @@ const survival = installSurvival({ $, worldObjects, PREFABS, dig, fallingTrees, 
 window.__survival = survival;
 const body = installBody({ scene, $, survival, dig, worldObjects, fire, gloamFx, cant, soundscape, terrain, fallingTrees }); // BODY hook (see body.js)
 const firstHour = installFirstHour({ $, terrain, worldObjects, PREFABS, survival, body, cant, dig }); // FIRST HOUR hook (see firsthour.js): wraps body.update and E, no frame line needed
+installCreatureHunt({ livingWorld, props, survival, body, dig, worldObjects, fire, terrain, $ }); // CREATURES hook (see creaturehunt.js): wraps livingWorld.update, body.update and E, no frame line needed
 let cantOpen = false, cantToastTimer = 0;
 cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }

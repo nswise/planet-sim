@@ -110,3 +110,9 @@ Antigravity's iterations 6–14 already did audio, the world map and pins, falle
 - `firsthour.js`, `firsthourmath.js`, `firsthour.text.js` (all text, easy to edit), FIRSTHOUR.md. A Warden waystation placed once per planet 40-120 m from the river-bank spawn: cold hearth (first respawn), cache, Founder Seal (teaches SOFT), three pages, and a Survival-only checklist.
 - Authored objects use `fh:` ids: the builder can't delete or undo them and they are not saved as player builds. New prefabs `warden_ash_ring`, `warden_fire_pit`, `founder_seal` (category 'Authored'); buildcost.table.js regenerated.
 - main.js: 2 marked FIRST HOUR lines. Nothing in sections 8-10 has been seen in a browser yet.
+
+## 11. Creatures that react to you (branch claude/reactive-creatures, Dec 18)
+- `creaturesense.js` (pure): sight (range and field of view per species, worse at night, in fog and in the Wink), hearing (player noise in dB, inverse-square falloff, wind and rain mask it), smell carried by the wind. Checked at 4 Hz per creature, staggered.
+- `creaturemind.js` (pure): awareness unaware -> curious -> alert -> react, with decay and a 30 s memory; species behaviour (stag herds flee, wolf packs follow, test and bite the weak but fear fire and stone hits, raven sentinels, trout scatter, people watch or back off, monsters guard territory, horrors follow the Heard stage); hunting maths and the carcass ledger (saved per planet as `planet-sim-carcass-<fp>`).
+- `creaturehunt.js`: glue. Stones and boulders hurt creatures; stag and wolf carcasses are butchered with E (stone knife, axe or hands) for meat and hide. New recipes Stone Knife, Hide Cloak (0.8 clo), Roast Meat. `body.hurt` added (Survival only). Hook: `livingWorld.onCreatureAlert(fn)`. CREATURES.md has every figure and its source.
+- main.js: 2 marked CREATURES lines. No line-of-sight blocking yet. Not seen in a browser.
