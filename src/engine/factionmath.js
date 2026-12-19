@@ -345,7 +345,7 @@ function decide(f, tier, ctx) {
 // ---------- recruitment: one exchange with a Cantor ----------
 export const RECRUIT = {
   NOTICE_M: 70,       // a Cantor within this, at The Hum or above, comes to you
-  OFFER_M: 3.5,       // it stops and speaks its offer this close
+  OFFER_M: 4.5,       // it stops and speaks its offer this close (creaturemind 'drawn' stops at 4 m)
   WALK_AWAY_M: 12,    // further than this from where it spoke: a refusal
   WAIT_S: 30,         // or this long without an answer
   TURN_S: 6,          // a refusal turns to hostility after this
