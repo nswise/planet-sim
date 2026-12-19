@@ -122,3 +122,16 @@ Antigravity's iterations 6–14 already did audio, the world map and pins, falle
 - Controls, no new keys: 1 takes up the chosen weapon (again: fists), left click strikes (hold and release for bow and sling), right click blocks or braces. E searches the dead.
 - Creatures have life and fight back (Survival only); armed people turn hostile when attacked. Horrors are truly hurt only by fire, star-iron, orichalcum and drowned silver. Hooks `livingWorld.onCreatureHurt(fn)` and `onCreatureKilled(fn)` for factions. WEAPONS.md has the figures.
 - main.js: 2 marked WEAPONS lines. Not seen in a browser.
+
+## 13. People and the three factions (branch claude/factions, stacked on claude/weapons)
+
+Step 4 of the roadmap. FACTIONS.md is the full design; here is what another contributor needs.
+
+- Files: `src/engine/factionmath.js` (pure rules, tests/factions.test.mjs), `src/engine/factions.text.js` (all lines), `src/engine/factions.js` (browser side, `installFactions(...)`), FACTIONS.md. New species `heard_cantor` in creaturemath.js (wears the pilgrim model with its own tint via `spec.model`/`spec.tint`).
+- Factions: Wardens (warden), Scribes (scribe), the Heard (heard_cantor), and every other person as one shared "folk". Standing -100..100 per faction, saved per planet in `planet-sim-factions-<fp>`, named tiers hunted/hostile/wary/neutral/trusted/sworn, drifting 5 points a game day back to 0 except at hunted.
+- Acts count only through witnesses within 60 m (less at night and in the Wink); news lands after 60 s unless every witness dies first. Distance only, no line of sight yet.
+- Wardens: a loud Verse within a third of its radius turns an armed Warden hostile; a fighting Warden binds your voice for 25 s (`cant.castActive` is wrapped). The Heard: rare spawns on the Watched side, more as the Heard meter rises, none while Unheard; they walk to your loudest recent Verse, make one recruitment offer at The Hum (E accepts, a forbidden word), and otherwise cast a shove (Cant `applyBoost`) or kindling (`fire.ignite`) every 6-10 s, which raises your Heard meter and draws horrors. Dead Cantors may carry a scrap that teaches a forbidden word.
+- Talking: E on a person within 3 m, after every other E use except foraging (body.js calls `body.beforeForage`). Trusted Scribes teach a word for 0.5 kg ore or food; trusted Wardens give a ration or arrows once a game day. A hunted player is refused the waystation's cache and hearth; a new player is neutral, so the first hour is unchanged.
+- Hooks used: `cant.onVerseHeard`, `livingWorld.onCreatureAlert`, `onCreatureHurt`, `onCreatureKilled`, the Heard meter. weapons.js got `W.sidesWith` (who answers a cry for help). factions.js reaches weapons through `window.__weapons` because main.js does not keep installWeapons' return value.
+- main.js: two marked FACTIONS lines (import, and `installFactions({...})` right after `installWeapons(...)`).
+- Not yet seen on screen. Scribe lessons and per-person gifts are remembered for the session only; the Wardens' daily gift is saved.
