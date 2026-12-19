@@ -298,6 +298,7 @@ export function installWeapons(d) {
     const t = now();
     for (const o of lw.agents) {
       if (o === src || o.dead || !o.spec || o.spec.kind !== 'npc' || o.pos.distanceTo(src.pos) > CALL_M) continue;
+      if (W.sidesWith && !W.sidesWith(o, src)) continue;   // FACTIONS hook (factions.js): only those who side with the one struck come
       const om = minds.mind(o), st = o.wpn || (o.wpn = {});
       om.aw = 1; om.state = 'react'; om.lastKnown = { x: W.pos.x, y: W.pos.y, z: W.pos.z }; om.lastT = t;
       if (ARMED.has(o.id) && isSurv()) st.hostileUntil = t + HOSTILE_S.npc;

@@ -83,7 +83,7 @@ const armourKey = (edge) => (edge === 'cut' || edge === 'chop' ? 'cut' : edge ==
 // game figure), heavier races and monsters by bulk, horrors far more.
 export const HEALTH = {
   raven: HUNT.raven.killJ, trout: HUNT.trout.killJ, wolf: HUNT.wolf.killJ, stag: HUNT.stag.killJ,
-  pilgrim: 800, warden: 900, traveller: 800, villager: 800, scribe: 750, scout: 850, elf: 800, dwarf: 1100,
+  pilgrim: 800, warden: 900, traveller: 800, villager: 800, scribe: 750, scout: 850, elf: 800, dwarf: 1100, heard_cantor: 750,
   orc: 1800, goblin: 450, troll: 5000, wight: 1400, giant_spider: 1600,
   choir_stalker: 2500, star_spawn: 9000, mi_go: 2600, shoggoth: 12000,
 };
@@ -350,6 +350,7 @@ export const ATTACKS = {
   traveller: { hp: [5, 9], text: "The pathfinder's staff strikes you" },
   villager: { hp: [4, 8], text: 'The homesteader lashes out at you' },
   scribe: { hp: [3, 6], text: 'The scribe claws at you' },
+  heard_cantor: { hp: [4, 8], text: "The Cantor's staff strikes you" },   // FACTIONS: mostly they cast (factions.js)
   choir_stalker: { hp: [14, 22], text: 'The Stalker tears at you', fatigue: 6 },
   star_spawn: { hp: [25, 35], text: 'The Star-Spawn strikes you', fatigue: 10 },
   mi_go: { hp: [12, 18], text: 'The Mi-Go slashes you', fatigue: 6 },
@@ -375,6 +376,7 @@ export const LOOT = {
   traveller: [['trail ration', 'Trail ration', 'food', 0.5], ['hide', 'Hide', 'hide', 0.4]],
   villager: [['mushrooms', 'Mushrooms', 'food', 0.3]],
   scribe: [['trail ration', 'Trail ration', 'food', 0.25]],
+  heard_cantor: [['trail ration', 'Trail ration', 'food', 0.25]],   // FACTIONS: and a written scrap (factions.js)
   scout: [['iron', 'Wrought iron', 'metal', 0.3], ['trail ration', 'Trail ration', 'food', 0.5]],
   elf: [['trail ration', 'Trail ration', 'food', 0.25]],
   dwarf: [['iron', 'Wrought iron', 'metal', 0.8]],
