@@ -404,6 +404,14 @@ export function installFactions(d) {
     else say(CANTOR.scrapNothing);
   }
   if (body) {
+    // Survival among trees: foraging would take E before the talk fallback above,
+    // so body.js asks here first (after gathering your pile and resting).
+    body.beforeForage = (pos, F) => {
+      if (FX.offer) return false;
+      const p = personNear(pos, F);
+      if (!p) return false;
+      talk(p); return true;
+    };
     const ep0 = body.extraPrompt;
     body.extraPrompt = (pos) => {
       if (FX.offer) return RTXT.prompt;

@@ -117,9 +117,10 @@ every other E use, so foraging cannot swallow it.
 
 ## Talking and trade
 
-E on a living person within 3 m of your feet is the **last** E use, after doors,
-pickup, rest, forage, the waystation, butchering and searching the dead. (In
-Survival, foraging takes E among trees, so step clear of them to talk.) One short
+E on a living person within 3 m of your feet comes after doors, pickup, gathering
+your dropped things, rest, the waystation, butchering and searching the dead, but
+before foraging (body.js asks `body.beforeForage`, which factions.js sets), so you
+can talk to someone standing among trees. One short
 line, chosen by faction, tier, time of day and your Heard stage (`lineKey`,
 `factions.text.js LINES`). Then:
 
