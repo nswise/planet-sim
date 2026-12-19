@@ -373,7 +373,7 @@ export function installFactions(d) {
   }
   function waystationRefusal(pos) {
     if (!firstHour || S.tier('wardens') !== 'hunted' || !isSurv()) return null;
-    if (firstHour.target && firstHour.target.kind === 'cache') return WAYSTATION.cache;
+    if (firstHour.target) return firstHour.target.kind === 'cache' ? WAYSTATION.cache : null;   // the pages and the Seal stay readable
     const info = firstHour.siteInfo ? firstHour.siteInfo() : null;
     if (info && info.lit && firstHour.respawn && firstHour.respawn.distanceTo(pos) < REST_NEAR_M) return WAYSTATION.rest;
     return null;
