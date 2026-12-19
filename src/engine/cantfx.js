@@ -15,6 +15,9 @@ import { triggerQuake, weatherState } from './weatherhook.js';
 import { planGloamDraw, verseGloamNeed, ambientGloam, GloamStore, whoHears, applyAlarms,
   wordsFound, CAST_WORD_SOURCES, WORLD_WORD_SOURCES } from './cantcost.js';
 import { heardMeter } from './heard.js';
+// CAST FEEL (cantaim.js, cantcast.js): shared radius/duration maths, push cones, boulders
+import { verseRadius, verseDuration, inCone, pushDeltaV, PUSH } from './cantaim.js';
+import { DENSITY } from './bodies.js';
 
 const VOICE_HEX = {
   ITHRAX:  0xb48cff,
@@ -202,18 +205,23 @@ export class CantSystem {
 
   /**
    * Speak / Cast the active compiled Verse into the live 3D simulation!
+   * CAST FEEL (cantcast.js): ctx.aim = { point, dir, tree, spec } is where the Verse
+   * lands (the ground under the crosshair, clamped to the Verse's range); with
+   * ctx.schedule(apply, comp) the costs, the voice and the Choir's hearing happen now
+   * and the world changes when the effect arrives (apply() returns the outcome lines).
+   * Without them it behaves as before: the old fixed point ahead, applied at once.
    */
   castActive(ctx) {
     const verse = this.getActiveVerse();
     const env = this.buildEnv(ctx);
     const comp = compileVerse(verse, env);
     if (!comp.valid) {
-      this._toast(`Cant failed: ${comp.reason}`);
+      this._toast(`The Verse falls apart: ${comp.reason}`);
       return comp;
     }
 
     const { pos, F, U, E, N } = ctx;
-    const { terrain, modifyTerrain, fallingTrees, props, fire, livingWorld, gloamFx, soundscape, dig } = this.d;
+    const { gloamFx, soundscape } = this.d;
 
     // Draw Gloam & record Choir Audibility (CANT.md Section 3)
     const focus = FOCUSES[comp.focus] || FOCUSES.none;
@@ -244,70 +252,128 @@ export class CantSystem {
 
     const col = comp.hasSoft ? VOICE_HEX.FOUNDER : (VOICE_HEX[comp.primaryVoice] || VOICE_HEX.SAAL);
     const c0 = comp.clauses[0];
-    const wide = comp.clauses.some((c) => (c.marks || []).includes('WIDE'));
-    const longM = comp.clauses.some((c) => (c.marks || []).includes('LONG'));
     const deep = comp.deepTier;
-    const dur = (longM ? 30 : 12) * comp.powerMult;
-    const rad = (wide ? 6.5 : 3.2) * (0.85 + 0.15 * deep) * (0.55 + 0.45 * strength);   // CANT COSTS: weak Verses reach less
-    const aimP = this._aimPoint(pos, F, c0.vector === 'BOLT' ? 18 : 6.0);
+    const dur = verseDuration(comp, comp.powerMult);
+    const rad = verseRadius(comp, strength);   // CANT COSTS: weak Verses reach less (cantaim.js, same formula)
+    // CAST FEEL: where it lands
+    const aim = ctx.aim || null;
+    const aimP = aim && aim.point ? aim.point.clone() : this._aimPoint(pos, F, c0.vector === 'BOLT' ? 18 : 6.0);
+    const at = {
+      pos: pos.clone(), F: F.clone(), U: U.clone(), E: E.clone(), N: N.clone(), aimP,
+      dir: (aim && aim.dir ? aim.dir : F).clone(), tree: aim ? aim.tree || null : null, spec: aim ? aim.spec || null : null,
+      owned: !!aim,    // CAST FEEL draws this cast (cantvisual.js): skip the old rings
+    };
 
-    // Visual casting burst
-    this._spawnPulse(c0.vector === 'SELF' ? pos.clone().addScaledVector(U, -1.4) : aimP, U, col, rad * 1.1, 0.9);
+    // Visual casting burst (the old look, when nobody else draws the cast)
+    if (!at.owned) this._spawnPulse(c0.vector === 'SELF' ? pos.clone().addScaledVector(U, -1.4) : aimP, U, col, rad * 1.1, 0.9);
 
-    let msg = `${comp.name} [${comp.vulgarity} · +${comp.audibilityDelta} heard]`;
+    let msg = comp.idiom
+      ? `TRUE IDIOM: ${comp.idiom.name}! [${comp.vulgarity} · +${comp.audibilityDelta} heard]`
+      : `${comp.name} [${comp.vulgarity} · +${comp.audibilityDelta} heard]`;
+
+    // ---- 3. Escalating Choir Backlash (CANT.md Section 3) ----
+    this._backlash(comp, pos, F);
+
+    // ---- 4. CANT COSTS: who hears it, what it cost, what it taught ----
+    this._hearVerse(comp, pos, env);
+    // CAST FEEL: say plainly when the Verse comes out thin and why
+    if (comp.gloamPower <= 0.21) msg += ' · the Gloam well here is dry: the Verse comes out at 20%';
+    else if (comp.gloamPower < 0.95) msg += ` · thin Gloam: ${Math.round(comp.gloamPower * 100)}%`;
+    if (bodyRes && bodyRes.paidC > 0.02) msg += ` · body −${bodyRes.paidC.toFixed(2)} °C`;
+    if (bodyRes && bodyRes.note) msg += ` · ${bodyRes.note}`;
+    if (!this._sandbox) for (const f of wordsFound(CAST_WORD_SOURCES, env, this.knownWords)) this.discoverWord(f.word, f.source);
+
+    // ---- 1 and 2: what it does in the world, now or when it arrives ----
+    const apply = () => this._applyEffects(comp, at, { strength, rad, dur, deep, applyBoost: ctx.applyBoost });
+    comp.cast = { at, rad, dur, strength, msg };
+    if (typeof ctx.schedule === 'function') {
+      this._toast(msg);
+      ctx.schedule(apply, comp);
+    } else {
+      const out = apply();
+      this._toast(out.lines.length ? `${msg} · ${out.lines.join(' · ')}` : msg);
+    }
+    return comp;
+  }
+
+  // What a Verse does to the world (the old castActive's sections 1 and 2), at the
+  // aimed point. Returns { lines: [what happened, for the HUD], track: a body to
+  // follow (its roll is reported when it stops), kick }.
+  _applyEffects(comp, at, k) {
+    const { pos, F, U, E, N, aimP, dir } = at;
+    const { terrain, modifyTerrain, fallingTrees, props, fire, livingWorld, soundscape, dig } = this.d;
+    const { strength, rad, dur, deep } = k;
+    const out = { lines: [], track: null };
+    const say = (s) => out.lines.push(s);
+    const secs = (s) => `${Math.round(s)} s`;
 
     // ---- 1. Check for the 15 Hidden True Idioms first! ----
     if (comp.idiom) {
       const id = comp.idiom.id;
-      msg = `TRUE IDIOM: ${comp.idiom.name}! [${comp.vulgarity} · +${comp.audibilityDelta} heard]`;
       if (id === 'quarry_blast') {
         modifyTerrain(aimP, rad * 0.55, 'subtract', 0);
-        if (props && typeof props.dropBoulder === 'function') {
-          for (let k = 0; k < 3; k++) props.dropBoulder(pos.clone().addScaledVector(F, 3 + k * 1.4), F.clone().multiplyScalar((16 + k * 4) * (0.5 + 0.5 * strength)));
+        // CAST FEEL: the excavated rock leaves the face as live boulders along your aim
+        // (props.dropBoulder takes a radius, not a position: the old call made no boulders)
+        let first = null;
+        for (let j = 0; j < 3; j++) {
+          const b = this._hurlBoulder(aimP.clone().addScaledVector(U, 0.9 + j * 0.5).addScaledVector(dir, 0.6 + j * 0.7), dir, U, (16 + j * 4) * (0.5 + 0.5 * strength), 0.28 + 0.06 * j);
+          if (b && !first) first = b;
         }
+        say(`the face bursts into ${first ? '3 boulders' : 'gravel'}`);
+        if (first) out.track = { body: first, start: { x: first.x, y: first.y, z: first.z }, label: 'the first boulder', verb: 'flies and rolls' };
       } else if (id === 'founders_span') {
         this.buffs.foundersSpan = Math.max(this.buffs.foundersSpan, dur);
+        say(`stone will rise under your stride for ${secs(dur)}`);
       } else if (id === 'root_fell') {
-        const hit = fallingTrees && fallingTrees.findAimedTree(pos, F, 14);
-        if (hit) fallingTrees.fellTree(hit.tree, F, true);
-        else modifyTerrain(aimP, rad * 0.45, 'subtract', 0);
+        const hit = at.tree || (fallingTrees && fallingTrees.findAimedTree(pos, dir, 14));
+        if (hit) { fallingTrees.fellTree(hit.tree, dir, true); say('the tree snaps and falls along your aim'); }
+        else { modifyTerrain(aimP, rad * 0.45, 'subtract', 0); say('no tree in reach: the ground cracks instead'); }
       } else if (id === 'dry_well_siphon') {
         modifyTerrain(aimP.clone().addScaledVector(U, -0.4), { x: rad, y: 0.7, z: rad }, 'add', MineralId.GRANITE, 'box');
+        say(`the basin bakes to stone, ${(rad * 2).toFixed(1)} m across`);
       } else if (id === 'hearth_ward') {
         this.buffs.hearthWard = Math.max(this.buffs.hearthWard, dur * 1.5);
-        this._spawnOrb(aimP.clone().addScaledVector(U, 1.2), 0xffb35c, dur * 1.5);
+        this._orb(aimP.clone().addScaledVector(U, 1.2), 0xffb35c, dur * 1.5);
+        say(`warmth holds here for ${secs(dur * 1.5)}`);
       } else if (id === 'glacier_step') {
         modifyTerrain(aimP.clone().addScaledVector(U, -0.35), { x: 2.4, y: 0.45, z: 2.4 }, 'add', MineralId.ICE, 'box');
+        say('an ice plate 4.8 m across freezes');
       } else if (id === 'gale_sled') {
         this.buffs.galeSled = Math.max(this.buffs.galeSled, dur);
+        say(`gravity eases to 0.2 g for ${secs(dur)}`);
       } else if (id === 'ash_quench') {
-        if (fire && typeof fire.extinguishNear === 'function') fire.extinguishNear(aimP, rad * 2.5);
-        this._spawnPulse(aimP, U, 0x93c5fd, rad * 2.2, 1.6);
+        const n = quenchFire(fire, aimP, rad * 2.5);
+        if (!at.owned) this._spawnPulse(aimP, U, 0x93c5fd, rad * 2.2, 1.6);
+        say(n ? `mist quenches ${n} burning patch${n > 1 ? 'es' : ''}` : 'a cold mist settles; nothing was burning here');
       } else if (id === 'star_call') {
         // Real smoking Ringfall Star-Iron crater!
-        const impactP = this._aimPoint(pos, F, 24);
+        const impactP = at.owned ? aimP : this._aimPoint(pos, F, 24);
         modifyTerrain(impactP, 3.8, 'subtract', 0);
         triggerQuake(5.2);
         if (soundscape) soundscape.playQuake(5.2);
-        if (dig && dig.pack && typeof dig.pack.add === 'function') dig.pack.add('star_iron', 18 * deep * strength);
-        this._spawnPulse(impactP, U, 0xff6b35, 11, 1.8);
+        const kg = 18 * deep * strength;
+        if (dig && dig.pack && typeof dig.pack.add === 'function') dig.pack.add('star_iron', kg);
+        if (!at.owned) this._spawnPulse(impactP, U, 0xff6b35, 11, 1.8);
+        say(`iron falls from the rings: +${kg.toFixed(1)} kg star-iron`);
       } else if (id === 'founders_ear') {
         // Acoustic 4x mineral scan around caster
         const found = new Set();
-        for (let k = 0; k < 24; k++) {
-          const a = (k / 24) * Math.PI * 2;
-          const p = pos.clone().addScaledVector(E, Math.cos(a) * 18).addScaledVector(N, Math.sin(a) * 18).addScaledVector(U, -4 - (k % 4) * 3);
+        for (let j = 0; j < 24; j++) {
+          const a = (j / 24) * Math.PI * 2;
+          const p = pos.clone().addScaledVector(E, Math.cos(a) * 18).addScaledVector(N, Math.sin(a) * 18).addScaledVector(U, -4 - (j % 4) * 3);
           const mn = terrain.shape && terrain.shape.mineralAt ? terrain.shape.mineralAt(p.x, p.y, p.z) : 0;
           if (mn > 4 && MINERALS[mn]) found.add(MINERALS[mn].name);
         }
-        msg = `Founder's Ear ping: ${found.size ? [...found].slice(0, 6).join(', ') : 'solid bedrock'} within 25 m`;
-        this._spawnPulse(pos.clone().addScaledVector(U, -1.3), U, 0xfbbf24, 24, 1.5);
+        say(`the ping answers: ${found.size ? [...found].slice(0, 6).join(', ') : 'solid bedrock'} within 25 m`);
+        if (!at.owned) this._spawnPulse(pos.clone().addScaledVector(U, -1.3), U, 0xfbbf24, 24, 1.5);
       } else if (id === 'cold_forge') {
-        msg = `Cold-Forge: magnetic eddy-heat refined nearby metal & tools!`;
+        say('magnetic eddy-heat refines nearby metal and tools');
       } else if (id === 'dead_air_shroud') {
         this.buffs.deadAir = Math.max(this.buffs.deadAir, dur);
+        say(`your sounds die away for ${secs(dur)}`);
       } else if (id === 'blind_the_pupil') {
         this.buffs.blindPupil = Math.max(this.buffs.blindPupil, Math.max(20, dur));
+        say(`the Eye slides off you for ${secs(Math.max(20, dur))}`);
       } else if (id === 'nail_drive') {
         const mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
         const m = new THREE.Mesh(this.ringGeo, mat);
@@ -315,6 +381,7 @@ export class CantSystem {
         m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), U);
         this.root.add(m);
         this.anchors.push({ mesh: m, pos: aimP.clone(), radius: rad, age: 0, maxAge: 180, kind: 'nail_drive' });
+        say(`a ward sleeps here, ${rad.toFixed(1)} m round, for 3 min`);
       } else if (id === 'borrowed_eyes') {
         let raven = livingWorld && livingWorld.agents.find((a) => a.id === 'raven');
         if (!raven && livingWorld) {
@@ -323,58 +390,165 @@ export class CantSystem {
         if (raven) {
           this.buffs.borrowedEyes = 14;
           this.buffs.borrowedRaven = raven;
-        }
+          say('you see through a raven for 14 s');
+        } else say('no raven answers');
       }
     } else {
       // ---- 2. General Combinatorial Execution (any of the 40 Words!) ----
       for (const cl of comp.clauses) {
-        const v = cl.verb, n = cl.noun;
+        const v = cl.verb, n = cl.noun, self = (cl.vector || comp.clauses[0].vector) === 'SELF';
+        const before = out.lines.length;
         if (n === 'STONE') {
-          if (v === 'REND' || v === 'SEVER') modifyTerrain(aimP, Math.min(3.5, rad * 0.42), 'subtract', 0);
-          else if (v === 'SHAPE') modifyTerrain(aimP, Math.min(3.2, rad * 0.38), 'add', MineralId.BASALT);
-          else if (v === 'PUSH' && props && props.dropBoulder) props.dropBoulder(pos.clone().addScaledVector(F, 3.2), F.clone().multiplyScalar(18 * comp.powerMult));
+          if (v === 'REND' || v === 'SEVER') { const r = Math.min(3.5, rad * 0.42); modifyTerrain(aimP, r, 'subtract', 0); say(`a ${(r * 2).toFixed(1)} m hollow is torn open`); }
+          else if (v === 'SHAPE') { const r = Math.min(3.2, rad * 0.38); modifyTerrain(aimP, r, 'add', MineralId.BASALT); say(`basalt rises, ${(r * 2).toFixed(1)} m across`); }
+          else if (v === 'PUSH' || v === 'PULL') {
+            const res = this._pushCone(at, v === 'PUSH' ? 1 : -1, comp.powerMult, deep);
+            if (res.n || v === 'PULL') this._sayPush(res, v, say, out);
+            else {
+              // nothing loose in reach: tear a boulder out of the aimed ground and hurl it
+              const b = this._hurlBoulder(aimP.clone().addScaledVector(U, 0.7), dir, U, Math.min(20, 18 * comp.powerMult), 0.35);
+              if (b) { say(`a boulder tears free and flies at ${Math.min(20, 18 * comp.powerMult).toFixed(0)} m/s`); out.track = { body: b, start: { x: b.x, y: b.y, z: b.z }, label: 'the boulder', verb: 'flies and rolls' }; }
+            }
+          }
         } else if (n === 'EMBER') {
-          if (v === 'WAKE' || v === 'PUSH') { if (fire) fire.igniteAimed(pos, F); }
-          else if (v === 'HUSH' && fire && fire.extinguishNear) fire.extinguishNear(aimP, rad * 2);
+          if (v === 'WAKE' || v === 'PUSH' || v === 'SHAPE') {
+            if (fire && typeof fire.ignite === 'function') {
+              const p = at.tree ? at.tree.basePos.clone() : aimP;
+              const res = fire.ignite(p);
+              say(res && res.ok ? 'fire takes' : `nothing catches (${res ? res.msg : 'no fire'})`);
+            }
+          } else if (v === 'HUSH' || v === 'PULL') {
+            const c = quenchFire(fire, aimP, rad * 2);
+            say(c ? `${c} burning patch${c > 1 ? 'es go' : ' goes'} out` : 'nothing is burning there');
+          }
         } else if (n === 'LIGHT') {
-          if (v === 'WAKE' || v === 'SHAPE') this._spawnOrb(pos.clone().addScaledVector(F, 2.2).addScaledVector(U, 0.5), comp.hasSoft ? 0xffd28a : 0xc4b5fd, dur);
-          else if (v === 'VEIL' || v === 'HUSH') this.buffs.blindPupil = Math.max(this.buffs.blindPupil, dur * 0.7);
+          if (v === 'WAKE' || v === 'SHAPE') {
+            // CAST FEEL: SELF keeps the orb at your shoulder; otherwise it hangs where you aimed
+            const p = self ? pos.clone().addScaledVector(F, 2.2).addScaledVector(U, 0.5) : aimP.clone().addScaledVector(U, 1.6);
+            this._orb(p, comp.hasSoft ? 0xffd28a : 0xc4b5fd, dur);
+            say(`a witchlight burns for ${secs(dur)}`);
+          } else if (v === 'VEIL' || v === 'HUSH') { this.buffs.blindPupil = Math.max(this.buffs.blindPupil, dur * 0.7); say(`the light bends round you for ${secs(dur * 0.7)}`); }
         } else if (n === 'WIND' || n === 'FORCE') {
           if (v === 'PUSH' || v === 'WAKE') {
-            if (props && props.dropBoulder && n === 'FORCE') props.dropBoulder(pos.clone().addScaledVector(F, 2.8), F.clone().multiplyScalar(22));
-            if (ctx.applyBoost) ctx.applyBoost(F, 9 * comp.powerMult);
-          } else if (v === 'PULL' && ctx.applyBoost) ctx.applyBoost(U, 7 * comp.powerMult);
+            // CAST FEEL: a SELF push throws you; any other push throws what is in the cone
+            // (the old call dropped a broken boulder and pushed you whatever the Vector)
+            if (self) { if (k.applyBoost) k.applyBoost(F, 9 * comp.powerMult); say('the push throws you forward'); }
+            else this._sayPush(this._pushCone(at, 1, comp.powerMult, deep), 'PUSH', say, out);
+          } else if (v === 'PULL') {
+            if (self) { if (k.applyBoost) k.applyBoost(U, 7 * comp.powerMult); say('the air lifts you'); }
+            else this._sayPush(this._pushCone(at, -1, comp.powerMult, deep), 'PULL', say, out);
+          }
         } else if (n === 'WEIGHT') {
-          if (v === 'HUSH') this.buffs.galeSled = Math.max(this.buffs.galeSled, dur);
+          if (v === 'HUSH') { this.buffs.galeSled = Math.max(this.buffs.galeSled, dur); say(`you weigh almost nothing for ${secs(dur)}`); }
           else if (v === 'WAKE') {
-            const hit = fallingTrees && fallingTrees.findAimedTree(pos, F, 12);
-            if (hit) fallingTrees.fellTree(hit.tree, F, true);
+            const hit = at.tree || (fallingTrees && fallingTrees.findAimedTree(pos, dir, 12));
+            if (hit) { fallingTrees.fellTree(hit.tree, dir, true); say('the tree comes down under its own weight'); }
+            else say('no tree in reach to bring down');
           }
         } else if (n === 'BELL') {
-          if (v === 'HUSH') this.buffs.deadAir = Math.max(this.buffs.deadAir, dur);
-          else if (v === 'WAKE') { triggerQuake(4.8); if (soundscape) soundscape.playQuake(4.8); }
+          if (v === 'HUSH') { this.buffs.deadAir = Math.max(this.buffs.deadAir, dur); say(`your sounds die away for ${secs(dur)}`); }
+          else if (v === 'WAKE') { triggerQuake(4.8); if (soundscape) soundscape.playQuake(4.8); say('the ground shudders'); }
         } else if (n === 'WATER') {
-          if (v === 'HUSH' || v === 'SHAPE') modifyTerrain(aimP.clone().addScaledVector(U, -0.3), { x: 2.2, y: 0.45, z: 2.2 }, 'add', MineralId.ICE, 'box');
+          if (v === 'HUSH' || v === 'SHAPE') { modifyTerrain(aimP.clone().addScaledVector(U, -0.3), { x: 2.2, y: 0.45, z: 2.2 }, 'add', MineralId.ICE, 'box'); say('an ice plate 4.4 m across freezes'); }
         } else if (n === 'VEIN' || n === 'OMEN' || n === 'PATH') {
-          if (v === 'SEE') this._spawnPulse(pos.clone().addScaledVector(U, -1.2), U, 0xb48cff, 22, 1.4);
-          else if (v === 'WAKE' && n === 'PATH' && ctx.applyBoost) ctx.applyBoost(F, 11 * comp.powerMult);
+          if (v === 'SEE') { if (!at.owned) this._spawnPulse(pos.clone().addScaledVector(U, -1.2), U, 0xb48cff, 22, 1.4); say('the Eye looks 22 m round you'); }
+          else if (v === 'WAKE' && n === 'PATH' && k.applyBoost) { k.applyBoost(F, 11 * comp.powerMult); say('the way ahead pulls you along it'); }
         } else if (n === 'BEAST' || n === 'DREAD' || n === 'HOLLOW') {
+          let c = 0;
+          const centre = self ? pos : aimP;
           if (livingWorld) {
             for (const a of livingWorld.agents) {
-              if (a.pos.distanceTo(pos) < rad * 4) {
-                if (v === 'HUSH') a.state = 'idle';
-                else if (v === 'PUSH' || v === 'SEVER') a.state = 'flee';
+              if (a.pos.distanceTo(centre) < rad * 4) {
+                if (v === 'HUSH') { a.state = 'idle'; c++; }
+                else if (v === 'PUSH' || v === 'SEVER') { a.state = 'flee'; c++; }
               }
             }
           }
+          if (v === 'HUSH') say(c ? `${c} creature${c > 1 ? 's' : ''} go still` : 'no creature within reach');
+          else if (v === 'PUSH' || v === 'SEVER') say(c ? `${c} creature${c > 1 ? 's' : ''} flee` : 'no creature within reach');
         } else if (n === 'STORM') {
           triggerQuake(4.2);
           if (soundscape) soundscape.playThunder(0.95);
+          // CAST FEEL: the bolt comes down where you aimed (the fire system's own strike:
+          // the tallest fuel near it, and only now and then a fire)
+          const lit = fire && typeof fire.lightning === 'function' && at.owned ? fire.lightning(aimP) : false;
+          say(lit ? 'lightning strikes, and something catches' : 'lightning strikes');
         }
+        if (out.lines.length === before && comp.clauses.length === 1) say('the Verse rings out, but nothing here answers it');
       }
     }
+    return out;
+  }
 
-    // ---- 3. Escalating Choir Backlash (CANT.md Section 3) ----
+  // ---- CAST FEEL helpers ----
+  // A boulder thrown along dir from p (props.spawnBody: real rolling body).
+  _hurlBoulder(p, dir, U, speed, r = 0.35) {
+    const props = this.d.props;
+    if (!props || typeof props.spawnBody !== 'function') return null;
+    const v = dir.clone().addScaledVector(U, -dir.dot(U) * 0.6).normalize().multiplyScalar(speed).addScaledVector(U, 2.5);
+    return props.spawnBody({ kind: 'boulder', radius: r, density: DENSITY.granite, pos: { x: p.x, y: p.y, z: p.z }, vel: { x: v.x, y: v.y, z: v.z } });
+  }
+
+  // Push (sign 1) or pull (-1) everything loose in the aim cone: props (bodies.js)
+  // get an impulse (cantaim.js pushDeltaV), creatures are knocked back and flee.
+  _pushCone(at, sign, power, deep) {
+    const { props, livingWorld } = this.d;
+    const spec = at.spec || {};
+    const len = spec.len || 10, tanH = Math.tan(((spec.halfDeg || 18) * Math.PI) / 180);
+    const o = at.pos, d = at.dir, U = at.U;
+    const res = { n: 0, bodies: 0, creatures: 0, best: null, bestDv: 0, kinds: {} };
+    const B = props && props.world ? props.world.bodies : [];
+    for (const b of B) {
+      const t = inCone(b.x, b.y, b.z, o, d, len, tanH, b.r);
+      if (t < 0) continue;
+      let dv = pushDeltaV(power, b.m, t, len, deep);
+      let dx = d.x, dy = d.y, dz = d.z;
+      if (sign < 0) {
+        // toward you, no faster than will bring it to your feet
+        const tx = o.x - b.x, ty = o.y - b.y, tz = o.z - b.z, tl = Math.hypot(tx, ty, tz) || 1;
+        dx = tx / tl; dy = ty / tl; dz = tz / tl;
+        dv = Math.min(dv, 1.5 + 0.9 * Math.sqrt(t));
+      }
+      b.vx += (dx + U.x * PUSH.LIFT) * dv; b.vy += (dy + U.y * PUSH.LIFT) * dv; b.vz += (dz + U.z * PUSH.LIFT) * dv;
+      props.world.wake(b);
+      res.n++; res.bodies++;
+      res.kinds[b.kind] = (res.kinds[b.kind] || 0) + 1;
+      if (dv * b.m > res.bestDv * (res.best ? res.best.m : 0)) { res.best = b; res.bestDv = dv; }
+    }
+    if (livingWorld) {
+      for (const a of livingWorld.agents) {
+        if (!a.pos) continue;
+        const t = inCone(a.pos.x, a.pos.y, a.pos.z, o, d, len, tanH, 0.6);
+        if (t < 0) continue;
+        a.pos.addScaledVector(d, sign * Math.min(PUSH.CREATURE_M, 1.2 * Math.max(0.3, power)));
+        a.state = 'flee'; a.stateTimer = 4 + 2 * Math.random();
+        res.n++; res.creatures++;
+      }
+    }
+    return res;
+  }
+
+  _sayPush(res, verb, say, out) {
+    const word = verb === 'PULL' ? 'pulled in' : 'thrown back';
+    if (!res.n) { say(verb === 'PULL' ? 'the air draws in, but nothing loose is in reach' : 'the air shoves, but nothing loose is in reach'); return; }
+    const parts = [];
+    const name = (k, c) => (k === 'boulder' ? (c > 1 ? `${c} boulders` : 'a boulder') : k === 'sling' ? (c > 1 ? `${c} sling stones` : 'a sling stone') : (c > 1 ? `${c} stones` : 'a stone'));
+    for (const [kk, c] of Object.entries(res.kinds)) parts.push(name(kk, c));
+    if (res.creatures) parts.push(`${res.creatures} creature${res.creatures > 1 ? 's' : ''}`);
+    say(`${parts.join(', ')} ${word}${res.best ? ` (${res.bestDv.toFixed(1)} m/s)` : ''}`);
+    if (res.best) out.track = { body: res.best, start: { x: res.best.x, y: res.best.y, z: res.best.z }, label: `the ${res.best.kind === 'boulder' ? 'boulder' : 'stone'}`, verb: verb === 'PULL' ? 'comes' : 'rolls' };
+  }
+
+  // A witchlight orb: drawn by CAST FEEL with the one shared light when it is there,
+  // else the old orb with a light of its own.
+  _orb(p, hex, life) {
+    if (typeof this.orbHook === 'function') return this.orbHook(p, hex, life);
+    return this._spawnOrb(p, hex, life);
+  }
+
+  // ---- 3. Escalating Choir Backlash (CANT.md Section 3) ----
+  _backlash(comp, pos, F) {
+    const { gloamFx, livingWorld, soundscape, terrain } = this.d;
     const heardNow = gloamFx ? (gloamFx.heard || 0) : 0;
     const stage = choirStage(heardNow);
     if (comp.vulgarity === 'VULGAR' && stage.tier >= 2) {
@@ -391,15 +565,6 @@ export class CantSystem {
         }
       }
     }
-
-    // ---- 4. CANT COSTS: who hears it, what it cost, what it taught ----
-    this._hearVerse(comp, pos, env);
-    if (comp.gloamPower < 0.95) msg += ` · thin Gloam: ${Math.round(comp.gloamPower * 100)}%`;
-    if (bodyRes && bodyRes.paidC > 0.02) msg += ` · body −${bodyRes.paidC.toFixed(2)} °C`;
-    if (bodyRes && bodyRes.note) msg += ` · ${bodyRes.note}`;
-    this._toast(msg);
-    if (!this._sandbox) for (const f of wordsFound(CAST_WORD_SOURCES, env, this.knownWords)) this.discoverWord(f.word, f.source);
-    return comp;
   }
 
   // CANT COSTS: the local Gloam where the player stands { s: strength 0..1, pool }.
@@ -530,4 +695,41 @@ CantSystem.prototype._costsFrame = function (dt) {
       if (el.textContent !== t) el.textContent = t;
     }
   }
+};
+
+// ---- CAST FEEL: putting a fire out (HUSH EMBER, Ash-Quench) ----
+// fire.js has no quench call of its own (the old Verses called a missing
+// fire.extinguishNear and did nothing), so this does what rain does in fire.js:
+// burning cells within r are soaked (rainOut) and end now (an early end leaves them
+// only scorched), and fire on its way into cells within r is stopped. Returns the
+// number of burning cells put out.
+export function quenchFire(fire, p, r) {
+  if (!fire || !Array.isArray(fire.burning) || !p) return 0;
+  const r2 = r * r;
+  let n = 0;
+  for (const c of fire.burning) {
+    const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
+    if (dx * dx + dy * dy + dz * dz > r2) continue;
+    c.rainOut = true;
+    const te = fire.clock + 0.01;
+    if (te < c.tEnd) { c.tEnd = te; if (fire.ends && typeof fire.ends.push === 'function') fire.ends.push(te, c); }
+    n++;
+  }
+  if (fire.cells && typeof fire.cells.values === 'function') {
+    for (const c of fire.cells.values()) {
+      if (c.state !== 0 || !Number.isFinite(c.tPend)) continue;
+      const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
+      if (dx * dx + dy * dy + dz * dz <= r2) c.tPend = Infinity;
+    }
+  }
+  return n;
+}
+
+// CAST FEEL: how strong the active Verse would come out here, without spending
+// anything (the Gloam plan only; the body's share is known when it is paid).
+CantSystem.prototype.previewStrength = function (comp) {
+  if (!comp || !comp.valid) return 1;
+  const focus = FOCUSES[comp.focus] || FOCUSES.none;
+  const gs = this._gloamHere();
+  return planGloamDraw({ need: verseGloamNeed(comp, focus.farSideBattery), pool: gs.pool, store: this.store.charge, strength: gs.s }).power;
 };
