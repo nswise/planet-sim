@@ -69,6 +69,17 @@ export const CREATURE_SPECS = {
     scaleMin: 0.95, scaleMax: 1.04,
   },
 
+  // FACTIONS (step 4, factionmath.js): the enemy cult who want the Nail pulled out.
+  // Spawned by factions.js only (never by desiredPopulation); it wears the
+  // wayfarer's model (model) in its own wine-dark robe (tint, robeEmissive).
+  heard_cantor: {
+    id: 'heard_cantor', name: 'Heard Cantor', kind: 'npc', faction: 'heard',
+    walkSpeed: 1.5, runSpeed: 2.9, radius: 0.42,
+    minDist: 60, maxDist: 100, despawnDist: 170,
+    scaleMin: 0.97, scaleMax: 1.04,
+    model: 'pilgrim', tint: 0x4a1830, robeEmissive: 0x1c0828,
+  },
+
   // --- Dark-Fantasy Races ---
   elf: {
     id: 'elf', name: 'Pale Elf', kind: 'npc',

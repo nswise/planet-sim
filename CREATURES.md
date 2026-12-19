@@ -136,6 +136,9 @@ it as hostile.
   you (greet at a distance); an **aggressive posture** (sprinting straight at
   them inside 25 m, stones thrown within 35 m in the last 10 s, a stone landing
   within 12 m, being struck) makes them back away for ~10 s. They cannot be hurt.
+  **Factions** (FACTIONS.md): wardens, scribes and the Heard Cantors (the cult,
+  `heard_cantor`) belong to factions, the rest are "folk"; each meets you by your
+  standing with them, which witnessed kills, blows and loud Verses change.
 - **Monsters** (orcs, goblins, trolls, wights, crypt spiders): each guards the
   ground where it appeared (30 m): aware of you inside it, they **threaten**:
   stalk to 9 m and circle; outside it they watch, and go back home beyond 45 m.
@@ -244,4 +247,4 @@ measured in a browser; not seen on screen** (no browser here).
 - No head or ear animation: "curious" is shown by stopping and facing you.
 - Meat in the pack does not spoil (carcasses do).
 - No stag alarm sound (no sample exists): the herd's flight is the signal.
-- People and monsters do no harm and cannot be harmed; factions are step 4.
+- People and monsters do no harm and cannot be harmed; factions are step 4 (now FACTIONS.md).
