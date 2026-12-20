@@ -198,12 +198,13 @@ list in the Gear section, the rest stay in the workbench.
   kg (a hauberk 315 min).
 - **Stations** make better pieces (`GAME.STATION`): by hand plain 85 / marked 15;
   fire pit 70 / 27 / 3 storied, quality 0-3 %; hearth 60 / 33 / 7, 2-6 %, +4 levels;
-  forge or furnace 45 / 40 / 15, 5-10 %, +8 levels. `craft_ilvl` (part B: skill)
-  adds levels.
+  forge or furnace 45 / 40 / 15, 5-10 %, +8 levels. `craft_ilvl`, `craft_quality`
+  and `craft_rarity_pct` (part B: Smithing and feats) add levels, quality and
+  better odds (itemcraft.js `craftShift`).
 - **The forge**: forge work needs a placed prefab whose id matches
-  `forge|furnace|smithy|anvil` within 6 m. **This build has no such prefab yet**
-  (part C may add one): until one exists, forge work takes any fire, and the
-  armoury says so.
+  `forge|furnace|smithy|anvil` within 6 m: the **Smithy Forge** (World Builder,
+  B → Props; part B added it, see "Progression" below). In Survival it costs
+  2.7 t stone, 580 kg mortar, 115 kg timber and 82 kg iron (the anvil).
 - Crafted weapons roll too (weapons can be made again for a new roll). A new piece
   is worn at once if its slot is empty.
 
@@ -306,7 +307,6 @@ is unchanged (it still lists the weapon ids you carry, so an older build reads i
 - Not seen on screen: built and bundled, never run in a browser. The drawer's
   layout at 256 px, the tooltip's place (left of the drawer), the markers' size and
   the colours want a look.
-- No forge prefab exists yet (part C): forge work takes any fire until one does.
 - Linen only comes from salvage (no flax). Leather needs hide from butchering.
 - fatigue_pct scales the body's effort, not yet the fatigue a single blow costs
   (weapons.js spendFatigue).
@@ -316,3 +316,247 @@ is unchanged (it still lists the weapon ids you carry, so an older build reads i
 - The weapons drawer list (weapons.js) still shows one button per weapon kind; the
   Gear section is where instances are chosen.
 - Rings and charms have no look on the body; armour has no look on the view model.
+
+
+# RPG layer, part B: character progression, skills and feats
+
+A level, four attributes, eleven skills that grow by use, and 36 feats, fed by
+what you do on Talveno. Names, feats and flavour are ours. Everything that is a
+game number (not a measurement) is in `progmath.js`: the `PROG` table and the
+`XP`, `ATTRS`, `SKILLS` and `FEATS` tables under it.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `src/engine/progmath.js` | Pure. The level curve, the experience table and diminishing returns, attributes, skills, feats, the character sheet (`Sheet`), saves. |
+| `src/engine/progression.js` | Browser. `installProgression(...)`: the hooks that feed the sheet, the Character section of the pack drawer, the HUD line, unlearning with a Scribe, the stats sources. |
+| `src/engine/worldobjects.js` | The **Smithy Forge** prefab (`smithy_forge`, one marked block): the forge station. |
+| `tests/progression.test.mjs` | 10 node tests. |
+| `tools/perf/smoke-progression.mjs` | Runs main.js's frame loop in node and plays it through (a kill, a craft, a scoop, a level, attributes, a feat, Creative's own sheet) and times the frame. |
+
+## Controls (no new key)
+
+- **I**, the pack drawer: a **Character** section at the top (fold it with ▾):
+  level, experience to the next level and its bar; the four attributes with **+**
+  when points are free (hover: what a point gives); the skills with their ranks
+  (hover: what the rank gives; a weapon skill counts only while that kind of
+  weapon is in hand, the others are dimmed); the feats you hold (hover: the line
+  and what it gives; **✕** asks to unlearn it); the **feat picker** when a feat is
+  due (six branch buttons, each feat with what it gives and what it still needs).
+  A red line names heavy gear you lack Sinew for.
+- A short line over the HUD tells of experience ("+140 xp · heard cantor"), rank-ups
+  ("Mining 23"), feats and level-ups (with a toast saying what is free to spend).
+  Hidden with the HUD (H).
+- **E** on a Scribe who trusts you (standing trusted or sworn), after pressing ✕ on
+  a feat: you pay and forget it (below). Comes before every other E use; the prompt
+  says so.
+- Creative: a **grant** row (+1 level, +10 to every skill, reset the sheet).
+
+## Experience (`XP`)
+
+| Act | XP |
+| --- | --- |
+| Slaying | raven, trout 2 · stag 8 · wolf 25 · goblin 30 · pilgrim, villager 12 · traveller 15 · scribe 35 · scout 45 · warden, elf 70 · dwarf 90 · orc 110 · Heard Cantor 140 · giant spider 160 · wight 200 · troll 450 · Choir stalker 600 · Mi-Go 700 · Star-Spawn 1,400 · Shoggoth 2,800 |
+| The first Heard Cantor you bring down | +200 (once) |
+| Turning a Cantor's offer away (walking off) | 250, each Cantor once |
+| A Cant word, first time | 120 (a forbidden word 60) |
+| A recipe, first craft | 15 + 1.2 per minute it takes (at most 300): a Stone Knife ~25, a mail hauberk 300 |
+| An ore, the first of its kind | common (iron, copper, sulfides, salt, coal, sulphur) 60 · precious (tidal crystal, gold, placer gold, silver, jet, cinnabar) 140 · mythical (orichalcum, star-iron, gloamstone, blood amber, drowned silver) 350 |
+| A whole night on the Watched side, alive | 300 + 40 × level (at least one game hour of night, 60 % of it on the Watched side, no collapse; counted at dawn, in game time) |
+| A modular piece placed (Survival) | 3 × tier weight (wattle 1, timber 1.5, iron-bound 2, stone 3, Founder 4), diminishing per piece kind |
+| A new closed modular room under a roof (you stand in it: shelter ≥ 0.95 with cover) | 150 × tier weight, once per 6 m spot |
+| A Founder relic | first of each 500, again 80 |
+| A tree felled | 6, diminishing |
+
+Folk and Wardens give experience too; the factions remember (factions.js is unchanged).
+
+**Diminishing returns.** Every repeated act has a key (`slay:wolf`, `fell`,
+`buildxp:wall`, ...). Its recent count fades with a half-life of 2 h of play; the
+n-th recent repeat pays 1 / (1 + n / 3) (the 12th wolf in a row ~25 %). And a foe
+more than 5 levels below you (its loot level: wolf 4, troll 32, horrors 36-50)
+pays 12 % less per level beyond, down to 5 %: at level 25 a wolf is worth 1-2 xp.
+Firsts (words, recipes, ores, relics, rooms, nights, offers) are never diminished.
+
+## The level curve
+
+From level L to L + 1: 40 × L^1.8 xp. Level 2 at 40 xp, level 10 at 7,789, 20 at
+58,444, 30 at 186,332, the cap **40 at 421,997**. At a mid-game ~2,500 xp an
+hour that is a long play (well over a hundred hours). The fixed firsts (all 40
+words, all 107 recipes, every ore and relic) give ~25k; nights, rooms and refused
+offers add more, slaying the rest.
+
+- **Attribute points**: one a level and one more every 5th level (47 by level 40), at most 30 in one attribute.
+- **Feats**: one at levels 3, 6, ... 39 (13 of the 36).
+
+## Attributes (source `'attr'`)
+
+| Attribute | Per point |
+| --- | --- |
+| **Sinew** (arm and back) | +1.5 % melee blow, +0.5 kg carried unfelt |
+| **Poise** (balance, eye, steady hand) | +0.6 % attack speed, +1.5 % ranged, +0.3 % clean blow |
+| **Grit** (cold, dark, going on) | +1.5 Health, +0.01 clo, −0.6 % fatigue |
+| **Voice** (the Cant) | +1.2 % Cant power, −0.6 % Gloam drawn |
+
+**Heavy gear asks for Sinew** (a soft requirement: the item model has no
+requirement field and refusing to let someone put on a hauberk is not how bodies
+work). Mail, scale and plate ask Sinew by their mass (0.9 / 1.0 / 1.2 per kg: a
+mail hauberk 9, a breastplate 9), weapons of 1.9 kg and up (kg − 1) × 5 (the
+Woodcutter Axe 7). Each point you lack over all worn pieces (at most 20) costs
+−1.5 % attack speed and +2 % fatigue (stats, source 'attr'); the drawer says which
+pieces.
+
+## Skills (source `'skills'`, whole ranks)
+
+Each grows 0-100 with use: a unit of use at rank r gives 1 / (1 + r / 25)² points
+(0 → 50 in ~220 fair units, 0 → 100 in ~1,030), times the challenge.
+
+| Skill | Grows by | At rank 100 (linear in rank) |
+| --- | --- | --- |
+| Blades (knife, seax, sword) | hitting (1 unit) and killing (+3) with one | +20 % melee, +8 % attack speed, +5 % clean blow, while held |
+| Hafts and spears (axe, spear, club, pick, shovel) | the same, braced spears too | +20 % melee, +8 % block, +4 % attack speed, while held |
+| Bows and slings | arrows, sling stones and thrown stones that hit | +25 % ranged, +10 % draw and attack speed, while held |
+| Fists | bare hands | +40 % melee, +10 % attack speed, while bare-handed |
+| The Cant (one skill, not one per Voice: the Cant is one tongue whatever Voice a Verse is spoken in, and gear already favours single Voices) | each Verse cast (1 + 0.5 per extra clause; the same Verse over and over diminishes) and Verses that strike | +15 % Cant power, −10 % Gloam drawn |
+| Warding (Founder Seals) | Verses with SOFT, the Founder Seal mark (1.5); striking horrors | +12 % ward against horrors, +20 % forgetting, −10 % audibility |
+| Smithing and crafting | every finished craft (0.5 + 0.08 per minute of work) | +6 craft levels, +5 % quality, +30 % craft luck |
+| Mining | every scoop or chip (0.3 + 1.2 × the rock's hardness) | +25 % digging |
+| Woodcraft | felling a tree (3) | +25 % felling |
+| Foraging and hunting | each foraged find (1), each kg butchered (0.4) | +30 % foraged and butchered yield |
+| Building | each piece placed in Survival (1, diminishing per prefab) | +15 % of a piece's materials saved |
+
+**Challenge** in combat: a foe of loot level d tests a weapon skill up to 2.5 d:
+challenge = 0.25 + (2.5 d − rank) / 40, between 0.05 and 1.5 (a wolf teaches
+a master of Blades next to nothing; a troll still teaches at 80).
+
+**Crafting skill and crafted items**: `craft_quality` adds to the station's quality
+roll (at most 20 %); `craft_rarity_pct` p shifts the station's rarity weights:
+plain × (1 − p/200), marked × (1 + p/100), storied × (1 + p/50) (at p = 30, a
+forge's 45 / 40 / 15 becomes ~38 / 52 / 24). `craft_ilvl` adds levels (items.js already
+used it).
+
+New stat keys (stats.js): `craft_quality`, `craft_rarity_pct` (itemcraft.js
+craftedItem), `forage_pct` (progression.js: foraged finds and butchered meat and
+hide), `build_save_pct` (progression.js: after a piece is paid in Survival, that share of its
+receipt comes back and the receipt shrinks, so taking it down later refunds what was really used).
+
+## Feats (source `'feats'`)
+
+Every feat has a cost beside its gain. Gated by level, attributes, skills and
+feats already taken in the branch; some exclude each other.
+
+| Branch | Feat | Needs | Gives / costs |
+| --- | --- | --- | --- |
+| Warden discipline | Low Voice | Voice 3 | −15 % audibility, −5 % Cant power |
+| | Seal-hand | Warding 15 | +10 % ward, +20 J armour, −3 % attack speed |
+| | Unbound Tongue | Voice 6, Warding 20 | a 35 % chance a Warden's binding of your voice breaks at once; −10 % forgetting |
+| | Shield-wall | Sinew 5, Hafts 15 | +10 % block, −4 % attack speed |
+| | Ash and Iron | level 15, Warding 30 | +20 % against horrors, +15 J fire, −8 % Cant power |
+| | The Long Forgetting | Warding 40, 2 Warden feats; not with Answered | +35 % forgetting, −10 % Cant power |
+| Scribe learning | Marginalia | Voice 2, Cant 10 | learn a Cant word now; +3 % audibility |
+| | Thrifty Breath | Voice 4 | −15 % Gloam drawn, −5 % Cant power |
+| | Cold Ink | Voice 6, Cant 25 | +12 % Cant power, +10 % audibility |
+| | Second Reading | Voice 8, Cant 35, 1 Scribe feat | another word; +4 % Cant power, −5 % melee |
+| | Scribe's Patience | Smithing 20 | +3 % craft quality, +15 % craft luck, −4 % attack speed |
+| | The Index of Voices | Voice 12, Cant 50 | +8 % each of the Eye, the Hollow Mother, the Drowned Bell; +5 % Gloam drawn |
+| The hunter | Wind-Reader | Foraging 10 | +15 % yield, +5 % ranged, −4 % melee |
+| | Steady Draw | Poise 5, Bows 20; not with Quick Loose | +15 % ranged, −5 % attack speed |
+| | Quick Loose | Poise 8, Bows 25; not with Steady Draw | +10 % attack speed, −5 % ranged |
+| | Butcher's Eye | Foraging 25 | +25 % yield, +3 % clean blow, +3 % fatigue |
+| | Light Foot | Poise 6 | +6 % pace, −4 kg carry |
+| | Knife-work | Poise 4, Blades 20 | +5 % clean blow, +6 % melee, −10 J armour |
+| The smith | Hammer-wise | Smithing 15 | +3 craft levels, +2 % quality, −3 % attack speed |
+| | Bellows-lung | Grit 5, Smithing 20 | −6 % fatigue, +2 % quality, −0.05 clo |
+| | Thrifty Hand | Smithing 25 | currency recipes give half again; −1 craft level |
+| | Temper-reader | Smithing 40, 1 smith feat | +40 % craft luck, −2 % quality |
+| | Delver's Back | Sinew 5, Mining 20 | +15 % digging, +5 kg carry, −2 % pace |
+| | Forester's Swing | Sinew 4, Woodcraft 20 | +20 % felling, +4 % melee, −3 % attack speed |
+| Hearth and road | Plumb and Line | Building 15 | +12 % building thrift, −2 % attack speed |
+| | Strong Back | Sinew 6 | +8 kg carry, −2 % pace |
+| | Hearth-keeper | Grit 4, Building 25 | +0.2 clo, +1.5 Health an hour, −2 % pace |
+| | Mason's Hands | Building 35, Mining 15 | +8 % thrift, +8 % digging, −3 % attack speed |
+| | Night Watch | Grit 6 | +0.15 clo, −6 % fatigue, −3 % attack speed |
+| | Iron Constitution | level 12, Grit 10 | +12 Health, −2 % pace |
+| Choir-touched (the Heard notice: factions event `stage_hum` or `stage_heard` when taken) | A Voice Below Yours | Voice 5 | +20 % Cant power; +4 Heard an hour |
+| | Bruised Hearing | level 6 | +8 % clean blow, +10 % melee; +3 Heard an hour, −15 % forgetting |
+| | The Hum in the Bone | Grit 4 | +15 Health, +2 an hour; +5 Heard an hour, −0.1 clo |
+| | Tide-dark Tongue | Cant 30, 1 Choir feat | learn a forbidden word, +30 % the forbidden voice; +20 % audibility |
+| | Gloam-drinker | Voice 10 | −25 % Gloam drawn; +6 Heard an hour |
+| | Answered | level 24, 2 Choir feats; not with The Long Forgetting | +35 % Cant power, +25 % against horrors; +10 Heard an hour, +15 % audibility |
+
+Special hooks (all existing): words through `cant.discoverWord` (Scribe-taught
+words from the lexicon, never forbidden ones; the forbidden one from
+factionmath.js `FORBIDDEN`); the binding is factions.js `FX.bound` (set to 0 on a
+lucky break); the Heard's notice is `FX.apply(event)`; the Heard meter's cost is
+the existing `heard_per_hour` stat (items.js applies it). Words learned stay
+when a feat is unlearned.
+
+**Unlearning.** Press ✕ on a feat, then E on a Scribe whose faction trusts you
+(within 3.5 m; at once if one already stands by you). The price: 1 kg of ore or
+worked metal, else 1.5 kg of food; once a game day (60.35 h); a feat another one
+rests on (the branch counts) cannot go first. The pick comes back. Creative: ✕
+sets a feat aside at once, free.
+
+## The Smithy Forge (B → Props)
+
+A blacksmith's side-blast hearth (1.3 × 1.0 m of rubble masonry at 0.75 m working
+height with a dressed rim, a back wall and short stack, a firepot of glowing coals
+fed by an iron tuyere), double-chambered bellows on a timber frame with a lever,
+and an anvil of ~70 kg on a hardwood block (working anvils weigh 50-150 kg). Built
+from the World Builder's own looks, so `tools/measure-prefabs.mjs` measures it and
+`buildcost.js` prices it: **2.7 t stone, 580 kg mortar, 115 kg timber, 82 kg iron**
+(the coals are fuel: `ADJUST.smithy_forge` leaves them out; the bellows' leather
+is drawn and priced as timber). Its id matches itemcraft.js `FORGE_PREFAB` (forge
+work, station tier 3, within 6 m) and crafting.js `HEAT_PREFAB` (it is a fire: heat
+for crafting, warmth, rest). Its glow is one PointLight, taken into the fixed light
+pool like every other fire.
+
+## Survival and Creative
+
+- **Survival**: everything above is gained by doing. Its sheet is its own.
+- **Creative**: its own sheet (saved apart, so Survival is never polluted);
+  nothing is gained; the grant row; feats set aside freely. The sheet's stats apply
+  in both modes, as gear's do.
+
+## Saves
+
+`planet-sim-prog-v1-<fp>-survival` and `...-creative` (version 1): xp, attributes,
+skills, feats, the firsts (words, recipes, ores, relics, rooms; 300 keys at most,
+200 rooms), recent repeats, play time, the day of the last unlearning, nights.
+Loaded defensively: bad JSON, a newer version, wrong types, unknown skills or
+feats, more attribute points or feats than the level gives, a feat whose needs
+are not met: dropped or reset, never thrown. Saved every 5 s when changed and on
+a planet or mode switch.
+
+## Hooks outside the new files (marked `RPG PROGRESSION hook`)
+
+- `main.js`: the import line and `installProgression({...})` right after `installModular(...)`.
+- `stats.js`: four new keys (`craft_quality`, `craft_rarity_pct`, `forage_pct`, `build_save_pct`).
+- `itemcraft.js`: imports `statGet`; `craftedItem` takes a fifth argument `craft` (read from the stats by default) and `craftShift`.
+- `worldobjects.js`: `buildSmithyForge` and the `smithy_forge` prefab (marked blocks); `buildcost.js`: `ADJUST.smithy_forge`; `buildcost.table.js` regenerated (only the new piece added).
+- Everything else wraps methods on the instances (progression.js header lists them).
+
+## Costs (measured in node; no browser here)
+
+- The progression frame: **0.8 µs** a frame on average (its 4 Hz work: held
+  weapon, gear, the night, rooms, the Heard's offers), **1.5 µs** when every call
+  does the 4 Hz work (`tools/perf/smoke-progression.mjs`, the real main.js loop in
+  node). It runs inside body.update, so its share shows in the F3 profiler under
+  `body`; `__progression.perf()` reads it in the browser.
+- Hooks on kills, hurts, casts, crafts, scoops, fells and placing run per event.
+  Stats are rebuilt only on a whole-rank change, a point, a feat, a gear change
+  that changes the Sinew shortfall, or a change of weapon kind in hand.
+- Smoke runs: `tools/perf/smoke-main.mjs` 0 errors; `tools/perf/smoke-progression.mjs` 0 errors, all checks ok.
+
+## Not done / limits
+
+- Not seen on screen: built and bundled, never run in a browser. The Character
+  section's layout at the drawer's width, the feat picker's length and the HUD
+  line's place want a look; so does the Smithy Forge (proportions, the glow).
+- Gear has no hard attribute requirement (soft: Sinew shortfall costs), see above.
+- Rooms are counted where you stand in one (shelter ≥ 0.95 with a roof), not
+  when the last piece closes it; old non-modular rooms do not count (a modular piece must be within 10 m).
+- Hurts and kills are credited to you (every `strike` in weapons.js is the player's).
+- The Warden discipline's binding chance and the feat words are applied in the
+  browser glue (not in node tests); the rest is tested in `tests/progression.test.mjs`.
+- No respec beyond unlearning feats: attribute points stay where you put them.
