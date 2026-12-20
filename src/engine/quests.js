@@ -68,6 +68,18 @@ export function installQuests(d) {
     npcs: new Map(),                 // id -> { a: agent, post }
     pos: new THREE.Vector3(), ver: 0, dlg: null, mmarks: [], cmarks: [], noSite: 0,
   };
+  // ROADS hook (see roads.js): other modules add quests at run time (bounties), resolve
+  // their own places ('roads:<id>') and name them, and register before a planet's book loads
+  Q.placeHooks = []; Q.labelHooks = []; Q.loadHooks = [];
+  Q.registerQuest = (def, text) => {
+    if (!def || typeof def.id !== 'string' || !def.stages) return false;
+    if (QUESTS[def.id] && !QUESTS[def.id].bounty) return false;      // never over a written quest
+    QUESTS[def.id] = def;
+    if (text) Object.assign(TEXT, text);
+    Q.ver++;
+    return true;
+  };
+  // end ROADS hook
   const isSurv = () => !!(survival && survival.isSurvival && survival.isSurvival());
   const lang = () => { const fe = W().__frontEnd; return (fe && fe.settings && fe.settings.lang) || 'en'; };
   const tx = (k, a) => textOf(TEXT, k, lang(), a);
@@ -121,6 +133,7 @@ export function installQuests(d) {
         return best;
       } catch (e) { Q.errors++; Q.lastError = e; return null; }
     }
+    for (const f of Q.placeHooks) { try { const p = f(place); if (p) return p; } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook
     return null;
   }
   function distTo(place) {
@@ -194,6 +207,7 @@ export function installQuests(d) {
   function loadFor(fp, mode) {
     if (Q.fp && book.dirty) book.save(storage, Q.fp, Q.mode);
     Q.fp = fp; Q.mode = mode;
+    for (const f of Q.loadHooks) { try { f(fp, mode); } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook: bounties register before the book loads
     book.load(storage, fp, mode);
     book.ctx = ctxObj;
     closeDialog(false);
@@ -659,6 +673,7 @@ export function installQuests(d) {
     if (pl.startsWith('npc:')) { const def = NPCS[pl.slice(4)]; return def && def.name ? tx(def.name) : ''; }
     if (pl.startsWith('dungeon:keystone')) return tx('ui.place.keystone');
     if (pl.startsWith('dungeon:barrow')) return tx('ui.place.barrow');
+    for (const f of Q.labelHooks) { try { const s = f(pl); if (s) return s; } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook
     return '';
   };
   function refreshMarks() {
