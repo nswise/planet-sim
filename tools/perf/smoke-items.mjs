@@ -7,7 +7,7 @@
 // HASH='#depth=log' runs it with the old depth buffer.
 import './stubs.mjs';
 
-globalThis.location.hash = process.env.HASH || '';
+globalThis.location.hash = (process.env.HASH || '#') + (process.env.HASH ? '&' : '') + 'skipintro=1';   // FRONT END: straight into play, no title screen
 // game clock: 60 frames a second
 const realNow = performance.now.bind(performance);
 let simT = realNow();

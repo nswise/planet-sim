@@ -472,7 +472,7 @@ export function installProgression(d) {
     if (!lineEl) {
       lineEl = document.createElement('div');
       lineEl.id = 'rpgProgLine';
-      lineEl.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);padding:2px 10px;border-radius:5px;background:rgba(10,12,16,0.55);color:#e6d7b0;font:12px/1.4 system-ui,sans-serif;pointer-events:none;display:none;text-shadow:0 1px 2px #000;z-index:20';
+      lineEl.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);padding:2px 10px;border-radius:5px;background:rgba(12,10,8,0.66);color:#e6d7b0;font:12px/1.4 var(--font-text, system-ui, sans-serif);pointer-events:none;display:none;text-shadow:0 1px 2px #000;z-index:20';
       document.body.appendChild(lineEl);
     }
     lineEl.textContent = txt;
@@ -491,13 +491,13 @@ export function installProgression(d) {
     if (!inv) return null;
     el = document.createElement('div');
     el.id = 'rpgChar';
-    el.style.cssText = 'font-size:12px;margin:0 0 10px;border-bottom:1px solid #39404d;padding-bottom:8px';
+    el.style.cssText = 'font-size:12px;margin:0 0 10px;border-bottom:1px solid #3a342b;padding-bottom:8px';
     const before = $('rpgGear') || $('toolGrid');
     inv.insertBefore(el, before || null);
     el.addEventListener('click', onClick);
     return el;
   }
-  const bar = (frac, col) => `<div style="height:4px;background:#2a303a;border-radius:2px;overflow:hidden;margin-top:2px"><div style="height:100%;width:${Math.round(clamp(frac, 0, 1) * 100)}%;background:${col}"></div></div>`;
+  const bar = (frac, col) => `<div style="height:4px;background:#14110d;border-radius:2px;overflow:hidden;margin-top:2px"><div style="height:100%;width:${Math.round(clamp(frac, 0, 1) * 100)}%;background:${col}"></div></div>`;
   const btn = (act, label, extra = '', title = '') => `<button data-act="${act}" ${extra} ${title ? `title="${esc(title)}"` : ''} style="font-size:10px;padding:0 5px">${label}</button>`;
   function render() {
     const e = ensureEl();
@@ -537,7 +537,7 @@ export function installProgression(d) {
     for (const id of S.feats) {
       const f = featById(id);
       if (!f) continue;
-      h += `<div style="display:flex;align-items:center;gap:4px" title="${esc(`${f.line}\n${statText(f)}`)}"><span style="flex:1;color:${f.branch === 'choir' ? '#cf9fff' : '#d8dde6'}">${esc(f.name)}</span><span style="font-size:10px;opacity:0.55">${esc(BRANCHES[f.branch])}</span>${btn('unlearn', '✕', `data-f="${id}"`, surv ? 'Unlearn: a Scribe who trusts you, once a day, for goods' : 'Creative: set it aside')}</div>`;
+      h += `<div style="display:flex;align-items:center;gap:4px" title="${esc(`${f.line}\n${statText(f)}`)}"><span style="flex:1;color:${f.branch === 'choir' ? '#cf9fff' : '#e9dec4'}">${esc(f.name)}</span><span style="font-size:10px;opacity:0.55">${esc(BRANCHES[f.branch])}</span>${btn('unlearn', '✕', `data-f="${id}"`, surv ? 'Unlearn: a Scribe who trusts you, once a day, for goods' : 'Creative: set it aside')}</div>`;
     }
     if (P.pending && featById(P.pending)) h += `<div style="font-size:10.5px;color:#e6c36a">To forget ${esc(featById(P.pending).name)}: E on a Scribe who trusts you ${btn('cancelUnlearn', 'never mind')}</div>`;
     // the picker

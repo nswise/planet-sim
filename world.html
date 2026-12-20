@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>TALVENO — Full-Size Moon Engine</title>
+  <title>TALVENO</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 12.5px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; color: #e8ecf2; }
@@ -166,16 +166,236 @@
     #hitMark::before { transform: rotate(45deg); }
     #hitMark::after { transform: rotate(-45deg); }
     #hitMark.kill::before, #hitMark.kill::after { background: linear-gradient(#e3443a 0 34%, transparent 34% 66%, #e3443a 66%); }
-    .cbar { position: fixed; left: 0; top: 0; width: 104px; margin-left: -52px; pointer-events: none; display: none; z-index: 11; font: 11px/1.2 system-ui, sans-serif; color: #f1e7d3; text-align: center; text-shadow: 0 1px 2px #000; will-change: transform; }
+    .cbar { position: fixed; left: 0; top: 0; width: 104px; margin-left: -52px; pointer-events: none; display: none; z-index: 11; font: 11px/1.2 var(--font-text, system-ui), sans-serif; color: #f1e7d3; text-align: center; text-shadow: 0 1px 2px #000; will-change: transform; }
     .cbar .cbarName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
     .cbar .cbarTrack { height: 4px; background: rgba(10, 10, 12, 0.7); border: 1px solid rgba(0, 0, 0, 0.6); border-radius: 2px; overflow: hidden; }
     .cbar .cbarFill { height: 100%; width: 100%; background: #c8412f; transform-origin: left center; }
     .cbar.calm .cbarFill { background: #b9a982; }
     #panel.hudHidden ~ .cbar { display: none !important; }
     /* end COMBAT hook */
+    /* FRONT END hook (ui/frontend.js, ui/hud.js; GAME.md section 7): one visual language for every panel.
+       Black iron and old parchment, thin gold rules, Founder red-gold for what matters, Gloam violet for the Cant.
+       Type: the system's own faces, no font files and no font CDN (Palatino Linotype / Book Antiqua / Georgia for
+       titles, Segoe UI or the system sans for text). All the tokens are here, as custom properties. */
+    :root {
+      --iron-0: #090807; --iron-1: #12100d; --iron-2: #1b1814; --iron-3: #27231d; --iron-4: #3a342b;
+      --panel-bg: linear-gradient(180deg, rgba(26, 23, 18, 0.95), rgba(12, 11, 9, 0.95));
+      --panel-glass: rgba(12, 11, 9, 0.72);
+      --parch: #e9dec4; --parch-dim: #bcae8f; --parch-mute: #877c67; --ink: #1c160e;
+      --gold: #c9a45c; --gold-hi: #ead096; --gold-deep: #6e5530; --gold-rule: rgba(201, 164, 92, 0.55); --gold-faint: rgba(201, 164, 92, 0.22);
+      --founder: #d4633a; --founder-hi: #f0935c; --founder-deep: #5a2414;
+      --gloam: #a57cf2; --gloam-hi: #d3bcff; --gloam-deep: #3a2368; --gloam-glow: rgba(165, 124, 242, 0.45);
+      --ok: #9fb46a; --warn: #e0a65a; --bad: #c9614f; --cold: #6f9fd8;
+      --font-display: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", "P052", Georgia, serif;
+      --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+      --fs-xs: 10.5px; --fs-s: 11.5px; --fs-m: 12.5px; --fs-l: 15px; --fs-xl: 20px; --fs-title: clamp(44px, 8.5vw, 112px);
+      --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 22px; --sp-6: 32px;
+      --r-s: 2px; --r-m: 4px; --r-l: 7px;
+      --line: 1px solid var(--gold-faint); --line-strong: 1px solid var(--gold-rule);
+      --shadow-panel: 0 14px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(234, 208, 150, 0.06);
+      --shadow-text: 0 1px 2px rgba(0, 0, 0, 0.85);
+      --ease: cubic-bezier(.2, .7, .2, 1);
+      --ui-scale: 1;
+    }
+    html, body { font-family: var(--font-text); color: var(--parch); }
+    ::selection { background: var(--gold-deep); color: var(--gold-hi); }
+    * { scrollbar-width: thin; scrollbar-color: var(--gold-deep) transparent; }
+    button { background: linear-gradient(180deg, rgba(48, 41, 32, 0.85), rgba(28, 24, 19, 0.85)); color: var(--parch); border: 1px solid rgba(201, 164, 92, 0.24); border-radius: var(--r-m); font-family: var(--font-text); letter-spacing: 0.02em; }
+    button:hover { background: linear-gradient(180deg, rgba(64, 54, 40, 0.95), rgba(36, 30, 23, 0.95)); border-color: var(--gold-rule); color: var(--gold-hi); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    .cats button.active, .palette button.active, button.active, .toolGrid button.active { background: linear-gradient(180deg, #5c4524, #3a2b16); border-color: var(--gold); color: var(--gold-hi); box-shadow: inset 0 0 0 1px rgba(234, 208, 150, 0.12); }
+    input, select { background: rgba(8, 7, 6, 0.85) !important; color: var(--parch) !important; border: 1px solid rgba(201, 164, 92, 0.22) !important; border-radius: var(--r-m) !important; font-family: var(--font-text); }
+    input:focus, select:focus { outline: none; border-color: var(--gold) !important; }
+    input[type=range] { accent-color: var(--gold); border: none !important; background: transparent !important; }
+    a { color: var(--gold-hi); }
+    .dim, .help { color: var(--parch-mute); }
+    /* the panels: iron, a gold rule along the top, small radii */
+    #panel, #builder, #invDrawer, #weatherDrawer, .wmCard, #firstHour, #digbar, #callingPicker {
+      background: var(--panel-bg) !important; border: var(--line) !important; border-top: var(--line-strong) !important;
+      border-radius: var(--r-m) !important; box-shadow: var(--shadow-panel) !important; backdrop-filter: blur(6px); color: var(--parch);
+    }
+    #builder h2, #invDrawer h2, #weatherDrawer h2, .wmHead h2, .cantHead h2 { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-l); letter-spacing: 0.06em; color: var(--gold-hi); padding-bottom: var(--sp-2); border-bottom: var(--line); }
+    .wxSec, .wmSide h3 { font-family: var(--font-display); color: var(--gold); letter-spacing: 0.12em; }
+    #builder, #invDrawer, #weatherDrawer { top: 64px !important; right: 16px !important; width: 288px !important; }
+    #invDrawer { max-height: calc(100vh - 300px) !important; }
+    #invList { color: var(--parch-dim); }
+    /* the old top-left panel is now only the details panel (F3); its buttons live in the pause menu's Field kit */
+    #panel { display: none; top: 64px !important; left: 16px !important; width: 300px !important; }
+    #panel.expanded { display: block; }
+    #panel h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.3em; color: var(--gold); }
+    #hud { color: var(--parch-dim); }
+    #hudShowBtn { background: rgba(12, 11, 9, 0.5) !important; border: var(--line) !important; color: var(--parch-mute) !important; border-radius: var(--r-m) !important; opacity: 0.55; font-family: var(--font-display); }
+    /* the grimoire: the Cant is Gloam violet */
+    .cantCard { background: linear-gradient(180deg, rgba(24, 18, 36, 0.97), rgba(10, 8, 16, 0.97)) !important; border: 1px solid rgba(165, 124, 242, 0.28) !important; border-top: 1px solid rgba(165, 124, 242, 0.6) !important; border-radius: var(--r-m) !important; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(90, 50, 170, 0.18) !important; }
+    .cantHead h2 { color: var(--gloam-hi); border-bottom-color: rgba(165, 124, 242, 0.25); }
+    .cantSide h3 { font-family: var(--font-display); letter-spacing: 0.1em; color: var(--gloam-hi) !important; }
+    .cantClause, .cantPreview { background: rgba(20, 14, 32, 0.8) !important; border-color: rgba(165, 124, 242, 0.25) !important; border-radius: var(--r-m) !important; }
+    #cantModal button.active, #cantList button.active { background: linear-gradient(180deg, #4a2f86, #2c1b52) !important; border-color: var(--gloam) !important; color: var(--gloam-hi) !important; }
+    #cantModal, #worldMapModal { background: radial-gradient(ellipse at center, rgba(8, 7, 10, 0.55), rgba(3, 2, 4, 0.88)) !important; }
+    #worldMapCanvas { border: var(--line) !important; border-radius: var(--r-s) !important; }
+    .pinRow { background: rgba(30, 26, 20, 0.8) !important; border: var(--line) !important; }
+    /* the minimap: an iron ring with a gold rule */
+    #minimapWrap { right: 16px !important; bottom: 16px !important; background: radial-gradient(circle at 50% 42%, rgba(26, 23, 18, 0.9), rgba(10, 9, 8, 0.9)) !important; border: var(--line) !important; border-radius: 50% 50% var(--r-l) var(--r-l) !important; padding: 7px 7px 5px !important; box-shadow: var(--shadow-panel) !important; }
+    #minimap { box-shadow: 0 0 0 1px var(--gold-rule), 0 0 0 4px rgba(10, 9, 8, 0.9), 0 0 0 5px var(--gold-faint); }
+    .mmRow { color: var(--parch-mute) !important; } .mmRow button { border-radius: 50% !important; }
+    /* prompts, centred low; the old toasts show in the message stack instead (ui/hud.js) */
+    #doorPrompt, #bodyPrompt, #fhPrompt { bottom: 23% !important; background: rgba(14, 12, 9, 0.82) !important; border: 1px solid var(--gold-rule) !important; border-radius: var(--r-m) !important; color: var(--parch) !important; font-size: var(--fs-m) !important; letter-spacing: 0.03em; padding: 6px 16px !important; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); text-shadow: var(--shadow-text); }
+    #doorPrompt { bottom: calc(23% + 38px) !important; }
+    #bodyToast, #cantToast { visibility: hidden !important; }
+    #fhNote { background: linear-gradient(180deg, #e9dcbc, #d8c79f) !important; color: var(--ink) !important; border: 1px solid #a88a52 !important; border-radius: var(--r-s) !important; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6) !important; font-family: var(--font-display) !important; font-size: 14px !important; }
+    #fhNote .fhNoteTitle { color: #6e4a1e !important; border-bottom: 1px solid rgba(110, 74, 30, 0.35); padding-bottom: 4px; }
+    /* the dig bar and the Gloam meter, bottom centre */
+    #digbar { bottom: 40px !important; }
+    #digbar .bar, #gloamMeter .bar { background: rgba(0, 0, 0, 0.55) !important; border-radius: 1px !important; }
+    #digbar .fill { background: linear-gradient(90deg, var(--gold-deep), var(--gold-hi)) !important; }
+    #digToast { color: var(--parch-dim) !important; }
+    #gloamMeter { bottom: 10px !important; background: rgba(14, 10, 22, 0.62) !important; border: 1px solid rgba(165, 124, 242, 0.3) !important; border-radius: var(--r-m) !important; color: var(--gloam-hi) !important; font-size: var(--fs-xs) !important; }
+    #gloamMeter .gl { font-family: var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; font-weight: 400 !important; }
+    /* the crosshair: thin parchment strokes with a gap */
+    #crosshair::before, #crosshair::after { background: rgba(233, 222, 196, 0.85) !important; box-shadow: 0 0 2px rgba(0, 0, 0, 0.9) !important; }
+    /* the body meters, bottom left (Survival): thin bars with small capitals */
+    #bodyHud { left: 18px !important; bottom: 74px !important; width: 196px !important; padding: 0 !important; background: none !important; border: none !important; box-shadow: none !important; backdrop-filter: none !important; text-shadow: var(--shadow-text); }
+    #bodyHud .bRow { margin: 3px 0 !important; }
+    #bodyHud .bRow span { width: 52px !important; font-size: 9.5px; letter-spacing: 0.14em !important; text-transform: uppercase; color: var(--parch-dim) !important; }
+    #bodyHud .bBar { height: 4px !important; background: rgba(0, 0, 0, 0.55) !important; border-radius: 0 !important; box-shadow: 0 0 0 1px rgba(201, 164, 92, 0.16); }
+    #bodyHud .b_health { background: linear-gradient(90deg, #8e2f22, var(--founder-hi)) !important; }
+    #bodyHud .b_warmth { background: linear-gradient(90deg, var(--cold), var(--warn)) !important; }
+    #bodyHud .b_fatigue { background: linear-gradient(90deg, #6f6a5e, #c9c0a8) !important; }
+    #bodyHud .b_food { background: linear-gradient(90deg, #5d7a34, #a8c46c) !important; }
+    #bodyHud .b_wetness { background: linear-gradient(90deg, #2f5f8e, #7fb0dc) !important; }
+    #bodyHud .bHeard { display: none !important; }
+    #bodyHud .bInfo { color: var(--parch-mute) !important; font-size: var(--fs-xs); margin-top: 5px !important; }
+    /* the first-hour tracker: right side, under the message stack */
+    #firstHour { top: 34% !important; right: 16px !important; width: 236px !important; padding: 10px 12px !important; }
+    #firstHour .fhHead { font-family: var(--font-display); color: var(--gold) !important; letter-spacing: 0.16em !important; border-bottom: var(--line); padding-bottom: 4px; }
+    #firstHour .fhList li { color: var(--parch); } #firstHour .fhList li::before { color: var(--gold) !important; }
+    #firstHour .fhList li.done { color: var(--parch-mute) !important; }
+    /* ---- the new HUD parts (ui/hud.js) ---- */
+    .feKey { font-family: var(--font-display); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); }
+    #feCompass { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 9; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)); }
+    #feCompass canvas { display: block; width: min(640px, max(240px, 46vw)); height: 40px; }
+    #feHeard { position: fixed; left: 18px; bottom: 18px; width: 196px; pointer-events: none; z-index: 8; text-shadow: var(--shadow-text); }
+    .feHeardHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+    #feHeardStage { font-family: var(--font-display); font-size: var(--fs-s); color: var(--gloam-hi); letter-spacing: 0.04em; }
+    .feHeardBar { position: relative; height: 6px; background: rgba(6, 4, 12, 0.7); box-shadow: 0 0 0 1px rgba(165, 124, 242, 0.35); }
+    .feHeardFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gloam-deep), var(--gloam) 70%, var(--gloam-hi)); box-shadow: 0 0 8px var(--gloam-glow); transition: width 600ms var(--ease); }
+    .feHeardBar i { position: absolute; top: -2px; width: 1px; height: 10px; background: rgba(211, 188, 255, 0.55); }
+    #feHeard[data-tier="3"] #feHeardStage { color: #e2a6ff; } #feHeard[data-tier="4"] #feHeardStage { color: var(--founder-hi); }
+    #feHeard[data-tier="4"] .feHeardFill { background: linear-gradient(90deg, var(--gloam-deep), var(--gloam), var(--founder-hi)); }
+    #feHeard.pulse .feHeardBar { animation: fePulse 0.8s ease-in-out 3; }
+    @keyframes fePulse { 50% { box-shadow: 0 0 0 1px var(--gloam-hi), 0 0 18px var(--gloam-glow); } }
+    #feHeld { position: fixed; right: 222px; bottom: 18px; min-width: 190px; padding: 8px 12px; background: var(--panel-glass); border: var(--line); border-top: var(--line-strong); border-radius: var(--r-m); pointer-events: none; z-index: 8; backdrop-filter: blur(6px); }
+    .feHeldRow { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: baseline; }
+    #feHeldName { font-family: var(--font-display); font-size: var(--fs-l); color: var(--parch); }
+    .feVerse { margin-top: 3px; } .feVerse .feKey { color: var(--gloam); }
+    #feVerseName { font-size: var(--fs-s); color: var(--gloam-hi); }
+    #feHeld.ready { border-color: rgba(165, 124, 242, 0.6); box-shadow: 0 0 16px var(--gloam-glow); }
+    #feHeld.ready #feVerseName { color: #fff; text-shadow: 0 0 8px var(--gloam); }
+    #feToasts { position: fixed; top: 14px; right: 16px; width: 300px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; z-index: 31; }
+    .feToast { max-width: 100%; padding: 7px 12px; background: rgba(14, 12, 9, 0.86); border: var(--line); border-left: 2px solid var(--gold); border-radius: var(--r-s); font-size: var(--fs-m); color: var(--parch); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); animation: feToastIn 260ms var(--ease); transition: opacity 600ms ease, transform 600ms ease; }
+    .feToast.cant { border-left-color: var(--gloam); color: var(--gloam-hi); background: rgba(16, 11, 26, 0.88); }
+    .feToast.fade { opacity: 0; transform: translateX(12px); }
+    @keyframes feToastIn { from { opacity: 0; transform: translateX(16px); } }
+    /* when a menu covers the game, or H hides it, or a part is switched off in the settings */
+    body.fe-menu #feCompass, body.fe-menu #feHeld, body.fe-menu #feHeard, body.fe-menu #bodyHud, body.fe-menu #minimapWrap, body.fe-menu #gloamMeter,
+    body.fe-menu #firstHour, body.fe-menu #doorPrompt, body.fe-menu #bodyPrompt, body.fe-menu #fhPrompt, body.fe-menu #fhNote, body.fe-menu #digbar,
+    body.fe-menu #crosshair, body.fe-menu #panel, body.fe-menu #hudShowBtn, body.fe-menu #builder, body.fe-menu #invDrawer, body.fe-menu #weatherDrawer { display: none !important; }
+    body.fe-scripted #feToasts { display: none; }
+    #panel.hudHidden ~ .feHudPart, #panel.hudHidden ~ #minimapWrap, #panel.hudHidden ~ #gloamMeter, #panel.hudHidden ~ #doorPrompt { display: none !important; }
+    body.fe-hide-compass #feCompass, body.fe-hide-meters #bodyHud, body.fe-hide-meters #feHeard, body.fe-hide-held #feHeld,
+    body.fe-hide-minimap #minimapWrap, body.fe-hide-tracker #firstHour, body.fe-hide-toasts #feToasts { display: none !important; }
+    /* text size (settings) */
+    #panel, #builder, #invDrawer, #weatherDrawer, .cantCard, #bodyHud, #feHeard, #feHeld, #feToasts, #firstHour, #doorPrompt, #bodyPrompt, #fhPrompt,
+    #fhNote, #digbar, #gloamMeter, #feScreen > .fePanel, #callingPicker, #feIntro .feLine { zoom: var(--ui-scale); }
+    /* ---- the menus (ui/frontend.js) ---- */
+    #feBoot { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; align-items: center; justify-content: center; }
+    #feBoot .feName { animation: feBreath 2.4s ease-in-out infinite; }
+    #feBoot { animation: feBootOut 0.8s ease 20s forwards; }   /* if the script never takes over, show what is there after 20 s */
+    @keyframes feBootOut { to { opacity: 0; visibility: hidden; } }
+    @keyframes feBreath { 50% { opacity: 0.55; } }
+    #feRoot { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+    #feScreen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+    #feScreen.play, #feScreen.boot, #feScreen.intro, #feScreen.calling, #feScreen.restarting { pointer-events: none; }
+    #feScreen.title, #feScreen.newgame, #feScreen.confirm, #feScreen.credits { background: radial-gradient(ellipse 80% 70% at 62% 45%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.72) 100%), linear-gradient(0deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0) 38%); }
+    #feScreen.settings { background: rgba(4, 3, 2, 0.55); }
+    #feScreen.pause { background: radial-gradient(ellipse at center, rgba(6, 5, 4, 0.55), rgba(2, 2, 2, 0.88)); backdrop-filter: blur(3px) saturate(0.7); }
+    .feName { font-family: var(--font-display); font-size: var(--fs-title); font-weight: 400; letter-spacing: 0.34em; margin-right: -0.34em; line-height: 1; color: var(--gold-hi);
+      background: linear-gradient(180deg, #f6e6bd 0%, #d9b46c 48%, #8e6a33 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.85)); }
+    .feRuleGold { height: 1px; margin: var(--sp-3) auto; width: min(420px, 70%); background: linear-gradient(90deg, transparent, var(--gold-rule) 20%, var(--gold-hi) 50%, var(--gold-rule) 80%, transparent); position: relative; }
+    .feRuleGold::after { content: ''; position: absolute; left: 50%; top: -3px; width: 7px; height: 7px; margin-left: -3.5px; background: var(--founder); transform: rotate(45deg); box-shadow: 0 0 8px rgba(212, 99, 58, 0.6); }
+    .feTitle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 6vh; }
+    .feBrand { text-align: center; margin-bottom: 7vh; }
+    .feTag { font-family: var(--font-display); font-style: italic; font-size: var(--fs-l); letter-spacing: 0.12em; color: var(--parch-dim); text-shadow: var(--shadow-text); }
+    .feMain { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .feBtn { flex: 0 0 auto; background: none; border: none; border-radius: 0; color: var(--parch); font-family: var(--font-display); font-size: 19px; letter-spacing: 0.22em; text-transform: uppercase; padding: 7px 26px; position: relative; text-shadow: var(--shadow-text); transition: color 160ms ease, letter-spacing 220ms var(--ease); }
+    .feBtn:hover:not(:disabled), .feBtn:focus-visible { background: none; color: var(--gold-hi); letter-spacing: 0.26em; outline: none; }
+    .feBtn::before, .feBtn::after { content: '\25C6'; position: absolute; top: 50%; font-size: 8px; color: var(--founder); opacity: 0; transform: translateY(-50%); transition: opacity 160ms ease; }
+    .feBtn::before { left: 6px; } .feBtn::after { right: 6px; }
+    .feBtn:hover:not(:disabled)::before, .feBtn:hover:not(:disabled)::after { opacity: 1; }
+    .feBtn[data-tone=founder] { color: var(--founder-hi); }
+    .feSmall .feBtn { font-size: 16px; padding: 6px 22px; }
+    .feLoad { position: absolute; bottom: 7vh; left: 0; right: 0; text-align: center; font-size: var(--fs-s); letter-spacing: 0.16em; color: var(--parch-mute); text-transform: uppercase; min-height: 1.2em; }
+    .feFoot { position: absolute; bottom: 18px; right: 22px; font-family: var(--font-display); font-style: italic; font-size: var(--fs-s); color: var(--parch-mute); letter-spacing: 0.08em; }
+    .fePanel { background: var(--panel-bg); border: var(--line); border-top: var(--line-strong); border-radius: var(--r-m); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75); padding: var(--sp-5) var(--sp-6); max-height: 86vh; display: flex; flex-direction: column; color: var(--parch); }
+    .fePanel h2 { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 400; font-size: 24px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold-hi); }
+    .fePanel h3 { margin: var(--sp-4) 0 var(--sp-2); font-family: var(--font-display); font-weight: 400; font-size: var(--fs-m); letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); border-bottom: var(--line); padding-bottom: 4px; }
+    .fePanel h4 { margin: var(--sp-3) 0 var(--sp-1); font-family: var(--font-display); font-weight: 400; color: var(--parch); }
+    .fePanel p { margin: var(--sp-2) 0; line-height: 1.55; color: var(--parch-dim); }
+    .feNarrow { width: min(480px, 92vw); } .feWide { width: min(720px, 94vw); }
+    .feRow { display: flex; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-4); }
+    .feCard { display: block; width: 100%; text-align: left; margin: var(--sp-2) 0; padding: var(--sp-3) var(--sp-4); background: rgba(20, 17, 13, 0.85); border: var(--line); border-radius: var(--r-m); }
+    .feCard b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-hi); margin-bottom: 3px; }
+    .feCard span { color: var(--parch-dim); font-size: var(--fs-m); }
+    .feCard:hover { border-color: var(--gold); background: rgba(40, 32, 22, 0.9); box-shadow: inset 2px 0 0 var(--founder); }
+    .feScroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: var(--sp-2); margin-top: var(--sp-2); }
+    .feField { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-2) 0; color: var(--parch-dim); }
+    .feSeg { display: flex; gap: 0; } .feSeg .feBtn { font-family: var(--font-text); font-size: var(--fs-s); letter-spacing: 0.08em; padding: 5px 12px; border: var(--line); margin-left: -1px; color: var(--parch-dim); }
+    .feSeg .feBtn::before, .feSeg .feBtn::after { display: none; }
+    .feSeg .feBtn.on { color: var(--gold-hi); background: linear-gradient(180deg, #5c4524, #3a2b16); border-color: var(--gold); }
+    .feSlider { display: grid; grid-template-columns: 1fr 1.2fr 64px; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; color: var(--parch-dim); }
+    .feSlider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--parch); }
+    .feCheck { display: inline-flex; align-items: center; gap: 6px; margin: 4px var(--sp-4) 4px 0; color: var(--parch-dim); cursor: pointer; }
+    .feCheck input { flex: 0 0 auto; accent-color: var(--gold); }
+    .feChecks { display: flex; flex-wrap: wrap; }
+    .feNote { font-size: var(--fs-s); color: var(--parch-mute) !important; margin: 2px 0 var(--sp-2) !important; }
+    .feCredits .feScroll ul { list-style: none; padding: 0; margin: var(--sp-1) 0; }
+    .feCredits .feScroll li { padding: 3px 0 3px 14px; position: relative; color: var(--parch-dim); font-size: var(--fs-m); line-height: 1.45; }
+    .feCredits .feScroll li::before { content: '\25C6'; position: absolute; left: 0; top: 5px; font-size: 7px; color: var(--gold-deep); }
+    .feTHead { margin-top: var(--sp-2); font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--parch-mute); }
+    .fePause { flex-direction: row; gap: var(--sp-6); width: min(860px, 95vw); align-items: flex-start; }
+    .fePauseMain { flex: 0 0 240px; display: flex; flex-direction: column; align-items: center; padding-top: var(--sp-3); }
+    .fePauseKit { flex: 1; min-width: 0; overflow-y: auto; max-height: 76vh; border-left: var(--line); padding-left: var(--sp-5); }
+    #feKit h3 { margin-top: var(--sp-2); }
+    #feKit .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    #feKit .row button { flex: 1 1 auto; padding: 6px 10px; font-size: var(--fs-s); }
+    #feKit .row input { flex: 1 1 120px; padding: 5px 8px; }
+    #feKit .feHelp { display: block !important; margin-top: var(--sp-4); font-size: var(--fs-xs); line-height: 1.7; color: var(--parch-mute); }
+    .feWaiting { position: absolute; bottom: 9vh; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-style: italic; letter-spacing: 0.16em; color: var(--parch-dim); text-shadow: var(--shadow-text); }
+    /* the intro: letterbox bands, a line of narration, a hint to skip */
+    #feIntro { position: fixed; inset: 0; z-index: 62; display: none; cursor: pointer; }
+    body.fe-intro #feIntro { display: block; }
+    #feIntro .feBand { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+    #feIntro .feBand.top { top: 0; } #feIntro .feBand.bottom { bottom: 0; }
+    #feIntro .feLine { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); width: min(860px, 86vw); text-align: center; font-family: var(--font-display); font-size: clamp(17px, 1.9vw, 26px); line-height: 1.5; letter-spacing: 0.03em; color: var(--parch); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 2px #000; opacity: 0; }
+    #feIntro .feSkip { position: absolute; right: 24px; bottom: calc(11vh + 14px); font-size: var(--fs-xs); letter-spacing: 0.18em; text-transform: uppercase; color: var(--parch-mute); }
+    #feFade { position: fixed; inset: 0; z-index: 70; background: #000; opacity: 0; pointer-events: none; }
+    /* the calling picker (callingsui.js) */
+    #callingPicker { width: min(480px, 92vw) !important; padding: var(--sp-4) var(--sp-5) !important; z-index: 64 !important; }
+    #callingPicker .cpHead { font-family: var(--font-display); font-size: 19px; color: var(--gold-hi); letter-spacing: 0.06em; }
+    #callingPicker .cpSub { color: var(--parch-mute); font-size: var(--fs-s); margin: 4px 0 var(--sp-3); padding-bottom: var(--sp-2); border-bottom: var(--line); }
+    #callingPicker .cpPick { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 7px 10px; }
+    #callingPicker .cpPick b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-l); letter-spacing: 0.04em; color: var(--gold-hi); }
+    #callingPicker .cpPick .cpKit { color: var(--parch-dim); font-size: var(--fs-s); }
+    #callingPicker .cpPick .cpLine { display: block; color: var(--parch-mute); font-size: var(--fs-s); margin-top: 2px; }
+    #callingPicker .cpPick.choir b { color: var(--gloam-hi); }
+    #callingPicker .cpClose { flex: 0 0 auto; padding: 0 8px; }
+    /* end FRONT END hook */
   </style>
 </head>
 <body>
+  <!-- FRONT END hook (ui/frontend.js): a black screen with the name while the game loads; the menus and HUD are built by the script -->
+  <div id="feBoot"><div class="feName">TALVENO</div></div>
+  <!-- end FRONT END hook -->
   <div id="view"></div>
   <div id="crosshair"></div>
   <button id="hudShowBtn" title="Show HUD (H)">TALVENO · HUD (H)</button>

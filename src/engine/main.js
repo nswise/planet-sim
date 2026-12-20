@@ -45,6 +45,7 @@ import { installItems } from './items.js'; import { statMul } from './stats.js';
 import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
 import { installProgression } from './progression.js'; // RPG PROGRESSION hook (see progression.js, progmath.js, RPG.md): level, attributes, skills, feats
 import { installCallings } from './callingsui.js'; // CALLINGS hook (see callingsui.js, callings.js, RPG.md "Callings"): a starting weapon for every calling, chosen once per Survival run
+import { installFrontEnd } from './ui/frontend.js'; // FRONT END hook (see ui/frontend.js): title screen, menus, intro, pause, settings, the HUD
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -879,8 +880,8 @@ addEventListener('mouseup', () => { digHeld = 0; });
 renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode || digMode) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  yawIn += e.movementX * 0.0022;
-  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
+  yawIn += e.movementX * 0.0022 * feLook.x; // FRONT END hook: mouse sensitivity and invert Y (settings)
+  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022 * feLook.y));
 });
 addEventListener('wheel', (e) => {
   if (buildMode && document.pointerLockElement === renderer.domElement) {
@@ -1050,7 +1051,17 @@ if ($('hudHideBtn')) $('hudHideBtn').onclick = () => toggleHudVisibility(true);
 if ($('hudShowBtn')) $('hudShowBtn').onclick = () => toggleHudVisibility(false);
 if ($('detailsBtn')) $('detailsBtn').onclick = () => toggleHudDetails();
 
+// FRONT END hook (see ui/frontend.js): the title screen over Ithrax, New game / Continue / Settings / Credits, the
+// intro, the pause menu on Escape (the old buttons live there now), settings, and the HUD (compass, Heard bar, held, messages)
+const feLook = { x: 1, y: 1 };
+const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, soundscape, terrain, pos, keys, look: feLook, U, N, E, H,
+  dig, cant, castFeel, worldMap, survival, body, params, toggleInv, toggleBuild, toggleWeather: toggleWeatherMenu,
+  setWalking: (w) => { walking = !!w; vUp = 0; $('walk').textContent = walking ? 'Fly (G)' : 'Walk (G)'; },
+  setView: (b, p) => { yaw = b; pitch = p; headingSet = false; } });
+// end FRONT END hook
+
 function step() {
+  if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world
   const now = performance.now();
   if (!frameGate.ready(now)) { requestAnimationFrame(step); return; } perf.begin(now); pipe.beginFrame(); // PERF hook: #fps= cap, profiler
   const rawDt = Math.max(0.001, (now - last) / 1000);
@@ -1059,6 +1070,7 @@ function step() {
   frameMsSmooth += (rawDt * 1000 - frameMsSmooth) * 0.08;
   fpsSmooth += ((1 / rawDt) - fpsSmooth) * 0.08;
   frameNo++;
+  fe.preFrame(dt); perf.lap(PS.hud); // FRONT END hook: the intro moves the player; the title and calling screens
   hour = (hour + dt * timeScale / 3600) % DAY_HOURS;
   hour = (hour + body.timeSkip(dt, timeScale) / 3600) % DAY_HOURS; // BODY hook: resting by a fire passes 8 h in ~20 s
   sunAt(hour);
@@ -1156,6 +1168,7 @@ function step() {
   }
 
   perf.lap(PS.move); // PERF hook
+  fe.cameraFrame(dt); perf.lap(PS.hud); // FRONT END hook: the title and intro camera, the HUD
   terrain.update(pos, frameNo);
   perf.lap(PS.terrain); // PERF hook
   if (buildMode && terrain.ready && !buildPrefab.startsWith('living:')) {
