@@ -35,6 +35,7 @@ import {
   WEAPONS, weaponSpec, isWeapon, blowJ, woundHarm, hurtReaction, HOSTILE_S, CALL_M, ARMED, attackOf, blockedHp,
   blowFatigue, meleeTarget, sweepHit, arrowSpeed, drawOf, slingSpeed, SLING, BOW, ARROW_KG, ARROW_MAT, lootOf,
 } from './weaponmath.js';
+import { stillInReach } from './combatmath.js';   // COMBAT hook (see combatmath.js, combat.js): a body marked at the click is still struck if it is near
 import { blowMul, fireJ, attackSpeedMul, blockShare, armourHp, statMul } from './stats.js';   // RPG STATS hook (see stats.js, RPG.md)
 import { attackBlow } from './itemtables.js';   // RPG STATS hook: the edge and energy of each creature's blow, for armour
 
@@ -148,6 +149,7 @@ export function installWeapons(d) {
     }
     if (w.blow === 'sling') { W.phase = 'draw'; W.t = 0; return; }
     W.phase = 'wind'; W.t = 0;
+    W.clickT = meleeTarget(lw.agents, W.pos, W.F, w);   // COMBAT hook (see combat.js): what was under the crosshair at the click
     spendFatigue(w);
   }
   function spendFatigue(w, share = 1) {
@@ -205,10 +207,12 @@ export function installWeapons(d) {
 
   // ---------- the blow lands ----------
   function landBlow(w) {
-    const t = meleeTarget(lw.agents, W.pos, W.F, w.reach);
-    if (!t) { if (w.cls !== 'fist') toast('Missed'); return; }
+    // COMBAT hook (see combatmath.js): the capsules under the crosshair, else the swing's cone, else the body marked at the click
+    const t = meleeTarget(lw.agents, W.pos, W.F, w) || (W.clickT ? stillInReach(W.clickT.agent, W.pos, W.F, w) : null);
+    W.clickT = null;
+    if (!t) { if (w.cls !== 'fist') toast('Missed'); if (W.onMiss) W.onMiss(w); return; }
     const J = blowJ(w, fatigueNow());
-    strike(t.agent, blowMul({ J, edge: w.edge, mat: w.mat, land: 0.6 + 0.4 * Math.random(), source: 'melee', weapon: w.id }, w, t.agent));   // RPG STATS hook (see stats.js): melee_dmg_pct, horror_dmg_pct, crit_chance
+    strike(t.agent, blowMul({ J, edge: w.edge, mat: w.mat, land: 0.6 + 0.4 * Math.random(), source: 'melee', weapon: w.id, at: { x: t.x, y: t.y, z: t.z }, dir: { x: W.F.x, y: W.F.y, z: W.F.z } }, w, t.agent));   // RPG STATS hook (see stats.js): melee_dmg_pct, horror_dmg_pct, crit_chance
     if (fireJ() > 0 && !t.agent.dead && t.agent.hp > 0) strike(t.agent, { J: fireJ(), edge: 'blunt', mat: 'fire', land: 1, source: 'fire', weapon: w.id });   // RPG STATS hook: fire_dmg_flat (a bane to horrors)
   }
 
@@ -230,6 +234,7 @@ export function installWeapons(d) {
       agent: a, id: a.id, kind: spec.kind, harm: r.harm, hpLeft: a.hp, source: s.source || 'melee', weapon: s.weapon || null,
       edge: s.edge || 'blunt', mat: s.mat || 'flesh', ordinary: r.ordinary, reaction: null, called: 0,
       player: { x: W.pos.x, y: W.pos.y, z: W.pos.z }, person: spec.kind === 'npc',
+      blow: s, from,   // COMBAT hook (see combat.js): the blow itself (J, p, dir, at, weapon) for the reaction it shows
     };
     if (r.ordinary) horrorRule(a);
     if (a.hp <= 0) {
@@ -257,7 +262,7 @@ export function installWeapons(d) {
   // Stones and boulders (creaturehunt.js) go through strike() too: blunt, by energy.
   minds.hit = (a, info = {}) => {
     const m = info.m || 0, v = info.v || 0;
-    return strike(a, { J: 0.5 * m * v * v, edge: 'blunt', mat: 'stone', land: 1, from: info.from, boulder: info.boulder, source: info.boulder ? 'boulder' : 'thrown' });
+    return strike(a, { J: 0.5 * m * v * v, edge: 'blunt', mat: 'stone', land: 1, from: info.from, boulder: info.boulder, source: info.boulder ? 'boulder' : 'thrown', p: m * v, dir: info.dir, at: info.at });   // COMBAT hook: p, dir, at
   };
   // the killed hook for animals (their carcass is creaturehunt.js's)
   const kill0 = minds.onKill;
@@ -273,7 +278,7 @@ export function installWeapons(d) {
     const kev = { agent: a, id: a.id, kind: spec.kind, source: ev.source, weapon: ev.weapon, person: spec.kind === 'npc', loot: [] };
     if (spec.kind === 'horror') {
       // it does not lie there: it comes apart (taken out of the world after this frame's loops)
-      W.gone.push(a);
+      if (W.onDissolve) W.onDissolve(a); else W.gone.push(a);   // COMBAT hook (see combat.js): it topples and comes apart over a few seconds
       toast(`${CREATURE_SPECS[a.id].name} comes apart into a reek of ozone and brine`, true);
     } else {
       a.loot = lootOf(a.id);
@@ -450,7 +455,8 @@ export function installWeapons(d) {
       ar.px = b.x; ar.py = b.y; ar.pz = b.z;
       if (!hit) continue;
       const v = Math.hypot(b.vx, b.vy, b.vz);
-      strike(hit.agent, { J: 0.5 * ar.m * v * v * statMul('ranged_dmg_pct'), edge: 'arrow', mat: ar.mat, land: 0.7 + 0.3 * Math.random(), source: 'arrow', weapon: 'self_bow', from: { x: W.pos.x, y: W.pos.y, z: W.pos.z } });   // RPG STATS hook (see stats.js): ranged_dmg_pct
+      strike(hit.agent, { J: 0.5 * ar.m * v * v * statMul('ranged_dmg_pct'), edge: 'arrow', mat: ar.mat, land: 0.7 + 0.3 * Math.random(), source: 'arrow', weapon: 'self_bow', from: { x: W.pos.x, y: W.pos.y, z: W.pos.z },
+        p: ar.m * v, dir: { x: b.vx / (v || 1), y: b.vy / (v || 1), z: b.vz / (v || 1) }, at: { x: hit.x, y: hit.y, z: hit.z } });   // RPG STATS hook (see stats.js): ranged_dmg_pct; COMBAT hook: p, dir, at
       if (props.world) props.world.remove(b);
       W.arrows.splice(i, 1);
     }

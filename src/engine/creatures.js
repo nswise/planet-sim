@@ -443,6 +443,9 @@ export class LivingWorld {
             // Shallow bank ahead: turn back into deeper water!
             yawHeading(a.H, _U, (1.8 + Math.random() * 0.8) * a.circleDir * dt * 2.5);
           }
+        } else if (this.ground && this.ground.enabled) {
+          // COMBAT GROUND hook (see creatureground.js): the real ground (dug holes, structures), its step, giving way to you
+          if (this.ground.move(a, nux, nuy, nuz, stepM, ngh, nwl) === 0) yawHeading(a.H, _U, (2.2 * a.circleDir) * dt * 2.5);
         } else {
           // Grounded wildlife / NPC / horror: avoid wading into deep water or scaling vertical cliffs
           const curGh = a.pos.length() - R;
@@ -456,6 +459,9 @@ export class LivingWorld {
         }
       }
 
+      // COMBAT GROUND hook (see creatureground.js): skids and throws, gravity, the floor under it
+      if (this.ground && this.ground.enabled && a.spec.kind !== 'air' && a.spec.kind !== 'water') this.ground.settle(a, dt);
+
       // Update floating-origin transform & local sphere orthonormal basis:
       // Blender -Y forward -> glTF +Z forward, so basis = (U x H, U, H) has det = +1.
       _U.copy(a.pos).normalize();
@@ -467,6 +473,7 @@ export class LivingWorld {
         a.group.rotateZ(Math.max(-0.38, Math.min(0.38, turn * 0.55)));
       }
       a.group.position.copy(a.pos).sub(pos);
+      if (a.cfx && this.fxHook) this.fxHook(a, dt, pos); // COMBAT hook (see combatfx.js): flinch, lean and tint of a hit
 
       // Smart distance LOD for butter-smooth 60 FPS: hide far skinned agents,
       // cast shadows only within 46 m, and half-rate animation updates beyond 36 m.
@@ -503,6 +510,7 @@ export class LivingWorld {
 
   // CREATURES: a carcass lies on its side where it fell; it keeps its place as the world moves.
   _drawDead(a, pos, dist) {
+    if (this.deathHook && this.deathHook(a, pos, dist)) return; // COMBAT hook (see combat.js): the body topples and lies on the real ground
     if (!a._deadPosed && a.loaded) {
       a._deadPosed = true;
       if (a.mixer) a.mixer.stopAllAction();

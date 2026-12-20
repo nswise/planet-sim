@@ -35,13 +35,13 @@ import { fmtMass } from './pack.js';
 import { CREATURE_SPECS } from './creaturemath.js';
 import { NOISE_DB, ambientDb, impactDb } from './creaturesense.js';
 import { CarcassLedger, BUTCHER, butcherTool, butcherJob, freshShare, huntable, RAW_MEAT, WOLF } from './creaturemind.js';
+import { segmentHitsBody } from './combatmath.js';   // COMBAT hook (see combatmath.js): stones meet the capsule bodies along their path
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const SHOW_M = 150, HIDE_M = 230;         // carcasses are put in the world within SHOW_M of you, taken out beyond HIDE_M
 const HIT_SPEED = 3;                      // m/s: slower bodies do not hurt
 // the body a creature presents to a stone: a column from its feet (land) or around
 // its centre (birds, fish), m at scale 1
-const HEIGHT = { stag: 1.5, wolf: 0.85, raven: 0.35, trout: 0.3, npc: 1.8, monster: 1.9, horror: 2.2 };
 
 export function installCreatureHunt(d) {
   const { livingWorld: lw, props, survival, body, dig, worldObjects, fire, terrain, $ } = d;
@@ -149,6 +149,7 @@ export function installCreatureHunt(d) {
   }
 
   // ---------- stones and boulders: impacts and hits ----------
+  const SP0 = { x: 0, y: 0, z: 0 }, SP1 = { x: 0, y: 0, z: 0 };   // COMBAT hook: a stone's path this frame
   function bodiesStep(pos) {
     ex.impacts.length = 0;
     const W = props && props.world;
@@ -164,25 +165,24 @@ export function installCreatureHunt(d) {
       if (pv > 4 && pv - v > 3 && ex.impacts.length < 8) {
         ex.impacts.push({ x: b.x, y: b.y, z: b.z, db: impactDb(0.5 * b.m * (pv * pv - v * v), b.mineral > 0 && b.mineral <= 4) });
       }
+      // COMBAT hook: the path since last frame (a 30 m/s stone crosses a wolf's body between two frames)
+      const sp0 = SP0, sp1 = SP1;
+      sp1.x = b.x; sp1.y = b.y; sp1.z = b.z;
+      if (C.px === undefined || Math.abs(C.px - b.x) + Math.abs(C.py - b.y) + Math.abs(C.pz - b.z) > 6) { sp0.x = b.x; sp0.y = b.y; sp0.z = b.z; }
+      else { sp0.x = C.px; sp0.y = C.py; sp0.z = C.pz; }
+      C.px = b.x; C.py = b.y; C.pz = b.z;
       if (v < HIT_SPEED) continue;
       for (let j = 0; j < A.length; j++) {
         const a = A[j];
         if (a.dead || C.hitUid === a.uid) continue;
         const dx = b.x - a.pos.x, dy = b.y - a.pos.y, dz = b.z - a.pos.z;
-        const reach = 3 + b.r;
+        const reach = 3 + b.r + v * 0.05;
         if (dx > reach || dx < -reach || dy > reach || dy < -reach || dz > reach || dz < -reach) continue;
-        const spec = a.spec, sc = a.scale || 1;
-        const ar = Math.hypot(a.pos.x, a.pos.y, a.pos.z);
-        const up = (dx * a.pos.x + dy * a.pos.y + dz * a.pos.z) / ar;
-        const hgt = (HEIGHT[a.id] || HEIGHT[spec.kind] || 1.2) * sc;
-        const centred = spec.kind === 'air' || spec.kind === 'water';
-        const lo = centred ? -hgt : -b.r, hi = centred ? hgt : hgt + b.r;
-        if (up < lo || up > hi) continue;
-        const hor2 = dx * dx + dy * dy + dz * dz - up * up, rr = spec.radius * sc + b.r;
-        if (hor2 > rr * rr) continue;
+        // COMBAT hook (see combatmath.js): the stone's path against the body's capsules (laid out like the model)
+        if (segmentHitsBody(a, sp0, sp1, b.r) < 0) continue;
         // struck: harm by the energy it carries; it glances off
         C.hitUid = a.uid;
-        minds.hit(a, { m: b.m, v, from: H.threwAt > now - 6 ? pos : { x: b.x, y: b.y, z: b.z }, boulder: b.kind === 'boulder' });
+        minds.hit(a, { m: b.m, v, from: H.threwAt > now - 6 ? pos : { x: b.x, y: b.y, z: b.z }, boulder: b.kind === 'boulder', dir: { x: b.vx / v, y: b.vy / v, z: b.vz / v }, at: { x: b.x, y: b.y, z: b.z } });   // COMBAT hook: dir, at
         b.vx *= -0.25; b.vy *= -0.25; b.vz *= -0.25;
         if (W.wake) W.wake(b);
         break;

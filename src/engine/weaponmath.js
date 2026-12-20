@@ -28,6 +28,7 @@
 //     star-iron, orichalcum and drowned silver (and the Cant) hurt them fully.
 
 import { HUNT } from './creaturemind.js';
+import { meleePick, sweepBodies } from './combatmath.js';   // COMBAT hook (see combatmath.js): capsule hit volumes
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
@@ -257,45 +258,21 @@ export function bodyColumn(a, out = { q0: { x: 0, y: 0, z: 0 }, q1: { x: 0, y: 0
   out.r = (spec.radius || 0.4) * sc;
   return out;
 }
-// The creature a blow along the view reaches: eye {x,y,z}, F unit view, reach m.
-// Forgiving by `pad` m (a swing sweeps an arc). Returns { agent, dist } or null.
-export function meleeTarget(agents, eye, F, reach, pad = 0.35) {
-  let best = null;
-  const col = { q0: { x: 0, y: 0, z: 0 }, q1: { x: 0, y: 0, z: 0 }, r: 0 };
-  const far = { x: 0, y: 0, z: 0 };
-  for (const a of agents) {
-    if (!a || a.dead) continue;
-    const dx = a.pos.x - eye.x, dy = a.pos.y - eye.y, dz = a.pos.z - eye.z;
-    const lim = reach + 4;
-    if (dx > lim || dx < -lim || dy > lim || dy < -lim || dz > lim || dz < -lim) continue;
-    bodyColumn(a, col);
-    const L = reach + col.r;
-    far.x = eye.x + F.x * L; far.y = eye.y + F.y * L; far.z = eye.z + F.z * L;
-    const r = segSeg(eye, far, col.q0, col.q1);
-    if (r.d > col.r + pad) continue;
-    const dist = r.s * L;
-    if (!best || dist < best.dist) best = { agent: a, dist };
-  }
-  return best;
+// COMBAT hook (see combatmath.js, slice 1): what a blow or an arrow meets is now
+// tested against each species' capsules, laid out like the drawn model (a wolf is
+// a long body with a head, not a column at its feet), with a forgiving reach (the
+// weapon's reach plus the creature's own radius) and a swing's small cone.
+// The creature a blow along the view reaches: eye {x,y,z}, F unit view, reach m
+// (or a weapon spec). Returns { agent, dist, how, x, y, z } or null.
+export function meleeTarget(agents, eye, F, reach, pad = undefined) {
+  const w = typeof reach === 'object' && reach ? reach : { reach, blow: 'swing', cls: 'sword' };
+  return meleePick(agents, eye, F, w, pad === undefined ? {} : { pad });
 }
-// The first creature an arrow's path p0 -> p1 this frame meets: { agent, s } or null.
+// The first creature an arrow's path p0 -> p1 this frame meets: { agent, s, x, y, z } or null.
 export function sweepHit(agents, p0, p1, pad = 0.05, skipUid = -1) {
-  let best = null;
-  const col = { q0: { x: 0, y: 0, z: 0 }, q1: { x: 0, y: 0, z: 0 }, r: 0 };
-  const mx = Math.min(p0.x, p1.x) - 4, Mx = Math.max(p0.x, p1.x) + 4;
-  const my = Math.min(p0.y, p1.y) - 4, My = Math.max(p0.y, p1.y) + 4;
-  const mz = Math.min(p0.z, p1.z) - 4, Mz = Math.max(p0.z, p1.z) + 4;
-  for (const a of agents) {
-    if (!a || a.dead || a.uid === skipUid) continue;
-    const p = a.pos;
-    if (p.x < mx || p.x > Mx || p.y < my || p.y > My || p.z < mz || p.z > Mz) continue;
-    bodyColumn(a, col);
-    const r = segSeg(p0, p1, col.q0, col.q1);
-    if (r.d > col.r + pad) continue;
-    if (!best || r.s < best.s) best = { agent: a, s: r.s };
-  }
-  return best;
+  return sweepBodies(agents, p0, p1, pad, skipUid);
 }
+// end COMBAT hook
 
 // ---------- how creatures take being hurt ----------
 // People who carry arms fight back when struck (in Survival); the others run
