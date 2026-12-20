@@ -511,6 +511,7 @@ export function installProgression(d) {
     let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px"><b>Character</b><span style="opacity:0.75">Level ${lv.level}${S.attrFree() ? ` · <span style="color:#e6c36a">${S.attrFree()} point${S.attrFree() > 1 ? 's' : ''}</span>` : ''}${S.featFree() ? ' · <span style="color:#e6c36a">a feat</span>' : ''} ${btn('fold', P.fold ? '▸' : '▾', 'style="margin-left:4px"')}</span></div>`;
     h += `<div style="font-size:10.5px;opacity:0.7">${Number.isFinite(lv.need) ? `${Math.round(lv.into).toLocaleString()} / ${lv.need.toLocaleString()} xp to level ${lv.level + 1}` : 'The last level: nothing more to learn by experience'}${surv ? '' : ' · Creative: nothing is gained'}</div>`;
     h += bar(Number.isFinite(lv.need) ? lv.into / lv.need : 1, '#c8a24a');
+    { const CL = typeof window !== 'undefined' ? window.__callings : null, cl = CL && CL.line ? CL.line() : ''; if (cl) h += `<div style="font-size:10.5px;opacity:0.8;margin-top:3px" title="${esc(CL.title ? CL.title() : '')}">${esc(cl)}</div>`; }   // CALLINGS hook (see callingsui.js): your calling
     if (P.fold) { e.innerHTML = h; return; }
     // attributes
     h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin-top:6px">';

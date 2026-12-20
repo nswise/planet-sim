@@ -560,3 +560,74 @@ a planet or mode switch.
 - The Warden discipline's binding chance and the feat words are applied in the
   browser glue (not in node tests); the rest is tested in `tests/progression.test.mjs`.
 - No respec beyond unlearning feats: attribute points stay where you put them.
+
+# Callings (a starting weapon for every calling)
+
+The owner, after playing: "Can all the classes start with a kind of weapon at
+least?" There are no classes; the nearest thing is the six feat branches. A
+calling is what you were before you came down the river: chosen once when a
+Survival run starts, one per branch, each starting with one early weapon (and
+its ammunition) so nobody starts unarmed. Everything else is still earned.
+
+## Files
+
+- `src/engine/callings.js` (pure, tested in `tests/callings.test.mjs`): the
+  table, the kit, the grant, the saves, `CALLING_GAME` (the game numbers).
+- `src/engine/callingsui.js`: the picker, the grant into the main hand, the line
+  in the Character section. `tools/perf/smoke-callings.mjs` plays it in node.
+
+## The callings
+
+| Branch | Calling | Starts with | Skill |
+| --- | --- | --- | --- |
+| Warden discipline | Seal-sworn | Fire-hardened Spear | +5 Hafts and spears |
+| Scribe learning | Margin-reader | Stone Knife | +5 Blades |
+| The hunter | Fell-tracker | Self Bow, 12 flint arrows (0.36 kg) | +5 Bows and slings |
+| The smith | Ash-hand | Wooden Club | +5 Hafts and spears |
+| Hearth and road | Roadwright | Sling, 8 sling stones (~2 kg) | +5 Bows and slings |
+| Choir-touched | Wink-born | Stone Knife | +5 Blades |
+
+- The weapon is a plain item of its base's own item level (1-4: stone and wood,
+  no forge), worn in the main hand: key 1 takes it up. No other bonus: no
+  affix, attribute, feat or stat beyond the weapon's own and the five skill
+  ranks (`CALLING_GAME.SKILL_RANKS`).
+- The Stone Axe is not offered: it is also the felling tool the first hour asks
+  you to make, and owning one would tick that step.
+- Ammunition (measurements, `weaponmath.js`): an arrow ~30 g (`ARROW_KG`);
+  a sling stone of 2.8 cm radius in granite, ~0.25 kg (`SLING`). Twelve arrows
+  is half a sheaf of 24; eight stones a pouch (game numbers). Arrows go to the
+  pack item `arrows`; sling stones to `sling stones` (kind `rubble`, which the
+  sling takes stones from, as T does).
+
+## Choosing (no new key)
+
+When a Survival run has started on a planet and no calling is saved for it
+(saves from before callings included), a panel shows over the game 1.5 s
+later: six buttons (name, weapon, one line; the hover adds the skill). It frees
+the cursor once; the first hour goes on behind it. ✕ closes it and keeps the
+Warden's oath (Seal-sworn), so the player still has a weapon. With a full gear
+store (60 items) the weapon is dropped at your feet instead (E takes it).
+The Character section of the pack drawer (I) shows "Calling: …".
+
+## Falls, new runs, Creative, saves
+
+- Falls drop half the pack's materials, never gear: the weapon stays and is not
+  granted again. A weapon you lose, drop or salvage is not regranted.
+- A new Survival run (the body's run starting afresh, the trail rations given:
+  `body.run.applyKit` returns `gaveFood`) forgets the calling: the picker shows again.
+- Creative: no picker and no calling (it already has everything).
+- Saved per planet and mode: `planet-sim-calling-v1-<fp>-survival` →
+  `{ v, id, granted, t }`. A missing, broken, unknown or newer save loads as
+  "not chosen" and never throws.
+
+## Hooks outside the new files (marked `CALLINGS hook`)
+
+- `main.js`: one import and one install line after `installProgression`.
+- `progression.js` `render()`: one line asks `window.__callings.line()`.
+- Wrapped on the instances: `body.update` (a 4 Hz check), `body.run.applyKit`.
+
+## Costs and limits
+
+- Measured in node (`tools/perf/smoke-callings.mjs`): 0.18 µs a frame on
+  average, 0.31 µs on a 4 Hz check; nothing per frame otherwise.
+- Not seen on screen: the panel's size and place over the game want a look.
