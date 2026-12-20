@@ -203,7 +203,7 @@ export class LivingWorld {
     this.root.add(agent.group);
     this.agents.push(agent);
 
-    loadCreatureModel(id).then((tpl) => {
+    loadCreatureModel(spec.model || id).then((tpl) => { // FACTIONS: a species may wear another's model (spec.model)
       if (!tpl || !this.agents.includes(agent)) return;
       const inst = cloneSkinned(tpl.scene);
       agent.group.add(inst);

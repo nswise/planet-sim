@@ -89,6 +89,9 @@ still trying to warn them.
   meet the ground, along the tidal corridors, at geothermal vents, and during the
   Wink and aurora storms. The Far Side gets only thin, stale Gloam, which is why
   hermits, wardens and the faithful live there.
+- **Factions.** The Wardens (keepers of the Nail and the waystations, Founder Seals
+  only), the Scribes (careful scholars of the Cant) and the Heard (the cult who want
+  the Nail pulled out) remember what you do, as do the ordinary folk: FACTIONS.md.
 - **How it looks.** A pale bruised violet that shades into sickly green-gold where it
   runs thick, with drifting motes and slow ribbons like oil on water. It is visible
   at night, in caves and in the Wink, and faint by day. Where Gloam pools, flames

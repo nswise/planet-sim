@@ -97,6 +97,7 @@ export function installBody(d) {
     scan(pos, tmp.copy(pos).normalize().clone());   // fresh: what is near now
     if (recoverPile(pos)) return true;
     if (startRest(pos)) return true;
+    if (B.beforeForage && B.beforeForage(pos, F)) return true;   // FACTIONS: talking to a person comes before foraging (factions.js)
     if (doForage(pos)) return true;
     return pick0(pos, F);
   };
