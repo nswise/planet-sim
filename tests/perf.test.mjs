@@ -157,3 +157,33 @@ test('profiler: averages per system over a window, no work on an empty frame', (
   assert.equal(s.gpuMs, null);   // no GPU timer in node
   assert.match(p.hudHtml(), /terrain 2\.0/);
 });
+
+test('light pool picks the nearest lights, keeps a current one in a near tie', async () => {
+  const { pickLights } = await import('../src/engine/perfmath.js');
+  const C = [['a', 50], ['b', -20], ['c', 5], ['d', 4], ['e', 100], ['f', -1]];
+  const set = new Set();
+  pickLights(C, C.length, 3, set);
+  assert.deepEqual([...set].sort(), ['b', 'd', 'f']);
+  // c moves 1 m nearer than d: d stays (3 m of hysteresis); 4 m nearer: c takes over
+  C[2][1] = 3;
+  pickLights(C, C.length, 3, set);
+  assert.deepEqual([...set].sort(), ['b', 'd', 'f']);
+  C[2][1] = -0.5;
+  pickLights(C, C.length, 3, set);
+  assert.deepEqual([...set].sort(), ['b', 'c', 'f']);
+  // fewer candidates than slots, and a pool of 0
+  pickLights(C, 2, 3, set);
+  assert.deepEqual([...set].sort(), ['a', 'b']);
+  pickLights(C, C.length, 0, set);
+  assert.equal(set.size, 0);
+});
+
+test('#lights=, #fps= and #depth= read from the page address', async () => {
+  const { poolSizeFrom } = await import('../src/engine/perfmath.js');
+  assert.equal(poolSizeFrom(''), 4);
+  assert.equal(poolSizeFrom('#lights=2'), 2);
+  assert.equal(poolSizeFrom('#lights=99'), 8);
+  assert.equal(poolSizeFrom('#lights=0'), 0);
+  assert.equal(depthModeFrom('#fps=60&depth=log'), 'log');
+  assert.equal(fpsCapFrom('#depth=log&fps=72'), 72);
+});

@@ -3,6 +3,7 @@
 //  - depthModeFrom, depthStep: which depth buffer, and how fine each kind is (renderpipe.js)
 //  - translateAfter, shadowDue: keeping the last shadow map in place, and when to redraw it (shadowcache.js)
 //  - castGrid: a ray against a chunk's bucketed triangles (walkcast.js, meshcontact.js TriGrid)
+//  - pickLights: the nearest point lights for the fixed pool (lightpool.js)
 
 // What the page asked for: #depth=log forces the old buffer; anything else
 // (default) uses the reversed float buffer when the browser supports it.
@@ -119,3 +120,32 @@ function visit(t) {
   if (s >= C.near && s <= C.far && s < C.best) { C.best = s; C.bt = t; }
 }
 
+
+// #lights=N: the size of the point-light pool (0 to 8; default 4)
+export function poolSizeFrom(hash) {
+  const m = /(?:^|[#&?])lights=(\d+)/.exec(hash || '');
+  return m ? Math.max(0, Math.min(8, +m[1])) : 4;
+}
+
+// The point lights to draw (lightpool.js): of n candidates C[i] = [light, score]
+// (score: metres outside the light's range, lower is nearer), the k lowest.
+// A light already in `set` gets HYST m of advantage, so two lights at about the
+// same distance do not swap back and forth. `set` is refilled and returned.
+const HYST = 3;
+const PICK = [], PICKS = [];
+export function pickLights(C, n, k, set) {
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const s = C[i][1] - (set.has(C[i][0]) ? HYST : 0);
+    if (m < k) { PICK[m] = C[i][0]; PICKS[m] = s; m++; }
+    else {
+      let w = 0;
+      for (let j = 1; j < m; j++) if (PICKS[j] > PICKS[w]) w = j;
+      if (s < PICKS[w]) { PICK[w] = C[i][0]; PICKS[w] = s; }
+    }
+  }
+  set.clear();
+  for (let j = 0; j < m; j++) set.add(PICK[j]);
+  PICK.length = 0;
+  return set;
+}

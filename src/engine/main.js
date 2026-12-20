@@ -42,6 +42,7 @@ import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
 import { ShadowCache } from './shadowcache.js';
 import { WalkRay } from './walkcast.js';
 import { installPageCare, FrameGate, fpsCapFrom } from './pagecare.js';
+import { LightPool, watchPointLights, poolSizeFrom } from './lightpool.js';
 // end PERF hook
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +53,7 @@ const num = (k, d) => (params.has(k) && !isNaN(+params.get(k)) ? +params.get(k) 
 installAtmosphere(); // aerial perspective replaces three.js's fog (see materials.js)
 // PERF hook (renderpipe.js): reversed 32-bit float depth where the browser has EXT_clip_control (MSAA in the
 // off-screen target), else the old logarithmic depth straight to the canvas; #depth=log forces the old way
+watchPointLights(); // (lightpool.js) every PointLight the game makes from here on is a hidden marker for the pool
 const REV_DEPTH = depthModeFrom(location.hash) === 'rev' && probeClipControl();
 const renderer = new THREE.WebGLRenderer({ antialias: !REV_DEPTH, logarithmicDepthBuffer: !REV_DEPTH, reversedDepthBuffer: REV_DEPTH, powerPreference: 'high-performance' });
 const pipe = new RenderPipe(renderer, REV_DEPTH ? 'rev' : 'log'), perf = new FrameProfiler(renderer), frameGate = new FrameGate(fpsCapFrom(location.hash));
@@ -65,6 +67,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
+const lightPool = new LightPool(scene, poolSizeFrom(location.hash)); // PERF hook (lightpool.js): a fixed number of point lights (#lights=N)
 
 // Bake a lightweight procedural Sky/Horizon/Ground PMREM environment map ONCE at startup
 // (< 3 ms, zero per-frame GPU cost) so PBR humans, armor, weapons, cottages & horror chitin
@@ -1393,6 +1396,7 @@ function step() {
     walking, running: !!(keys.ShiftLeft || keys.ShiftRight), worldObjects, fire,
   });
   perf.lap(PS.creatures); // PERF hook
+  lightPool.update(now); // PERF hook (lightpool.js): the pool takes the nearest lit lanterns, fires and witchlights
   // PERF hook (shadowcache.js): the shadow map is redrawn 30 times a second (walking or flying), at once when the
   // camera has moved a good part of the box or the sun has turned; between redraws the last map is kept in place
   shadowCache.beforeRender(pos, sun.shadow.camera.right, sunDir, sun.castShadow, frameNo < 8);
@@ -1415,7 +1419,7 @@ function step() {
       `<span class="dim">${s.shown} chunks · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k terrain tris</span>` +
       (terrain.plants ? `<br><span class="dim">${terrain.plants.hudLine()}</span>` : '') +
       (livingWorld.agents.length ? `<br><span class="dim">${livingWorld.hudSummary()}</span>` : '') +
-      `<br>${perf.hudHtml(` · depth ${pipe.mode}${frameGate.maxFps ? ` · cap ${frameGate.maxFps} fps` : ''}`)}` + // PERF hook
+      `<br>${perf.hudHtml(` · depth ${pipe.mode} · lights ${lightPool.active}/${lightPool.size} of ${lightPool.markers.size}${frameGate.maxFps ? ` · cap ${frameGate.maxFps} fps` : ''}`)}` + // PERF hook
       `</div>`;
     $('hud').innerHTML = basicHtml + detailHtml;
   }
@@ -1429,7 +1433,7 @@ window.__worldObjects = worldObjects;
 window.__inventory = digInventory;
 // PERF hook (perf.js): per-system ms over the last second, GPU time where the browser allows, renderer.info
 window.__moon.perf = () => perf.snapshot({ depth: pipe.mode, fpsCap: frameGate.maxFps, shadowEvery: shadowCache.every, chunks: terrain.stats.shown, chunksBuilding: terrain.stats.building, chunksQueued: terrain.stats.queued });
-window.__moon.pipe = pipe; window.__moon.shadowCache = shadowCache;
+window.__moon.pipe = pipe; window.__moon.shadowCache = shadowCache; window.__moon.lightPool = lightPool;
 installPageCare({ terrain });
 // end PERF hook
 window.__moon.dig = dig; // DIG hook: dig.setDigSpeedMultiplier(x), dig.addDigBuff(id, { dig, fell, seconds }), dig.pack
