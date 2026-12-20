@@ -61,6 +61,23 @@ export class Terrain {
   constructor(scene, seed, groundMat, waterMat, workerSrc, useWorkers = true) {
     this.scene = scene; this.groundMat = groundMat; this.waterMat = waterMat;
     this.root = new THREE.Group(); scene.add(this.root);
+    // PERF hook (PERF.md, fix 9): three.js recomputes every object's matrix each frame, hidden
+    // ones too; ~40% of the chunk groups here are cached but hidden. Their matrices are
+    // skipped until they are shown again (when lod.js sets their place and three.js
+    // updates them). Nothing reads a hidden chunk's matrix (the raycasts take shown ones).
+    this.root.updateMatrixWorld = function (force) {
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldNeedsUpdate || force) {
+        if (this.matrixWorldAutoUpdate === true) {
+          if (this.parent === null) this.matrixWorld.copy(this.matrix);
+          else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        }
+        this.matrixWorldNeedsUpdate = false;
+        force = true;
+      }
+      const ch = this.children;
+      for (let i = 0, l = ch.length; i < l; i++) if (ch[i].visible) ch[i].updateMatrixWorld(force);
+    };
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
     this.ribbons = new RiverRibbons(scene); // RIVERS hook: rivers drawn as ribbons where chunks are too coarse
@@ -534,7 +551,9 @@ export class Terrain {
       if (res.ground.geo) g.setAttribute('aGeo', new THREE.BufferAttribute(res.ground.geo, 4)); // LOOK: rock kind, wetness, hollows (materials.js)
       g.setIndex(new THREE.BufferAttribute(res.ground.idx, 1));
       g.computeBoundingSphere();
-      group.add(new THREE.Mesh(g, this.groundMat));
+      const gm = new THREE.Mesh(g, this.groundMat);
+      gm.matrixAutoUpdate = false; // PERF hook (fix 9): no transform of its own (the group carries the place)
+      group.add(gm);
       n.tris += res.ground.idx.length / 3;
     }
     if (res.water) {
@@ -546,6 +565,7 @@ export class Terrain {
       g.setIndex(new THREE.BufferAttribute(res.water.idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.waterMat);
+      m.matrixAutoUpdate = false; // PERF hook (fix 9)
       m.renderOrder = 2;
       group.add(m);
       n.tris += res.water.idx.length / 3;
