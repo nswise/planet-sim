@@ -41,6 +41,7 @@ import { installWeapons } from './weapons.js'; // WEAPONS hook (see weapons.js, 
 import { installFactions } from './factions.js'; // FACTIONS hook (see factions.js, FACTIONS.md): Wardens, Scribes, the Heard and the folk remember what you do
 import { installItems } from './items.js'; import { statMul } from './stats.js'; // RPG ITEMS hook (see items.js, stats.js, RPG.md): gear, random loot, armour, crafting currencies, the stats
 import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
+import { installProgression } from './progression.js'; // RPG PROGRESSION hook (see progression.js, progmath.js, RPG.md): level, attributes, skills, feats
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -320,6 +321,7 @@ installWeapons({ scene, camera, livingWorld, props, survival, body, dig, fire, $
 installFactions({ livingWorld, cant, survival, body, dig, fire, firstHour, terrain, $, boost: (dir, spd) => cantCtx().applyBoost(dir, spd) }); // FACTIONS hook (see factions.js): standing, witnesses, the cult, talking (E, last); wraps livingWorld.update, cant.castActive and E, no frame line needed
 installItems({ scene, camera, livingWorld, survival, body, dig, worldObjects, PREFABS, gloamFx, firstHour, terrain, $ }); // RPG ITEMS hook (see items.js): the gear in the pack drawer (I), loot on the dead and the ground (E first), stats; wraps body.update, E and the crafter, no frame line needed
 installModular({ scene, $, worldObjects, PREFABS, survival, body, props, terrain, dig, pos, F }); // MODULAR BUILDING hook (see modularbuild.js): wraps worldObjects (snap, ghost, place, remove, update), props.update and body.update, no frame line needed
+installProgression({ livingWorld, survival, body, dig, worldObjects, PREFABS, cant, fallingTrees, terrain, $ }); // RPG PROGRESSION hook (see progression.js): the Character section in the pack drawer (I), experience, skills, feats; wraps body.update, E, the crafter, the pack and the builder, no frame line needed
 let cantOpen = false, cantToastTimer = 0;
 cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }

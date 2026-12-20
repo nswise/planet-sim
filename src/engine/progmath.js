@@ -217,13 +217,13 @@ export function skillGain(rank, units, challenge = 1) {
   }
   return s;
 }
-// stats.js source 'skills'; held: the skill of the weapon in your hand (or null)
+// stats.js source 'skills' (whole ranks); held: the skill of the weapon in your hand (or null)
 export function skillContribs(skills, held) {
   const out = {};
   for (const id of SKILL_IDS) {
     const S = SKILLS[id];
     if (S.held && id !== held) continue;
-    const r = clamp(num(skills && skills[id]), 0, PROG.SKILL_MAX) / PROG.SKILL_MAX;
+    const r = Math.floor(clamp(num(skills && skills[id]), 0, PROG.SKILL_MAX)) / PROG.SKILL_MAX;   // whole ranks only (the stats change on a rank up)
     if (!r) continue;
     for (const [k, v] of Object.entries(S.at100)) out[k] = (out[k] || 0) + v * r;
   }
