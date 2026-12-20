@@ -1162,7 +1162,7 @@ function step() {
   if (frameNo % 5 === 0 && terrain.ready) {
     minimap.update({ terrain, pos, U, N, E, headingYaw: headingYaw(), worldObjects, fallingTrees, livingWorld });
   }
-  perf.lap(PS.minimap); // PERF hook
+  minimap.bakeStep(1.0); perf.lap(PS.minimap); // PERF hook: the minimap's terrain picture is baked ~1 ms a frame (minimap.js)
   if (fallingTrees.impactShake > 0.002) {
     const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
     camera.position.set(Math.sin(ti * 47) * im, Math.cos(ti * 39) * im, Math.sin(ti * 59) * im);
