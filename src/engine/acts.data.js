@@ -422,7 +422,7 @@ function contactTalk(npc, kq, extra = {}) {
     nodes: {
       ...(extra.coldFaction ? { cold: { lines: [d('cold.1')], replies: [{ text: END }] } } : {}),
       idle: { lines: [d('idle.1')], replies: [...(extra.idleReplies || []), { text: d('ask.vault'), next: 'vault' }, { text: END }] },
-      first: { lines: [d('first.1'), d('first.2')], replies: [{ text: d('first.r1'), next: 'vault' }, { text: d('first.r2'), next: 'voice' }, { text: END }] },
+      first: { lines: [d('first.1'), d('first.2')], replies: [{ text: d('first.r1'), next: 'vault' }, { text: d('first.r2'), next: 'voice' }, ...(extra.firstReplies || []), { text: END }] },
       vault: {
         lines: [d('vault.1'), d('vault.2'), d('vault.3')],
         replies: [{ text: d('vault.r1'), effects: [ev(npc, `${kq}_rift`)], next: 'seal' }, { text: d('first.r2'), next: 'voice' }, { text: END, effects: [ev(npc, `${kq}_rift`)] }],
@@ -449,6 +449,7 @@ export const ACT_DIALOGUES = {
       { when: { quest: 'w_hearths', stage: 'tell' }, node: 'hearths' },
       { when: { quest: 'w_turned', stage: 'tell' }, node: 'turnedDone' },
     ],
+    firstReplies: [{ text: 'd.ilse.ask.hearths', when: { quest: 'w_hearths', stage: 'tell' }, next: 'hearths' }],
     idleReplies: [{ text: 'd.ilse.ask.work', when: { all: [{ quest: 'w_turned', state: 'none' }, { not: { standing: { faction: 'wardens', max: 'wary' } } }] }, next: 'turned' }],
     truthReplies: [{ text: 'd.ilse.ask.work', when: { all: [{ quest: 'w_turned', state: 'none' }, { not: { standing: { faction: 'wardens', max: 'wary' } } }] }, next: 'turned' }],
     nodes: {
@@ -467,6 +468,7 @@ export const ACT_DIALOGUES = {
       { when: { quest: 's_cut', stage: 'tell' }, node: 'cutDone' },
       { when: { quest: 's_cut', stage: 'soft' }, node: 'cutWait' },
     ],
+    firstReplies: [{ text: 'd.rook.ask.walls', when: { quest: 's_walls', stage: 'tell' }, next: 'walls' }],
     idleReplies: [{ text: 'd.rook.ask.cut', when: { all: [{ quest: 's_cut', state: 'none' }, { any: [{ quest: 's_walls', state: 'done' }, { quest: 'ks_hollow', state: 'done' }] }] }, next: 'cut' }],
     truthReplies: [{ text: 'd.rook.ask.cut', when: { quest: 's_cut', state: 'none' }, next: 'cut' }],
     nodes: {

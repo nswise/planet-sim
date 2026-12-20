@@ -48,6 +48,7 @@ import { installCallings } from './callingsui.js'; // CALLINGS hook (see calling
 import { installQuests } from './quests.js'; // QUESTS hook (see quests.js, QUESTS.md): quests, journal, dialogue, markers, Stillwater Hold and act 1
 import { installFrontEnd } from './ui/frontend.js'; // FRONT END hook (see ui/frontend.js): title screen, menus, intro, pause, settings, the HUD
 import { installDungeons } from './dungeons.js'; // DUNGEONS hook (see dungeons.js, dungeonmath.js, DUNGEONS.md): barrows and the first Keystone, carved into the voxel ground
+import { installActs } from './acts.js'; // ACTS hook (see acts.js, storymath.js, ACTS.md): acts 2-3, the story's places, Keystones 2-5, the Nailhead
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -1063,6 +1064,7 @@ const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, s
   setView: (b, p) => { yaw = b; pitch = p; headingSet = false; } });
 // end FRONT END hook
 installQuests({ $, terrain, worldObjects, PREFABS, livingWorld, survival, body, cant, dig, firstHour, worldMap, renderer }); // QUESTS hook (see quests.js): wraps body.update, E talk (factions.js talkHook), the crafter, the pack drawer and the map; no frame line, no key
+installActs({ terrain, scene, worldObjects, PREFABS, livingWorld, survival, body, cant, pos }); // ACTS hook (see acts.js): wraps body.update and the builder's remove/undo; window.__story; no frame line, no key
 
 function step() {
   if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world

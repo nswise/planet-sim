@@ -133,7 +133,15 @@ export function chooseNear(o) {
 export function layoutStory(o) {
   const places = o.places || STORY_PLACES;
   const snapped = {};
-  for (const p of places) snapped[p.id] = { ...snapPlace({ place: p, seed: o.seed, sample: o.sample, R: o.R }), name: p.name, kind: p.kind, voice: p.voice || null };
+  for (const p of places) snapped[p.id] = snapOne(p, o);
+  return { v: STORY_VERSION, snapped, sites: deriveSites(snapped, o) };
+}
+// One place snapped, with its name, kind and Voice (acts.js snaps one a frame).
+export const snapOne = (p, o) => ({ ...snapPlace({ place: p, seed: o.seed, sample: o.sample, R: o.R }), name: p.name, kind: p.kind, voice: p.voice || null });
+// The sites that hang off the snapped places: the Keystones' contacts, the Far Side
+// settlements' frames, the Nailhead and the Heard host's camp.
+export function deriveSites(snapped, o) {
+  const places = o.places || STORY_PLACES;
   const sites = {};
   // the Keystones' local contacts: a camp 0.3-0.7 km from each vault, away from its way in (north of it)
   for (const p of places) {
@@ -157,7 +165,7 @@ export function layoutStory(o) {
     const c = chooseNear({ id: 'hostcamp', anchor: nail.dir, towards, minM: 15000, maxM: 35000, seed: o.seed, sample: o.sample, R: o.R, kind: 'settlement', tries: 64, spreadRad: Math.PI * 0.6 });
     if (c) sites.hostcamp = c;
   }
-  return { v: STORY_VERSION, snapped, sites };
+  return sites;
 }
 
 // ---------------------------------------------------------------- layouts
@@ -176,23 +184,24 @@ export const CONTACT_LAYOUTS = {
   // the Hollow Shelf: a silent Scribe's cell beside a Founder seal
   keystone_5: [P('cottage_small', 0, -8, 0, { sink: 0.1 }), P('founder_seal', 4.5, -1.5, 0, { sink: 0.12 }), P('warden_ash_ring', 0, 0, 0, { sink: 0.04 }), P('iron_lantern', -2.8, 2.4)],
 };
-// the Last Archive: a stone hall of the Scribes (8 x 12 m of ashlar), a reading court, a watchtower, standing stones
+// the Last Archive: a stone hall of the Scribes (12 x 12 m of ashlar in 4 m modules, a 3 m storey under a
+// flat stone roof), a reading court of standing stones, a watchtower, a well, a fire
 export function archiveLayout() {
   const L = [];
   const hall = { group: 'hall' };
-  // walls: x -4..4, z -14..-2 (2 m modules along x at z = -14 and -2, along z at x = +-4)
-  L.push(P(MOD('doorway'), 0, -2, 0, hall), P(MOD('window'), -2.0, -2, 0, hall), P(MOD('window'), 2.0, -2, 0, hall));
-  for (const x of [-2, 0, 2]) L.push(P(MOD('wall'), x, -14, 0, hall));
-  for (const z of [-4, -8, -12]) { L.push(P(MOD(z === -8 ? 'window' : 'wall'), -4, z, H, hall), P(MOD(z === -8 ? 'window' : 'wall'), 4, z, H, hall)); }
-  for (const x of [-2, 2]) for (const z of [-4, -8, -12]) L.push(P(MOD('floor'), x, z, 0, { ...hall, y: 3 }));
-  L.push(P('monolith_circle', 0, 12, 0, { sink: 0.2 }));
-  L.push(P('watchtower', 12, -8, 0, { sink: 0.1 }));
-  L.push(P('warden_fire_pit', -7, 2, 0, { sink: 0.04 }), P('stone_well', 7, 3, 0.3, { sink: 0.1 }));
-  L.push(P('wooden_crate', -7.5, -4, 0.2, { sink: 0.06 }), P('wooden_crate', -7.8, -5.2, 0.9, { sink: 0.06 }));
-  L.push(P('iron_lantern', -1.8, 0.4), P('iron_lantern', 1.8, 0.4), P('founder_seal', 0, -15.4, 0, { sink: 0.12 }));
+  // walls: x -6..6, z -2..-14; the front (z = -2) has the doorway in the middle
+  L.push(P(MOD('window'), -4, -2, 0, hall), P(MOD('doorway'), 0, -2, 0, hall), P(MOD('window'), 4, -2, 0, hall));
+  for (const x of [-4, 0, 4]) L.push(P(MOD('wall'), x, -14, 0, hall));
+  for (const z of [-4, -8, -12]) { L.push(P(MOD(z === -8 ? 'window' : 'wall'), -6, z, H, hall), P(MOD(z === -8 ? 'window' : 'wall'), 6, z, H, hall)); }
+  for (const x of [-4, 0, 4]) for (const z of [-4, -8, -12]) L.push(P(MOD('floor'), x, z, 0, { ...hall, y: 3 }));
+  L.push(P('monolith_circle', 0, 14, 0, { sink: 0.2 }));
+  L.push(P('watchtower', 14, -8, 0, { sink: 0.1 }));
+  L.push(P('warden_fire_pit', -8, 3, 0, { sink: 0.04 }), P('stone_well', 8, 4, 0.3, { sink: 0.1 }));
+  L.push(P('wooden_crate', -9, -4, 0.2, { sink: 0.06 }), P('wooden_crate', -9.3, -5.2, 0.9, { sink: 0.06 }));
+  L.push(P('iron_lantern', -1.8, 0.4), P('iron_lantern', 1.8, 0.4), P('founder_seal', 0, -15.6, 0, { sink: 0.12 }));
   return L;
 }
-export const ARCHIVE_GROUPS = { hall: [[-4, -2], [4, -2], [-4, -14], [4, -14], [0, -8]] };
+export const ARCHIVE_GROUPS = { hall: [[-6, -2], [6, -2], [-6, -14], [6, -14], [0, -8]] };
 export const HERMIT_LAYOUT = [P('cottage_small', 0, -6, 0, { sink: 0.1 }), P('warden_fire_pit', 0, 1, 0, { sink: 0.04 }), P('stone_well', 4.5, -1, 0.2, { sink: 0.1 }), P('wooden_crate', -3.6, -1.2, 0.6, { sink: 0.06 }), P('eldritch_monolith', -9, 6, 0.5, { sink: 0.3 })];
 export const HOSTCAMP_LAYOUT = (() => {
   const L = [P('ritual_altar', 0, -4, 0, { sink: 0.08 }), P('eldritch_monolith', -5, -9, 0.2, { sink: 0.3 }), P('eldritch_monolith', 5, -9, -0.2, { sink: 0.3 }), P('ruin_arch', 0, 9, 0, { sink: 0.15 })];
@@ -221,8 +230,8 @@ export const STORY_POSTS = {
   ilse: { site: 'contact_keystone_4', at: [1.8, 1.4], face: [0, 0] },
   rook: { site: 'contact_keystone_5', at: [1.4, 1.6], face: [0, 0] },
   ide: { site: 'contact_keystone_3', at: [9, 7], face: [0, 0] },
-  dole: { site: 'archive', at: [1.2, -6], face: [0, -2] },
-  archive_scribe: { site: 'archive', at: [-5.5, 1.5], face: [-7, 2] },
+  dole: { site: 'archive', at: [1.4, -7], face: [0, -2] },
+  archive_scribe: { site: 'archive', at: [-6.5, 2], face: [-8, 3] },
   corwen: { site: 'hermit', at: [1.4, 2.4], face: [0, 1] },
   vael: { site: 'hostcamp', at: [0, -1.6], face: [0, 4] },
   host1: { site: 'hostcamp', at: [-6, 4], face: [0, 0] },
