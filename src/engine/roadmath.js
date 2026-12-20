@@ -178,7 +178,7 @@ export function* networkBuilder(o) {
       const km = R_KM * Math.acos(Math.min(1, c));
       near[i].push([j, km]); near[j].push([i, km]);
     }
-    if (i % 400 === 399) yield;
+    if (i % 100 === 99) yield;
   }
   // the relative-neighbourhood rule: drop a-b when some c is nearer to both
   const cand = [];
@@ -196,7 +196,7 @@ export function* networkBuilder(o) {
       }
       if (!blocked) cand.push([i, j, dij]);
     }
-    if (i % 200 === 199) yield;
+    if (i % 50 === 49) yield;
   }
   // keep them off the sea
   const edges = [];
@@ -205,10 +205,10 @@ export function* networkBuilder(o) {
   for (let c = 0; c < cand.length; c++) {
     const [i, j, km] = cand[c];
     const s = seaAlong(nodes[i].dir, nodes[j].dir, isLand);
-    if (s.runKm > cwKm) { dropped.push([i, j, km, s.seaKm]); continue; }
+    if (s.runKm > cwKm) { dropped.push([i, j, km, s.seaKm]); yield; continue; }
     edges.push({ a: i, b: j, km, seaKm: s.seaKm, kind: s.seaKm > 0.5 ? 'causeway' : 'road' });
     dsu.union(i, j);
-    if (c % 60 === 59) yield;
+    yield;                       // each road's land check is up to ~50 terrain samples: a slice each
   }
   // join the pieces: cheapest first (water counts four times), among the dropped
   // roads and then, if still apart, among all pairs (an island far out)
@@ -252,6 +252,7 @@ export function* networkBuilder(o) {
     for (const [i, km] of order.slice(0, 8)) {
       const sa = seaAlong(d, nodes[i].dir, isLand);
       pick.push([i, km + 3 * sa.seaKm, km, sa.seaKm]);
+      yield;
     }
     pick.sort((p, q) => p[1] - q[1]);
     for (const [i, , km, sea] of pick.slice(0, o.storySpurs || GAME.STORY_SPURS)) edges.push({ a: s, b: i, km, seaKm: sea, kind: 'spur' });

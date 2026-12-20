@@ -60,6 +60,7 @@ const NEAR_NODE_M = 400;            // you are "at" a waystation within this
 const HEARTH_SEARCH_M = 40;         // an atlas-built hearth (warden_ash_ring / fire pit) this near the node
 const OWN_HEARTH_M = 600, OWN_HEARTH_OFF_M = 1500;
 const BOARD_NEAR_M = 400;
+const BOARD_KINDS = new Set(['village', 'archive', 'shrine', 'camp']);   // atlas settlements with a notice board (settlemath.js)
 const STONE_KM = 2, STONE_NEAR_M = 1600, STONE_MAX = 48;
 const OVERLAY_MOVE_M = 110, OVERLAY_ROAD_M = 600;
 const DAY_REAL_S = 1.25;            // a day on the journey screen
@@ -159,7 +160,9 @@ export function installRoads(d) {
     const t0 = now();
     let r;
     do { r = b.gen.next(); } while (!r.done && now() - t0 < budgetMs);
-    b.ms += now() - t0;
+    const sl = now() - t0;
+    b.ms += sl;
+    RD.buildMaxMs = Math.max(RD.buildMaxMs || 0, sl);
     if (!r.done) return;
     RD.building = null;
     RD.buildMs = b.ms;
@@ -210,6 +213,14 @@ export function installRoads(d) {
       return h.pos ? h : null;
     }
     if (Array.isArray(n.hearth) && n.hearth.length === 3) { h.pos = vAt(norm(n.hearth), groundAt(norm(n.hearth)) + 0.3); return h; }
+    // the atlas's own word for where its ward-hearth stands (atlas.js hearth(id): built shells only)
+    const A = atlas();
+    if (A && typeof A.hearth === 'function') {
+      try {
+        const v = A.hearth(n.id);
+        if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) { h.pos = new THREE.Vector3(v.x, v.y, v.z); h.atlasOwned = true; return h; }
+      } catch (e) { RD.errors++; RD.lastError = e; }
+    }
     // look for the atlas's hearth piece (not too often)
     const t = now();
     if (t - h.searched > 2000 && wo && wo.items) {
@@ -229,7 +240,7 @@ export function installRoads(d) {
     const n = RD.net.nodes[i];
     let h = hearths.get(i);
     if (!h) { h = { pos: null, own: null, lit: null, atlasInst: null, searched: now() }; hearths.set(i, h); }
-    if (h.start || h.atlasInst || (Array.isArray(n.hearth))) return h;
+    if (h.start || h.atlasInst || h.atlasOwned || (Array.isArray(n.hearth))) return h;
     const want = lit ? (PREFABS && PREFABS.stone_fire_pit ? 'stone_fire_pit' : 'warden_fire_pit') : 'warden_ash_ring';
     if (h.own && h.own.prefab === want) return h;
     if (h.own) removeOwn(h.own);
@@ -248,10 +259,13 @@ export function installRoads(d) {
   function showLit(i) {
     const h = hearths.get(i);
     if (!h || h.start) return;
-    if (h.atlasInst) {
+    if (h.atlasInst || h.atlasOwned) {
       const A = atlas();
       let done = false;
-      if (A && typeof A.setLit === 'function') { try { done = !!A.setLit(RD.net.nodes[i].id, true); } catch (e) { RD.errors++; RD.lastError = e; } }
+      const fn = A && (typeof A.setHearthLit === 'function' ? A.setHearthLit : typeof A.setLit === 'function' ? A.setLit : null);
+      if (fn) { try { done = !!fn.call(A, RD.net.nodes[i].id, true); } catch (e) { RD.errors++; RD.lastError = e; } }
+      if (done) h.litShown = true;
+      if (!h.atlasInst) return;
       if (!done && h.atlasInst.prefab === 'warden_ash_ring' && !h.lit) {
         if (h.atlasInst.mesh) h.atlasInst.mesh.visible = false;
         const want = PREFABS && PREFABS.stone_fire_pit ? 'stone_fire_pit' : 'warden_fire_pit';
@@ -292,13 +306,23 @@ export function installRoads(d) {
     S.lit.add(n.id); S.dirty = true;
     showLit(i);
     const h = hearths.get(i);
-    if (surv && body && body.run && h && h.pos) { body.run.setHearth(h.pos.clone().addScaledVector(h.pos.clone().normalize(), 1.2)); if (body.run.save) body.run.save(); }
+    const wake = wakeAt(i, h);
+    if (surv && body && body.run && wake) { body.run.setHearth(wake); if (body.run.save) body.run.save(); }
     toast(tx(surv ? 'lit' : 'litCreative', [nodeName(n)]));
     S.lastNode = n.id;
     RD.netCache = null; RD.version++;
     emit({ type: 'lit', id: n.id });
     saveNow();
     return true;
+  }
+
+  // where you wake after a fall once this hearth is yours: the atlas's spot in its shell, or beside the hearth
+  function wakeAt(i, h) {
+    const A = atlas();
+    if (A && typeof A.respawnAt === 'function') {
+      try { const v = A.respawnAt(RD.net.nodes[i].id); if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) return new THREE.Vector3(v.x, v.y, v.z); } catch (e) { RD.errors++; RD.lastError = e; }
+    }
+    return h && h.pos ? h.pos.clone().addScaledVector(h.pos.clone().normalize(), 1.2) : null;
   }
 
   // ---------------------------------------------------------------- what is where (for the panels and the events)
@@ -553,9 +577,8 @@ export function installRoads(d) {
   }
   const ROAD_KM_H = () => 6;   // six hours of walking make a full day (roadmath.js ROAD_KM_DAY at 5 km/h)
   function nearestSettlementKm(dir) {
-    const A = atlas();
     let best = Infinity;
-    if (A) { try { for (const p of A.places({ kind: 'village' }) || []) if (p && Array.isArray(p.dir)) best = Math.min(best, arcKm(dir, p.dir)); } catch { /* none */ } }
+    for (const s of settlements()) if (s.kind !== 'waystation') best = Math.min(best, arcKm(dir, s.dir));
     const w = nearestNode(dir);
     if (w >= 0) best = Math.min(best, arcKm(dir, RD.net.nodes[w].dir) + 20);
     return best;
@@ -580,13 +603,15 @@ export function installRoads(d) {
     jr.phase = 'done';
     RD.jr = null;
     S.lastNode = n.id; S.journey = null; S.dirty = true;
+    for (const k of jr.path.edges) { const e = net.edges[k]; if (!S.walked.has(e.id)) { S.walked.add(e.id); emit({ type: 'road_walked', id: e.id }); } }
     const h = hearthOf(jr.to) || placeOwnHearth(jr.to, isLit(n.id));
     const target = h && h.pos ? h.pos.clone() : nodePos(jr.to).clone();
     // a step from the hearth, on its east side
     const dirT = unitOf(target), en = eastOf(dirT);
     const p = norm([dirT[0] + en[0] * (3 / R), dirT[1] + en[1] * (3 / R), dirT[2] + en[2] * (3 / R)]);
     teleportTo(p);
-    if (isSurv() && body && body.run && isLit(n.id) && h && h.pos) { body.run.setHearth(h.pos.clone().addScaledVector(h.pos.clone().normalize(), 1.2)); if (body.run.save) body.run.save(); }
+    const wake = isLit(n.id) ? wakeAt(jr.to, h) : null;
+    if (isSurv() && body && body.run && wake) { body.run.setHearth(wake); if (body.run.save) body.run.save(); }
     escortFollow(true);
     const M = W().__music;
     if (M && M.play) { try { M.play('explore'); } catch { /* fine */ } }
@@ -849,7 +874,8 @@ export function installRoads(d) {
     if (RD.boards) return RD.boards;
     const out = [];
     const A = atlas();
-    if (A) { try { for (const p of A.places({ kind: 'village' }) || []) if (p && p.kind === 'village' && Array.isArray(p.dir)) out.push({ id: p.id, name: p.name, dir: norm(p.dir), faction: p.faction || 'folk', kind: 'village' }); } catch (e) { RD.errors++; RD.lastError = e; } }
+    // the atlas's settlements (villages, archives, shrines, camps: each has a notice board)
+    if (A) { try { for (const p of A.places() || []) if (p && BOARD_KINDS.has(p.kind) && Array.isArray(p.dir)) out.push({ id: p.id, name: p.name, dir: norm(p.dir), faction: p.faction || (p.kind === 'archive' ? 'scribes' : 'folk'), kind: p.kind }); } catch (e) { RD.errors++; RD.lastError = e; } }
     if (RD.net) for (const n of RD.net.nodes) if (n.kind === 'waystation') out.push({ id: n.id, name: nodeName(n), dir: n.dir, faction: 'wardens', kind: 'waystation' });
     RD.boards = out;
     return out;
@@ -911,6 +937,31 @@ export function installRoads(d) {
     RD.boardOpen = s.id;
     return list;
   }
+  // the eye-height point of an atlas settlement's notice board (atlas.js builds it within ~2 km):
+  // its boardAt(id) when it has one, else its built items (read guarded)
+  function atlasBoardEye(id) {
+    const A = atlas();
+    if (!A) return null;
+    try {
+      if (typeof A.boardAt === 'function') { const v = A.boardAt(id); return v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z) ? new THREE.Vector3(v.x, v.y, v.z) : null; }
+      const items = A._AT && A._AT.items;
+      if (Array.isArray(items)) for (const it of items) if (it && it.kind === 'board' && it.S && it.S.p && it.S.p.id === id && it.pos && Number.isFinite(it.pos.x)) return it.pos.clone();
+    } catch (e) { RD.errors++; RD.lastError = e; }
+    return null;
+  }
+  // the notices of a settlement's board as plain notes (atlas.js shows them when its own E opens the board)
+  function boardNotes(id) {
+    const s = settlements().find((x) => x.id === id);
+    if (!s) return [];
+    const L = lang();
+    return boardBounties(s).map((b) => {
+      const { def, text } = bountyQuest(b);
+      const taken = S.accepted.some((x) => x.id === b.id), done = S.doneBounties.has(b.id);
+      const tail = done ? tx('board.done') : taken ? tx('board.taken') : tx('board.reward', [b.reward.xp, b.reward.ilvl]);
+      return { id: b.id, title: (text[def.title] && text[def.title][L]) || b.id, text: `${(text[def.summary] && text[def.summary][L]) || ''} (${tail})`, taken, done };
+    });
+  }
+
   // the places a bounty names, for the quests' markers
   function placeById(id) {
     if (!RD.net) return null;
@@ -1111,7 +1162,7 @@ export function installRoads(d) {
   }
   function rebuildLocalGroup() {
     origin.copy(pos);
-    for (const b of boards.values()) place(b.group, b.pos);
+    for (const b of boards.values()) if (b.group) place(b.group, b.pos);
     for (const st of builtCraters.values()) for (const l of st.lumps) { place(l.mesh, l.pos); if (!l.mesh.parent) G.add(l.mesh); }
     RD.stoneC = null;
   }
@@ -1193,7 +1244,7 @@ export function installRoads(d) {
       const e = RD.net.edges[k], a = RD.net.nodes[e.a].dir, b = RD.net.nodes[e.b].dir;
       const tc = closestT(a, b, u), span = 0.55 / e.km;
       const t0e = Math.max(0, tc - span), t1e = Math.min(1, tc + span);
-      const steps = Math.ceil(((t1e - t0e) * e.km * 1000) / 1.5);
+      const steps = Math.ceil(((t1e - t0e) * e.km * 1000) / 2.4);   // a sample every 2.4 m (texels of 3 m, a 4 x 4 stamp)
       const dd = [0, 0, 0], side = eastOfRoad(a, b), sE = dot(side, Ev), sN = dot(side, Nv);
       for (let i = 0; i <= steps; i++) {
         slerp(a, b, t0e + ((t1e - t0e) * i) / Math.max(1, steps), dd);
@@ -1270,10 +1321,12 @@ export function installRoads(d) {
     if (t.kind === 'cache') return tx('prompt.cache');
     return '';
   }
-  if (survival && survival.pickup && !survival.__roads) {
-    survival.__roads = true;
+  // E: ours first. A module installed after us that wraps E too (atlas.js opens its boards
+  // read-only) is wrapped once more, so a notice can be taken; at most a few times.
+  let ourPick = null, rewraps = 0;
+  function wrapPickup() {
     const pick0 = survival.pickup;
-    survival.pickup = (p, fwd) => {
+    ourPick = (p, fwd) => {
       if (RD.open) return true;
       if (body && body.isResting && body.isResting()) return pick0(p, fwd);
       try {
@@ -1282,7 +1335,14 @@ export function installRoads(d) {
       } catch (e) { RD.errors++; RD.lastError = e; }
       return pick0(p, fwd);
     };
+    survival.pickup = ourPick;
   }
+  function ensureFirstE() {
+    if (!survival || !survival.pickup || survival.pickup === ourPick || rewraps >= 3) return;
+    rewraps++;
+    wrapPickup();
+  }
+  if (survival && survival.pickup && !survival.__roads) { survival.__roads = true; wrapPickup(); }
 
   // ---------------------------------------------------------------- the world map (Tab)
   if (worldMap && worldMap.draw && !worldMap.__roads) {
@@ -1466,13 +1526,19 @@ export function installRoads(d) {
         if (rec && !rec.firstNear) rec.firstNear = now();
         // the atlas builds its shells a few pieces a frame: give it six seconds before we put our own ring down
         if (!h && (RD.source === 'fallback' || (rec && now() - rec.firstNear > 6000))) h = placeOwnHearth(near, isLit(n.id));
-        if (h && isLit(n.id) && !h.lit && !(h.own && h.own.prefab !== 'warden_ash_ring')) showLit(near);
+        if (h && isLit(n.id) && !h.lit && !h.litShown && !(h.own && h.own.prefab !== 'warden_ash_ring')) showLit(near);
       }
     }
     // boards within reach
-    for (const [id, b] of boards) if (b.pos.distanceTo(pos) > BOARD_NEAR_M * 1.6) { G.remove(b.group); boards.delete(id); }
+    for (const [id, b] of boards) if (b.pos.distanceTo(pos) > BOARD_NEAR_M * 1.6) { if (b.group) G.remove(b.group); boards.delete(id); }
     for (const s of boardsNear(u, BOARD_NEAR_M / 1000)) {
       if (boards.has(s.id)) continue;
+      if (s.kind !== 'waystation') {
+        // an atlas settlement: its own board (settlemath.js), with E ours
+        const eye = atlasBoardEye(s.id);
+        if (eye) { boards.set(s.id, { group: null, pos: eye, s, eye }); ensureFirstE(); }
+        continue;
+      }
       const bd = boardSpot(s);
       const p = vAt(bd, groundAt(bd) - 0.05);
       const group = boardMesh();
@@ -1495,7 +1561,7 @@ export function installRoads(d) {
   }
   function dropAll() {
     for (const i of [...hearths.keys()]) dropHearth(i);
-    for (const [id, b] of boards) { G.remove(b.group); boards.delete(id); }
+    for (const [id, b] of boards) { if (b.group) G.remove(b.group); boards.delete(id); }
     for (const id of [...builtCraters.keys()]) unbuildCrater(id);
     builtCraters.clear();
     for (const L of live.values()) dropLive(L);
@@ -1504,7 +1570,8 @@ export function installRoads(d) {
     RD.jr = null; RD.ov = null; RD.stoneC = null;
     if (RD.open) { RD.open = null; if (panel) { panel.className = ''; panel.innerHTML = ''; } }
   }
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  // the clock for budgets and costs (the smoke run sets RD.clock to the real clock while the game's is simulated)
+  const now = () => (RD.clock ? RD.clock() : typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (body && body.update && !body.__roads) {
     body.__roads = true;
     const up0 = body.update;
@@ -1512,7 +1579,9 @@ export function installRoads(d) {
       const r = up0(io);
       const t0 = now();
       try { if (io && io.pos) frame(io); } catch (e) { RD.errors++; RD.lastError = e; }
-      RD.perfMs += (now() - t0 - RD.perfMs) * 0.05;
+      const ms = now() - t0;
+      RD.perfMs += (ms - RD.perfMs) * 0.05;
+      if (ms > (RD.frameMaxMs || 0)) RD.frameMaxMs = ms;
       return r;
     };
   }
@@ -1560,12 +1629,13 @@ export function installRoads(d) {
     return false;
   };
   RD.accepted = () => S.accepted.map((b) => ({ id: b.id, kind: b.kind, place: b.place.id, board: b.board }));
+  RD.boardFor = (settlementId) => (RD.net ? boardNotes(settlementId) : []);   // atlas.js: the notes on its board
   RD.openBoard = (settlementId) => { const s = settlements().find((x) => x.id === settlementId); return s ? openBoard(s) : null; };
   RD.onEvent = (fn) => { if (typeof fn !== 'function') return () => {}; RD.listeners.push(fn); return () => { const i = RD.listeners.indexOf(fn); if (i >= 0) RD.listeners.splice(i, 1); }; };
   RD.rumour = () => (RD.net ? rumourLine(unitOf(pos), hashStr(`${Math.floor(S.day)}|r`)) : null);
   RD.targets = () => targets().map((t) => t.kind);
   RD.interact = () => { const t = RD.net ? findTarget(targets(), pos, { x: 0, y: 0, z: 0 }, { minDot: -2 }) : null; return t ? interact(t) : false; };
-  RD.perf = () => ({ ms: +RD.perfMs.toFixed(4), buildMs: +RD.buildMs.toFixed(1), overlayMs: +RD.overlayMs.toFixed(3), building: !!RD.building, nodes: RD.net ? RD.net.nodes.length : 0, edges: RD.net ? RD.net.edges.length : 0, stones: RD.stones || 0, errors: RD.errors, source: RD.source });
+  RD.perf = () => ({ ms: +RD.perfMs.toFixed(4), frameMaxMs: +(RD.frameMaxMs || 0).toFixed(3), buildMs: +RD.buildMs.toFixed(1), buildSliceMaxMs: +(RD.buildMaxMs || 0).toFixed(2), overlayMs: +RD.overlayMs.toFixed(3), building: !!RD.building, nodes: RD.net ? RD.net.nodes.length : 0, edges: RD.net ? RD.net.edges.length : 0, stones: RD.stones || 0, errors: RD.errors, source: RD.source });
   RD.resetPlanet = () => { S.reset(); saveNow(); dropAll(); };
   RD._frame = frame; RD._step = stepBuild;
   if (typeof window !== 'undefined') window.__roads = RD;

@@ -67,6 +67,7 @@ globalThis.__atlas = {
 
 await import('../../src/engine/main.js');
 const M = globalThis.__moon;
+globalThis.__roads.clock = realNow;   // the roads' budgets and costs on the real clock (the game's is simulated)
 let frames = 0, errors = 0;
 const step = (n, jobs = 1) => {
   for (let i = 0; i < n; i++) {
@@ -88,7 +89,7 @@ ok(!!RD && !!FH && !!Qs, 'roads, the first hour and the quests are installed');
 const tn = realNow();
 for (let i = 0; i < 4000 && !(RD.network() && RD.perf().source === 'atlas'); i++) { step(1, 1); if (i % 100 === 0) await new Promise((r) => setTimeout(r, 1)); }
 const net = RD.network();
-ok(!!net && net.nodes.length > 40, `the network: ${net ? net.nodes.length : 0} nodes, ${net ? net.edges.length : 0} roads, from the ${RD.perf().source}; built in ${RD.perf().buildMs} ms of slices (${((realNow() - tn) / 1000).toFixed(1)} s real)`);
+ok(!!net && net.nodes.length > 40, `the network: ${net ? net.nodes.length : 0} nodes, ${net ? net.edges.length : 0} roads, from the ${RD.perf().source}; built in ${RD.perf().buildMs} ms of slices of at most ${RD.perf().buildSliceMaxMs} ms (${((realNow() - tn) / 1000).toFixed(1)} s real)`);
 // the start: lit by the first hour (Creative: free)
 FH.interact({ kind: 'hearth' });
 step(80, 1);
@@ -116,6 +117,7 @@ ok(plan && plan.ok, `journey planned: ${plan && plan.km.toFixed(0)} km, ${plan &
 const G = RM.GAME, keep = { ...G };
 G.EVENT_BASE = 1; G.EVENT_MAX = 1;
 const dayH0 = RD.day();
+RD.frameMaxMs = 0;
 const r = RD.travel('waystation_start', dest);
 ok(r && r.ok, 'the journey starts');
 const seen = [];
@@ -147,7 +149,7 @@ const destPos = net.nodes.find((n) => n.id === dest).dir;
 const u = M.pos.clone().normalize();
 const kmLeft = RM.arcKm([u.x, u.y, u.z], destPos);
 ok(!RD.state() && kmLeft < 2, `arrived at ${dest} (${(kmLeft * 1000).toFixed(0)} m from its node) after ${seen.length} events (${seen.join(', ')}), ${drops} into the world; ${(RD.day() - dayH0).toFixed(1)} game days passed`);
-console.log('journey frames: at most', maxFrame.toFixed(2), 'ms of real time a frame (node)');
+console.log('journey frames: at most', maxFrame.toFixed(2), 'ms of real time a whole frame (node: terrain streaming after each jump included); the roads\' own share at most', RD.perf().frameMaxMs, 'ms');
 // a crater: the schedule's newest fallen one, or the journey's; go to it, take star-iron
 step(60, 2);
 const cr = RD.craters().slice(-1)[0];
