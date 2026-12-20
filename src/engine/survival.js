@@ -17,6 +17,7 @@
 import { prefabCost, pay, refund, canAfford, costLine, costTooltip, planPayment, MATERIAL_NAMES, fmtKg } from './buildcost.js';
 import { Crafter, RECIPES, heatNear, MAT_LABEL, planCraft, focusItemId, FOCUS_NAMES } from './crafting.js';
 import { Harvest, NOKEYS } from './harvest.js';
+import { isItemBase } from './itemtables.js';   // RPG ITEMS hook (see items.js): weapons and cloaks are items now, made again for a new roll
 
 export const MODES = ['creative', 'survival'];
 export const DELETE_REFUND = 0.8;
@@ -293,7 +294,8 @@ export function installSurvival(d) {
     }
     html += '<div style="display:grid;grid-template-columns:1fr;gap:3px;margin-top:6px">';
     for (const r of RECIPES) {
-      const owned = r.out.gear && pack.owns(r.out.gear);
+      if (r.group) continue;   // RPG ITEMS hook (see items.js): the armoury has its own list in the Gear section
+      const owned = r.out.gear && pack.owns(r.out.gear) && !isItemBase(r.out.gear);   // RPG ITEMS hook: items can be made again
       const why = owned ? 'owned' : S.crafter.blocker(r, { creative });
       const ins = r.in.map(([m, kg]) => `${kg < 1 ? Math.round(kg * 1000) + ' g' : kg + ' kg'} ${MAT_LABEL[m] || m}`).join(' + ') + (r.fuel ? ` + ${r.fuel} kg fuel` : '');
       const have = r.out.focus ? ` · have ${pack.kgOf(focusItemId(r.out.focus)) > 0 ? 'one' : 'none'}` : '';
@@ -309,7 +311,7 @@ export function installSurvival(d) {
       b.onclick = (e) => {
         e.stopPropagation();
         const r = RECIPES.find((x) => x.id === b.dataset.recipe);
-        if (r.out.gear && pack.owns(r.out.gear)) { dig.toast(`You already have the ${r.name}`); return; }
+        if (r.out.gear && pack.owns(r.out.gear) && !isItemBase(r.out.gear)) { dig.toast(`You already have the ${r.name}`); return; }   // RPG ITEMS hook
         const res = S.crafter.start(r.id, { creative: !S.isSurvival() });
         if (!res.ok) { dig.toast(`${r.name}: ${res.reason}`); return; }
         dig.toast(res.done ? `Crafted: ${r.name}` : `Started: ${r.name} (${r.min} min${r.heat ? ', by a fire' : ''})`);

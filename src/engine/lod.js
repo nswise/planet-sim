@@ -61,6 +61,23 @@ export class Terrain {
   constructor(scene, seed, groundMat, waterMat, workerSrc, useWorkers = true) {
     this.scene = scene; this.groundMat = groundMat; this.waterMat = waterMat;
     this.root = new THREE.Group(); scene.add(this.root);
+    // PERF hook (PERF.md, fix 9): three.js recomputes every object's matrix each frame, hidden
+    // ones too; ~40% of the chunk groups here are cached but hidden. Their matrices are
+    // skipped until they are shown again (when lod.js sets their place and three.js
+    // updates them). Nothing reads a hidden chunk's matrix (the raycasts take shown ones).
+    this.root.updateMatrixWorld = function (force) {
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldNeedsUpdate || force) {
+        if (this.matrixWorldAutoUpdate === true) {
+          if (this.parent === null) this.matrixWorld.copy(this.matrix);
+          else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        }
+        this.matrixWorldNeedsUpdate = false;
+        force = true;
+      }
+      const ch = this.children;
+      for (let i = 0, l = ch.length; i < l; i++) if (ch[i].visible) ch[i].updateMatrixWorld(force);
+    };
     this.plants = new Plants(scene);   // trees, grass and water plants on the shown chunks
     this.rocks = new Rocks(scene);     // ROCKS hook: pebbles, stones, boulders on the shown chunks
     this.ribbons = new RiverRibbons(scene); // RIVERS hook: rivers drawn as ribbons where chunks are too coarse
@@ -236,6 +253,13 @@ export class Terrain {
     this.minSplit = minSplitLevel(this.motion.speed, splitAt, sizeOf, LEVELS, this.minSplit);
     if (!this.ready) { this.stats = { shown: 0, building: 0, queued: 0, nodes: 0, tris: 0, finest: 0 }; return; }
     this.finestLeft = FINEST_PER_FRAME;
+    // PERF hook (PERF.md, fix 7): the walk of the octree below (~2-3 ms) is skipped on
+    // frames where nothing it depends on changed: no chunk built, dropped or dug since
+    // the last walk, the camera within 0.25 m of where it was, the same finest level,
+    // and at most 3 frames in a row. The shown chunks are still moved with the camera.
+    // The walk counts its own steps (not frames) for its "used" and "forced" marks.
+    if (this.skipWalk(cam)) { this.lightUpdate(cam); return; }
+    frame = this.walkStep(cam);
     // anything farther than the horizon (plus the tallest mountains behind it) can't be seen
     const d = Math.hypot(cam.x, cam.y, cam.z), occ = R - 300;
     const horizon = Math.sqrt(Math.max(0, d * d - occ * occ)) + Math.sqrt((R + MAX_UP) ** 2 - occ * occ);
@@ -401,6 +425,36 @@ export class Terrain {
       speed: this.motion.speed, finestBuilt: this.minSplit - 1, workers: this.workers.length }; // STREAM: speed (m/s), finest level built
   }
 
+  // PERF hook (fix 7): may this frame skip the walk?
+  skipWalk(cam) {
+    const W = this.lastWalk;
+    if (!W || this.changed || W.gen !== this.gen || W.minSplit !== this.minSplit || this.lazyRun >= 3) return false;
+    const dx = cam.x - W.x, dy = cam.y - W.y, dz = cam.z - W.z;
+    return dx * dx + dy * dy + dz * dz < 0.0625;
+  }
+  walkStep(cam) {
+    const W = this.lastWalk || (this.lastWalk = { x: 0, y: 0, z: 0, gen: -1, minSplit: -1, n: 0 });
+    W.x = cam.x; W.y = cam.y; W.z = cam.z; W.gen = this.gen; W.minSplit = this.minSplit; W.n++;
+    this.changed = false; this.lazyRun = 0;
+    this.walks = (this.walks || 0) + 1;
+    return W.n;
+  }
+  // a frame without the walk: move the shown chunks, plants, rocks and ribbons; keep the workers busy
+  lightUpdate(cam) {
+    this.lazyRun++;
+    this.lazyFrames = (this.lazyFrames || 0) + 1;
+    for (const n of this.shown) if (n.group) n.group.position.set(n.ox - cam.x, n.oy - cam.y, n.oz - cam.z);
+    this.plants.update(this.plantShown || this.shown, cam);
+    this.rocks.update(this.shown, cam);
+    this.ribbons.update(cam);
+    if (this.workers.length && this.want) {
+      while (this.idle.length && this.want.length) {
+        const w = this.idle.pop();
+        if (!this.dispatch(w)) { this.idle.push(w); break; }
+      }
+    }
+  }
+
   // VOXEL: may chunk n be built now? 0.5 m chunks: at most FINEST_PER_FRAME
   // started per frame, except rebuilds after a dig (urgent), which go at once.
   takeFinest(n) {
@@ -427,6 +481,7 @@ export class Terrain {
   // STREAM: of the next few (about the same priority), one next to a chunk this
   // worker built lately, so its height cache holds most of the nodes (field.js).
   dispatch(w) {
+    if (this.paused) return false; // PERF hook (pagecare.js): no new chunk while the tab is hidden
     const want = this.want || [];
     const look = Math.min(8, this.workers.length + 2);
     const ci = PICK_I, cn = PICK_N;
@@ -461,6 +516,7 @@ export class Terrain {
   }
 
   finish(n, res, mask = NO_FINER, doPlace = true) {
+    this.changed = true; // PERF hook (fix 7): the next frame walks the octree
     n.state = 3;
     n.mask = mask;
     if (n.remesh === 'building') n.remesh = n.wantMask !== mask;
@@ -495,7 +551,9 @@ export class Terrain {
       if (res.ground.geo) g.setAttribute('aGeo', new THREE.BufferAttribute(res.ground.geo, 4)); // LOOK: rock kind, wetness, hollows (materials.js)
       g.setIndex(new THREE.BufferAttribute(res.ground.idx, 1));
       g.computeBoundingSphere();
-      group.add(new THREE.Mesh(g, this.groundMat));
+      const gm = new THREE.Mesh(g, this.groundMat);
+      gm.matrixAutoUpdate = false; // PERF hook (fix 9): no transform of its own (the group carries the place)
+      group.add(gm);
       n.tris += res.ground.idx.length / 3;
     }
     if (res.water) {
@@ -507,6 +565,7 @@ export class Terrain {
       g.setIndex(new THREE.BufferAttribute(res.water.idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.waterMat);
+      m.matrixAutoUpdate = false; // PERF hook (fix 9)
       m.renderOrder = 2;
       group.add(m);
       n.tris += res.water.idx.length / 3;
@@ -520,6 +579,7 @@ export class Terrain {
   }
 
   dispose(n) {
+    if (n.group && n.group.visible) this.changed = true; // PERF hook (fix 7): only a shown chunk's going needs a new walk
     this.plants.drop(n);
     this.rocks.drop(n);                // ROCKS hook
     if (n.group) {
@@ -577,6 +637,7 @@ export class Terrain {
       if (!opAffectsChunk(rec, n.ox, n.oy, n.oz, n.size, finerNear ? d / 2 : d)) continue;
       n.urgent = true; n.remesh = true; n.empty = false;
     }
+    this.changed = true; // PERF hook (fix 7): a dig is rebuilt at once
 
     const removed = {}, removedByName = {};
     for (let i = 0; i < meas.removed.length; i++) {

@@ -20,10 +20,12 @@
 import { MINERALS, MineralId } from './minerals.js';
 import { STARTER_KIT, EQUIPMENT } from './digrates.js';
 import { WEAPON_KG } from './weaponmath.js';   // WEAPONS: weapons carried count in the load
+import { statGet } from './stats.js';   // RPG STATS hook (see stats.js): carry_kg raises the comfortable load
 
 const M = MineralId;
 export const PACK_VERSION = 1;
 export const CARRY_COMFORT_KG = 35;
+export const carryComfortKg = () => CARRY_COMFORT_KG + Math.max(0, statGet('carry_kg'));   // RPG STATS hook (see stats.js)
 // Gold in a rich placer pay streak: ~8 g per m3 of gravel. (Ordinary workable
 // alluvial gravels run ~0.2-1 g/m3; bonanza pay streaks of the classic gold
 // rushes ran tens of g/m3.)
@@ -71,8 +73,8 @@ export class Pack {
   // ---- totals ----
   get totalKg() { let s = this.gearKg; for (const it of Object.values(this.items)) s += it.kg; return s; }
   // WEAPONS (weaponmath.js): the mass of the weapons owned (tools are not counted)
-  get gearKg() { let s = 0; for (const k of this.gear) s += WEAPON_KG[k] || 0; return s; }
-  get overloaded() { return this.totalKg > CARRY_COMFORT_KG; }
+  get gearKg() { if (this.itemsKg) return this.itemsKg(); let s = 0; for (const k of this.gear) s += WEAPON_KG[k] || 0; return s; }   // RPG ITEMS hook (see gear.js): items.js sets itemsKg, the mass of every item carried
+  get overloaded() { return this.totalKg > carryComfortKg(); }
   kgOf(id) { return this.items[id] ? this.items[id].kg : 0; }
 
   _add(id, name, kind, kg, extra) {

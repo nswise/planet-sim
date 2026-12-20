@@ -23,6 +23,7 @@ import { Soundscape } from './audio.js';
 import { LivingWorld } from './creatures.js';
 import { LEXICON, FOCUSES, compileVerse } from './cant.js';
 import { CantSystem } from './cantfx.js';
+import { installCastFeel } from './cantcast.js'; // CAST FEEL hook (see cantcast.js)
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -38,6 +39,17 @@ import { installFirstHour } from './firsthour.js'; // FIRST HOUR hook (see first
 import { installCreatureHunt } from './creaturehunt.js'; // CREATURES hook (see creaturehunt.js, CREATURES.md): creatures sense and react to you, hunting and carcasses
 import { installWeapons } from './weapons.js'; // WEAPONS hook (see weapons.js, WEAPONS.md): craftable weapons, fighting creatures, their blows back
 import { installFactions } from './factions.js'; // FACTIONS hook (see factions.js, FACTIONS.md): Wardens, Scribes, the Heard and the folk remember what you do
+import { installItems } from './items.js'; import { statMul } from './stats.js'; // RPG ITEMS hook (see items.js, stats.js, RPG.md): gear, random loot, armour, crafting currencies, the stats
+import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
+import { installProgression } from './progression.js'; // RPG PROGRESSION hook (see progression.js, progmath.js, RPG.md): level, attributes, skills, feats
+// PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
+import { FrameProfiler, PS } from './perf.js';
+import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
+import { ShadowCache } from './shadowcache.js';
+import { WalkRay } from './walkcast.js';
+import { installPageCare, FrameGate, fpsCapFrom } from './pagecare.js';
+import { LightPool, watchPointLights, poolSizeFrom } from './lightpool.js';
+// end PERF hook
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
@@ -45,7 +57,13 @@ const num = (k, d) => (params.has(k) && !isNaN(+params.get(k)) ? +params.get(k) 
 
 // ---------- scene ----------
 installAtmosphere(); // aerial perspective replaces three.js's fog (see materials.js)
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+// PERF hook (renderpipe.js): reversed 32-bit float depth where the browser has EXT_clip_control (MSAA in the
+// off-screen target), else the old logarithmic depth straight to the canvas; #depth=log forces the old way
+watchPointLights(); // (lightpool.js) every PointLight the game makes from here on is a hidden marker for the pool
+const REV_DEPTH = depthModeFrom(location.hash) === 'rev' && probeClipControl();
+const renderer = new THREE.WebGLRenderer({ antialias: !REV_DEPTH, logarithmicDepthBuffer: !REV_DEPTH, reversedDepthBuffer: REV_DEPTH, powerPreference: 'high-performance' });
+const pipe = new RenderPipe(renderer, REV_DEPTH ? 'rev' : 'log'), perf = new FrameProfiler(renderer), frameGate = new FrameGate(fpsCapFrom(location.hash));
+// end PERF hook
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -55,6 +73,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
+const lightPool = new LightPool(scene, poolSizeFrom(location.hash)); // PERF hook (lightpool.js): a fixed number of point lights (#lights=N)
 
 // Bake a lightweight procedural Sky/Horizon/Ground PMREM environment map ONCE at startup
 // (< 3 ms, zero per-frame GPU cost) so PBR humans, armor, weapons, cottages & horror chitin
@@ -96,6 +115,7 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 10000;
 sun.shadow.radius = 1.35;
 sun.shadow.intensity = 0.84;
+const shadowCache = new ShadowCache(sun, renderer, 2); // PERF hook (shadowcache.js): redraw 30 times a second, shadows kept in place between
 const hemi = new THREE.HemisphereLight(0x96bff5, 0x4a4234, 0.58);
 // light from the ringed giant, which hangs still over the Watched Hemisphere (+X):
 // sunlight it reflects at night, and the red ring of a blood eclipse
@@ -299,11 +319,16 @@ const firstHour = installFirstHour({ $, terrain, worldObjects, PREFABS, survival
 installCreatureHunt({ livingWorld, props, survival, body, dig, worldObjects, fire, terrain, $ }); // CREATURES hook (see creaturehunt.js): wraps livingWorld.update, body.update and E, no frame line needed
 installWeapons({ scene, camera, livingWorld, props, survival, body, dig, fire, $, buildMode: () => buildMode, digMode: () => digMode }); // WEAPONS hook (see weapons.js): key 1 and the mouse, wraps livingWorld.update and the minds, no frame line needed
 installFactions({ livingWorld, cant, survival, body, dig, fire, firstHour, terrain, $, boost: (dir, spd) => cantCtx().applyBoost(dir, spd) }); // FACTIONS hook (see factions.js): standing, witnesses, the cult, talking (E, last); wraps livingWorld.update, cant.castActive and E, no frame line needed
+installItems({ scene, camera, livingWorld, survival, body, dig, worldObjects, PREFABS, gloamFx, firstHour, terrain, $ }); // RPG ITEMS hook (see items.js): the gear in the pack drawer (I), loot on the dead and the ground (E first), stats; wraps body.update, E and the crafter, no frame line needed
+installModular({ scene, $, worldObjects, PREFABS, survival, body, props, terrain, dig, pos, F }); // MODULAR BUILDING hook (see modularbuild.js): wraps worldObjects (snap, ghost, place, remove, update), props.update and body.update, no frame line needed
+installProgression({ livingWorld, survival, body, dig, worldObjects, PREFABS, cant, fallingTrees, terrain, $ }); // RPG PROGRESSION hook (see progression.js): the Character section in the pack drawer (I), experience, skills, feats; wraps body.update, E, the crafter, the pack and the builder, no frame line needed
 let cantOpen = false, cantToastTimer = 0;
 cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }
   cantToastTimer = 4.5;
 };
+// CAST FEEL hook (see cantcast.js): X readies the Verse with an aim preview, X or left click speaks it, right click lets it go; own looks and sounds per kind. Wraps cant.update: no frame line.
+const castFeel = installCastFeel({ scene, camera, renderer, cant, terrain, worldObjects, props, fallingTrees, fire, soundscape, getCtx: () => cantCtx(), isBlocked: () => buildMode || cantOpen });
 function cantCtx() {
   const rNow = pos.length();
   terrain.groundWater(U.x, U.y, U.z, GW);
@@ -652,7 +677,7 @@ if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
 if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
 if ($('cantBtn')) $('cantBtn').onclick = () => toggleCantModal();
 if ($('cantCloseBtn')) $('cantCloseBtn').onclick = () => toggleCantModal(false);
-if ($('cantCastBtn')) $('cantCastBtn').onclick = () => { toggleCantModal(false); cant.castActive(cantCtx()); };
+if ($('cantCastBtn')) $('cantCastBtn').onclick = () => { toggleCantModal(false); castFeel.ready(); }; // CAST FEEL hook: readies the Verse to aim
 if ($('cantModal')) $('cantModal').addEventListener('click', (e) => { if (e.target === $('cantModal')) toggleCantModal(false); });
 if ($('cantModeBtn')) $('cantModeBtn').onclick = () => { cant.sandboxAllWords = !cant.sandboxAllWords; cant.save(); renderCantComposer(); };
 if ($('cantNewBtn')) $('cantNewBtn').onclick = () => {
@@ -799,7 +824,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && worldMap.open) { toggleWorldMap(false); return; }
   if (e.code === 'Escape' && cantOpen) { toggleCantModal(false); return; }
   if (e.code === 'KeyC' && walking) { toggleCantModal(); return; }
-  if (e.code === 'KeyX' && !buildMode && !cantOpen) { cant.castActive(cantCtx()); return; }
+  if (e.code === 'KeyX' && !buildMode && !cantOpen) { castFeel.pressX(e); return; } // CAST FEEL hook: ready / release (see cantcast.js)
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyK') fire.igniteAimed(pos, F);   // FIRE hook (see fire.js)
   if (e.code === 'KeyB') toggleBuild();
@@ -919,7 +944,7 @@ const HAZE = 2.6e-5;   // haze per metre of sea-level air: far hills turn blue-g
 const fwdH = new THREE.Vector3(), shCtr = new THREE.Vector3(), shX = new THREE.Vector3(), shY = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0), tmpV_foot = new THREE.Vector3();
 // Walkable mesh raycaster: lets the player walk under overhangs, through arches,
 // inside caves and into dug holes (falls back to analytic height when no mesh is loaded).
-const walkRay = new THREE.Raycaster();
+const walkRay = new WalkRay(); // PERF hook (walkcast.js): bucketed ground raycasts, same answers as THREE.Raycaster
 const walkOrig = new THREE.Vector3(), walkDir = new THREE.Vector3(), walkNear = [];
 const prevWalkPos = new THREE.Vector3(), stepHoriz = new THREE.Vector3(), wallNrm = new THREE.Vector3();
 const MAX_STEP_UP = 0.72;      // max vertical ledge step-up without jumping (m)
@@ -1021,6 +1046,7 @@ if ($('detailsBtn')) $('detailsBtn').onclick = () => toggleHudDetails();
 
 function step() {
   const now = performance.now();
+  if (!frameGate.ready(now)) { requestAnimationFrame(step); return; } perf.begin(now); pipe.beginFrame(); // PERF hook: #fps= cap, profiler
   const rawDt = Math.max(0.001, (now - last) / 1000);
   const dt = Math.min(0.1, rawDt);
   last = now;
@@ -1041,7 +1067,7 @@ function step() {
   if (walking && terrain.ready) {
     const swim = gH < wl - 1.2 && r < R + wl + 0.5;
     swimNow = swim;
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1);
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? RUN_MS : WALK_MS) * (swim ? SWIM_MS / WALK_MS : 1) * statMul('move_speed_pct'); // RPG STATS hook (see stats.js): move_speed_pct
     const fw = H;
     prevWalkPos.copy(pos);
     stepHoriz.set(0, 0, 0);
@@ -1123,7 +1149,9 @@ function step() {
     camera.lookAt(camera.position.clone().add(rv.H).addScaledVector(U, -0.35));
   }
 
+  perf.lap(PS.move); // PERF hook
   terrain.update(pos, frameNo);
+  perf.lap(PS.terrain); // PERF hook
   if (buildMode && terrain.ready && !buildPrefab.startsWith('living:')) {
     const t = aimBuildTarget();
     const sn = worldObjects.findSnap(buildPrefab, t.pos, headingYaw() + buildYaw, buildSnap);
@@ -1145,10 +1173,12 @@ function step() {
     $('doorPrompt').classList.toggle('open', !!nd);
     if (nd) $('doorPrompt').textContent = `Press E to ${nd.doorOpen ? 'close' : 'open'} ${nd.def.name || 'Door'}`;
   }
+  perf.lap(PS.world); // PERF hook
   // Full-sphere compass minimap refresh (every 5 frames = 12 Hz, silky-smooth with lower canvas load)
   if (frameNo % 5 === 0 && terrain.ready) {
     minimap.update({ terrain, pos, U, N, E, headingYaw: headingYaw(), worldObjects, fallingTrees, livingWorld });
   }
+  minimap.bakeStep(1.0); perf.lap(PS.minimap); // PERF hook: the minimap's terrain picture is baked ~1 ms a frame (minimap.js)
   if (fallingTrees.impactShake > 0.002) {
     const ti = performance.now() / 1000, im = fallingTrees.impactShake * 0.08;
     camera.position.set(Math.sin(ti * 47) * im, Math.cos(ti * 39) * im, Math.sin(ti * 59) * im);
@@ -1162,13 +1192,16 @@ function step() {
     camera.position.z += (Math.sin(tw * 29.8) * 0.5 + Math.cos(tw * 47.1) * 0.5) * ws;
   }
   stepDig(dt);
+  perf.lap(PS.dig); // PERF hook
   // WEATHER hook: tilts sunDir for the season, steps the weather, places clouds and rain; its light/fog effects go on top at draw time
   const shelterNow = Math.max(caveShade, indoorShade);
   const underNow = r < R + wl && gH < wl;
   weatherFrame({ scene, camera, renderer, terrain, sun, hemi, sunDir, pos, U, N, E, hour, dt, gH, wl, frameNo, shelter: shelterNow, underwater: underNow });
+  perf.lap(PS.weather); // PERF hook
   // FIRE hook (see fire.js, puddles.js): spread, flames and smoke, burnt ground; puddles
   fire.update({ pos, U, N, E, dt, timeScale });
   puddles.update({ pos, U, N, E, dt });
+  perf.lap(PS.fire); // PERF hook
   // Dynamic footprints in snow, mud/wet earth, sand, soil, and wet-boot trails
   if (terrain.ready) {
     const ws = weatherState();
@@ -1185,6 +1218,7 @@ function step() {
       precipRate: hereW ? hereW.rate : 0, precipSnow: hereW ? hereW.snow : 0,
     });
   }
+  perf.lap(PS.foot); // PERF hook
 
   // light and sky
   const sd = U.dot(sunDir);                                  // the sun's height in the sky (sine)
@@ -1271,6 +1305,7 @@ function step() {
     scene.background = space;
   }
   scene.fog.color.copy(sky);
+  perf.lap(PS.sky); // PERF hook
 
   // AUDIO hook (audio.js): continuous ambient wind, rain, thunder, coast/river surf, fire crackle, Gloam hum, cave muffling
   if (terrain.ready) {
@@ -1312,6 +1347,7 @@ function step() {
       flash: fxW ? fxW.flash : 0,
     }, dt);
   }
+  perf.lap(PS.sound); // PERF hook
   // sun shadows near the eye (off high up, at night and under water)
   const wantShadow = !under && sd > -0.03 && alt < (sun.castShadow ? 60000 : 40000);
   if (wantShadow !== sun.castShadow) sun.castShadow = wantShadow;
@@ -1351,12 +1387,16 @@ function step() {
     sun.position.copy(sunDir).multiplyScalar(1000);
   }
   sun.target.updateMatrixWorld();
+  perf.lap(PS.shadow); // PERF hook
 
   // GLOAM hook (see gloamfx.js): the field here, its motes, ribbons and tint, the Earth Rite, the meter
   gloamFx.update({ pos, U, N, E, dt, sunDir, alt, cave: caveShade, digHeld, keys, frameNo });
+  perf.lap(PS.gloam); // PERF hook
   // THE CANT OF THE NAIL update (bursts, witchlight orbs, dormant anchors, buffs, toast)
   cant.update({ pos, U, F, dt, walking });
+  perf.lap(PS.cant); // PERF hook
   body.update({ pos, U, F, dt, timeScale, walking, onGround, vUp, swim: swimNow, shelter: Math.max(caveShade, indoorShade), cave: caveShade, eclRed, keys, digHeld }); // BODY hook (see body.js)
+  perf.lap(PS.body); // PERF hook
   if (cantToastTimer > 0) {
     cantToastTimer -= dt;
     if (cantToastTimer <= 0 && $('cantToast')) $('cantToast').classList.remove('open');
@@ -1368,13 +1408,15 @@ function step() {
     heard: gloamFx && gloamFx.last ? gloamFx.last.heard : 0,
     walking, running: !!(keys.ShiftLeft || keys.ShiftRight), worldObjects, fire,
   });
-  // Refresh shadow map at 30 Hz (every 2nd frame) or immediately when moving fast:
-  // cuts shadow-pass GPU cost in half with zero perceptible visual loss for locked 60 FPS!
-  if (sun.castShadow && ((frameNo & 1) === 0 || !walking || frameNo < 8)) {
-    renderer.shadowMap.needsUpdate = true;
-  }
+  perf.lap(PS.creatures); // PERF hook
+  lightPool.update(now); // PERF hook (lightpool.js): the pool takes the nearest lit lanterns, fires and witchlights
+  // PERF hook (shadowcache.js): the shadow map is redrawn 30 times a second (walking or flying), at once when the
+  // camera has moved a good part of the box or the sun has turned; between redraws the last map is kept in place
+  shadowCache.beforeRender(pos, sun.shadow.camera.right, sunDir, sun.castShadow, frameNo < 8);
+  perf.lap(PS.shadow);
   // lazy=1 (for test pictures on machines without a graphics card): draw rarely while chunks load
-  if (!LAZY || frameNo % 60 === 0 || (terrain.ready && !terrain.stats.queued && !terrain.stats.building)) renderer.render(scene, camera);
+  if (!LAZY || frameNo % 60 === 0 || (terrain.ready && !terrain.stats.queued && !terrain.stats.building)) { perf.gpuBegin(shadowCache.pending); pipe.render(scene, camera); perf.gpuEnd(); } // PERF hook: pipe.render
+  shadowCache.afterRender(); perf.lap(PS.render); // PERF hook
 
   if (frameNo % 15 === 0) {
     const lat = Math.asin(U.y) / deg, lon = Math.atan2(U.z, U.x) / deg;
@@ -1390,9 +1432,11 @@ function step() {
       `<span class="dim">${s.shown} chunks · ${s.building} building · ${s.queued} waiting · ${(s.tris / 1000).toFixed(0)}k terrain tris</span>` +
       (terrain.plants ? `<br><span class="dim">${terrain.plants.hudLine()}</span>` : '') +
       (livingWorld.agents.length ? `<br><span class="dim">${livingWorld.hudSummary()}</span>` : '') +
+      `<br>${perf.hudHtml(` · depth ${pipe.mode} · lights ${lightPool.active}/${lightPool.size} of ${lightPool.markers.size}${frameGate.maxFps ? ` · cap ${frameGate.maxFps} fps` : ''}`)}` + // PERF hook
       `</div>`;
     $('hud').innerHTML = basicHtml + detailHtml;
   }
+  perf.lap(PS.hud); perf.end(renderer, shadowCache.redrawn); // PERF hook
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
@@ -1400,4 +1444,9 @@ window.__moon = { terrain, pos, camera, renderer, worldObjects, footprints, fall
 window.__modifyTerrain = modifyTerrainWithPhysics;
 window.__worldObjects = worldObjects;
 window.__inventory = digInventory;
+// PERF hook (perf.js): per-system ms over the last second, GPU time where the browser allows, renderer.info
+window.__moon.perf = () => perf.snapshot({ depth: pipe.mode, fpsCap: frameGate.maxFps, shadowEvery: shadowCache.every, chunks: terrain.stats.shown, chunksBuilding: terrain.stats.building, chunksQueued: terrain.stats.queued });
+window.__moon.pipe = pipe; window.__moon.shadowCache = shadowCache; window.__moon.lightPool = lightPool;
+installPageCare({ terrain });
+// end PERF hook
 window.__moon.dig = dig; // DIG hook: dig.setDigSpeedMultiplier(x), dig.addDigBuff(id, { dig, fell, seconds }), dig.pack

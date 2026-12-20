@@ -19,6 +19,7 @@ import { mulberry32 } from '../noise.js';
 import { TYPES, T_ID, PER, BLOCK, habitatAt } from './placement.js';
 import { R } from './planet.js';
 import { needleTexture, needleShadowTexture, foliageLight, barkNormal, addDistanceFade } from './foliage.js';
+import { ChunkChanges, rebuildDue } from './perfmath.js'; // PERF hook
 
 // conifers wear the dense needle fronds of foliage.js
 const NEEDLE_KINDS = new Set(['spruce', 'fir', 'larch', 'pine', 'redwood', 'cypress', 'juniper']);
@@ -667,8 +668,11 @@ export class Plants {
     for (const n of show) if (n.plants) { sig = (sig * 31 + n.plants.id) % 2147483647; cnt++; }
     sig = sig * 4096 + cnt;
     const moved = this.anchor.distanceTo(cam);
-    if ((sig !== this.sig || moved > MOVE) && now - this.lastBuild > 60) {
-      this.sig = sig; this.lastBuild = now;
+    // PERF hook (perfmath.js rebuildDue): chunks changing far away wait up to 450 ms (one rebuild for many); near ones, moves and asked-for rebuilds (sig = -1) as before
+    const ch = this.chunkCh || (this.chunkCh = new ChunkChanges('plants'));
+    const nearCh = sig !== this.sig && this.sig !== -1 && ch.nearChange(show, cam, 120);
+    if (rebuildDue({ allChanged: sig !== this.sig, nearChanged: nearCh || this.sig === -1, moved: moved > MOVE, sinceMs: now - this.lastBuild, minMs: 60, farMs: 450 })) {
+      this.sig = sig; ch.commit(show); this.lastBuild = now;
       this.rebuild(show, cam);
     }
     this.group.position.set(this.anchor.x - cam.x, this.anchor.y - cam.y, this.anchor.z - cam.z);
