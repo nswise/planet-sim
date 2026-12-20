@@ -314,7 +314,7 @@ export function leanAt(lean, t, time = 0.32) {
 export const FALL = {
   V_SAFE: 6.0,       // m/s at landing (~2.3 m of fall at 7.8 m/s2): above this the fall hurts
   SNAP_DOWN: 0.35,   // m: walking down a slope or a ledge this high the feet follow at once
-  SNAP_UP_STEP: 1.5, // x step: a floor that rises under the feet by more is a roof or a wall, not ground
+  SNAP_UP_STEP: 1.0, // x step: a floor that rises under the feet by more is a roof or a wall, not ground (no more, or a body in a pit's wall pops out)
   PROBE: 40,         // m below the feet a floor is looked for
 };
 // Can a body standing at feetR step to a floor at floorR (radii, m)?
@@ -433,4 +433,89 @@ export function inConeP(p, o, d, len, tanH, pad = 0) {
   const px = vx - d.x * t, py = vy - d.y * t, pz = vz - d.z * t;
   const rr = Math.max(0.6, t * tanH) + pad;
   return px * px + py * py + pz * pz <= rr * rr ? Math.max(0, t) : -1;
+}
+
+// Where a clause's area meets a creature: at = { pos (caster's eye), dir (aim, unit),
+// aimP (the aimed point), spec: { len, halfDeg } }. Returns the distance from the
+// clause's source (m) or -1. Bodies are measured to their nearest point.
+const NB2 = { x: 0, y: 0, z: 0, r: 0, gap: 0 };
+export function verseReach(e, a, at) {
+  if (!e || !a || !a.pos) return -1;
+  if (e.horrorOnly && !(a.spec && a.spec.kind === 'horror')) return -1;
+  if (e.area === 'cone') {
+    const len = (at.spec && at.spec.len) || 10, tanH = Math.tan((((at.spec && at.spec.halfDeg) || 18) * Math.PI) / 180);
+    nearestOnBody(a, at.pos, NB2);
+    return inConeP(NB2, at.pos, at.dir, len, tanH, NB2.r + 0.3);
+  }
+  const c = e.area === 'around' ? at.pos : at.aimP;
+  if (!c) return -1;
+  nearestOnBody(a, c, NB2);
+  const dd = Math.hypot(NB2.x - c.x, NB2.y - c.y, NB2.z - c.z) - NB2.r;
+  return dd <= (e.r || 0) ? Math.max(0, dd) : -1;
+}
+// What one clause does to one creature it reaches at distance t: the blow's energy
+// (falling off to half at the area's edge), the shove (dv m/s and its unit
+// direction, with a lift share), and statuses. power: the Verse's power, deep: its tier.
+export function verseOnCreature(e, a, at, t, power = 1, deep = 1) {
+  const kg = massOf(a);
+  const len = e.area === 'cone' ? ((at.spec && at.spec.len) || 10) : Math.max(0.5, e.r || 1);
+  const fall = 1 - 0.5 * clamp(t / len, 0, 1);
+  const horror = a.spec && a.spec.kind === 'horror';
+  const out = { J: 0, mat: e.mat || 'cant', edge: e.edge || 'blunt', dv: 0, dx: 0, dy: 0, dz: 0, lift: 0,
+    burn: e.burn || 0, stagger: e.stagger || 0, flee: e.flee || 0, hush: e.hush || 0, quell: !!e.quell };
+  if (e.J) out.J = e.J * fall * (horror && e.horrorMul ? e.horrorMul : 1);
+  // the direction: along the aim for a cone, out from the centre for an area
+  let dx, dy, dz;
+  if (e.area === 'cone') { dx = at.dir.x; dy = at.dir.y; dz = at.dir.z; }
+  else {
+    const c = e.area === 'around' ? at.pos : at.aimP;
+    dx = a.pos.x - c.x; dy = a.pos.y - c.y; dz = a.pos.z - c.z;
+    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+  }
+  if (e.push) {
+    let dv = verseDv(power, kg, t, len, deep);
+    if (e.push < 0) {
+      // toward the caster, no faster than will bring it to your feet (as the props: cantfx.js)
+      const tx = at.pos.x - a.pos.x, ty = at.pos.y - a.pos.y, tz = at.pos.z - a.pos.z, tl = Math.hypot(tx, ty, tz) || 1;
+      dx = tx / tl; dy = ty / tl; dz = tz / tl;
+      dv = Math.min(dv, 1.5 + 0.9 * Math.sqrt(t));
+    }
+    out.dv = dv; out.lift = 0.25;                                 // cantaim.js PUSH.LIFT
+  } else if (out.J > 0) {
+    // a blow of the Cant moves the body as a blow would: J delivered by ~a person's weight of force
+    out.dv = knockDv(blowImpulse(out.J, 10), kg, KNOCK.SPELL_MAX * 0.5);
+  }
+  if (e.throw) { out.dv = Math.max(out.dv, clamp((e.throw * 70) / Math.max(30, kg), 0, e.throw)); out.lift = Math.max(out.lift, 0.8); }
+  out.dx = dx; out.dy = dy; out.dz = dz;
+  return out;
+}
+
+// ---------- death ----------
+// Does it fall on its side (a long body: four legs, a bird, a fish) rather than topple over?
+export function fallsOnSide(id) {
+  const c = bodyOf(id).caps[0];
+  return Math.abs(c[1] - c[4]) < 0.05 && Math.hypot(c[0] - c[3], c[2] - c[5]) > 0.3;
+}
+// How far a body lying toward the local direction (lx, lz) (unit, in its own frame)
+// pokes below its feet, so it can be lifted to lie on the ground (m, scaled).
+export function lyingLift(a, lx, lz) {
+  const b = bodyOf(a.id), sc = a.scale || 1;
+  let m = 0;
+  for (const c of b.caps) m = Math.max(m, c[0] * lx + c[2] * lz + c[6], c[3] * lx + c[5] * lz + c[6]);
+  return Math.max(0, m) * sc;
+}
+// The time a body of height h takes to topple (s): a rod pivoting at its foot, from a
+// small lean, ~ 1.7 sqrt(h / g) (a rod falling from 5 deg); clamped for feel.
+export function toppleTime(a, g = 7.8) {
+  const h = Math.max(0.3, bodyTop(a));
+  return clamp(1.7 * Math.sqrt(h / g), 0.35, 1.3);
+}
+// The angle (rad) of a toppling body t s into a fall of time T: a quick start, a
+// hard landing, and one small bounce.
+export function toppleAngle(t, T) {
+  if (t <= 0) return 0;
+  const half = Math.PI / 2;
+  if (t < T) { const k = t / T; return half * k * k; }
+  const u = t - T;
+  return half - 0.12 * Math.exp(-u * 9) * Math.abs(Math.sin(u * 14));
 }

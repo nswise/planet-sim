@@ -38,6 +38,7 @@ import { installBody } from './body.js'; // BODY hook (see body.js, BODY.md): th
 import { installFirstHour } from './firsthour.js'; // FIRST HOUR hook (see firsthour.js, FIRSTHOUR.md): the Warden waystation and the first-hour checklist
 import { installCreatureHunt } from './creaturehunt.js'; // CREATURES hook (see creaturehunt.js, CREATURES.md): creatures sense and react to you, hunting and carcasses
 import { installWeapons } from './weapons.js'; // WEAPONS hook (see weapons.js, WEAPONS.md): craftable weapons, fighting creatures, their blows back
+import { installCombat } from './combat.js'; // COMBAT hook (see combat.js, WEAPONS.md): hit reactions, creatures on the real ground, the Cant on creatures
 import { installFactions } from './factions.js'; // FACTIONS hook (see factions.js, FACTIONS.md): Wardens, Scribes, the Heard and the folk remember what you do
 import { installItems } from './items.js'; import { statMul } from './stats.js'; // RPG ITEMS hook (see items.js, stats.js, RPG.md): gear, random loot, armour, crafting currencies, the stats
 import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
@@ -319,6 +320,7 @@ const body = installBody({ scene, $, survival, dig, worldObjects, fire, gloamFx,
 const firstHour = installFirstHour({ $, terrain, worldObjects, PREFABS, survival, body, cant, dig }); // FIRST HOUR hook (see firsthour.js): wraps body.update and E, no frame line needed
 installCreatureHunt({ livingWorld, props, survival, body, dig, worldObjects, fire, terrain, $ }); // CREATURES hook (see creaturehunt.js): wraps livingWorld.update, body.update and E, no frame line needed
 installWeapons({ scene, camera, livingWorld, props, survival, body, dig, fire, $, buildMode: () => buildMode, digMode: () => digMode }); // WEAPONS hook (see weapons.js): key 1 and the mouse, wraps livingWorld.update and the minds, no frame line needed
+installCombat({ scene, camera, livingWorld, terrain, worldObjects, cant, soundscape, perf, PS }); // COMBAT hook (see combat.js): wraps livingWorld.update and the weapons' hooks, no frame line needed
 installFactions({ livingWorld, cant, survival, body, dig, fire, firstHour, terrain, $, boost: (dir, spd) => cantCtx().applyBoost(dir, spd) }); // FACTIONS hook (see factions.js): standing, witnesses, the cult, talking (E, last); wraps livingWorld.update, cant.castActive and E, no frame line needed
 installItems({ scene, camera, livingWorld, survival, body, dig, worldObjects, PREFABS, gloamFx, firstHour, terrain, $ }); // RPG ITEMS hook (see items.js): the gear in the pack drawer (I), loot on the dead and the ground (E first), stats; wraps body.update, E and the crafter, no frame line needed
 installModular({ scene, $, worldObjects, PREFABS, survival, body, props, terrain, dig, pos, F }); // MODULAR BUILDING hook (see modularbuild.js): wraps worldObjects (snap, ghost, place, remove, update), props.update and body.update, no frame line needed

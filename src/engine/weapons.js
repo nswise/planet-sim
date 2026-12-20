@@ -537,6 +537,7 @@ export function installWeapons(d) {
   lw.onCreatureHurt = W.onCreatureHurt;
   lw.onCreatureKilled = W.onCreatureKilled;
   W.strike = strike;                       // for the Cant and later systems: strike(agent, { J, edge, mat, source })
+  lw.weapons = W;                          // COMBAT hook (see combat.js): the hits' reactions, the Cant's harm through strike()
   W.held = held;
   W.perf = () => ({ ms: +W.perfMs.toFixed(3), arrows: W.arrows.length });
   if (typeof window !== 'undefined') window.__weapons = W;

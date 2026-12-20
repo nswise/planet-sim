@@ -160,6 +160,19 @@
     #fhNote .fhNoteTitle { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #c9a86a; margin-bottom: 5px; font-family: inherit; }
     #panel.hudHidden ~ #fhPrompt, #panel.hudHidden ~ #fhNote { display: none; }
     /* end FIRST HOUR hook */
+    /* COMBAT hook (see src/engine/combatfx.js): the hit marker on the crosshair, the name and health of a hostile creature near you */
+    #hitMark { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; opacity: 0; z-index: 12; }
+    #hitMark::before, #hitMark::after { content: ''; position: absolute; left: 10px; top: -2px; width: 2px; height: 26px; background: linear-gradient(#fff 0 30%, transparent 30% 70%, #fff 70%); box-shadow: 0 0 2px #000; }
+    #hitMark::before { transform: rotate(45deg); }
+    #hitMark::after { transform: rotate(-45deg); }
+    #hitMark.kill::before, #hitMark.kill::after { background: linear-gradient(#e3443a 0 34%, transparent 34% 66%, #e3443a 66%); }
+    .cbar { position: fixed; left: 0; top: 0; width: 104px; margin-left: -52px; pointer-events: none; display: none; z-index: 11; font: 11px/1.2 system-ui, sans-serif; color: #f1e7d3; text-align: center; text-shadow: 0 1px 2px #000; will-change: transform; }
+    .cbar .cbarName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+    .cbar .cbarTrack { height: 4px; background: rgba(10, 10, 12, 0.7); border: 1px solid rgba(0, 0, 0, 0.6); border-radius: 2px; overflow: hidden; }
+    .cbar .cbarFill { height: 100%; width: 100%; background: #c8412f; transform-origin: left center; }
+    .cbar.calm .cbarFill { background: #b9a982; }
+    #panel.hudHidden ~ .cbar { display: none !important; }
+    /* end COMBAT hook */
   </style>
 </head>
 <body>

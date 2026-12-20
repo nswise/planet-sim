@@ -12,8 +12,10 @@
 // walkcast.js WalkRay), from a little above the highest ledge the creature could
 // step onto. Far from the player (no near chunks there) it falls back to the
 // analytic height. Cost is kept down by rate: creatures within NEAR_M look every
-// time they have moved 0.12 m (or every 0.3 s standing, to notice a hole dug
-// under them); out to MID_M every 3rd frame; beyond that the analytic height.
+// time they have moved 5 cm (or every 0.3 s standing, to notice a hole dug
+// under them); out to MID_M every 12 cm moved (or every second standing);
+// beyond that the analytic height. A body that slipped a few cm into a wall
+// between two looks may still step back out (the un-stick rule in move()).
 //
 // No three.js here (node tests drive it with a stand-in floor): main.js's WalkRay
 // and lod.js's NEAR_LEVEL come in through combat.js.
@@ -22,9 +24,12 @@ import { gravityAt } from './physics.js';
 import { stepOf, verticalStep, KNOCK, FALL, massOf } from './combatmath.js';
 
 export const NEAR_M = 45, MID_M = 100;
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const HIGH = 1.2;          // m above the top step the floor ray starts (a ledge just over it reads as a wall)
 const EYE_H = 1.7;         // the player's eye above the feet (collision.js EYE_H)
 const PLAYER_R = 0.42;     // collision.js PLAYER_R
+const SLOPE_MAX = 1.35;    // rise over run a creature walks up on the height map (creatures.js's old rule, ~53 deg)
+const MIN_UP_DOT = 0.56;   // a ground face steeper than this (cos ~56 deg) is a cliff (main.js MIN_WALK_UP_DOT)
 
 export class CreatureGround {
   // o: { R (moon radius), heightAt(ux, uy, uz) -> m above R (analytic), ray (a WalkRay),
@@ -44,9 +49,10 @@ export class CreatureGround {
     this._chunkN = 0;
     this._meshes = [];                        // meshes along one ray (reused)
     this.structs = []; this._structT = -1;
-    this.stats = { rays: 0, rays2: 0, frameRays: 0, ms: 0 };
+    this.stats = { rays: 0, rays2: 0, frameRays: 0, ms: 0, unstick: 0 };
     this._o = { x: 0, y: 0, z: 0 }; this._d = { x: 0, y: 0, z: 0 };
     this.enabled = true;
+    this.lastUpDot = 1;                       // the up-share of the last floor face found (1: flat or unknown)
   }
 
   // Once a frame, before the creatures move: where the player is, which chunks are near.
@@ -95,6 +101,7 @@ export class CreatureGround {
   // there). Also sets this.lastStruct (a structure blocks or carries it).
   floorAt(a, x, y, z, feetR) {
     const step = stepOf(a);
+    this.lastUpDot = 1;
     const L = Math.hypot(x, y, z) || 1;
     const ux = x / L, uy = y / L, uz = z / L;
     let floor;
@@ -145,6 +152,8 @@ export class CreatureGround {
     let hits = this.ray.intersectObjects(M, false);
     if (!hits.length) return undefined;        // a hole in the mesh: trust the height map
     const f1 = feetR + top - hits[0].distance;
+    const n = hits[0].face && hits[0].face.normal;
+    this.lastUpDot = n ? n.x * ux + n.y * uy + n.z * uz : 1;
     if (f1 - feetR <= step + 1e-6) return f1;
     // something higher than its step: an overhang above a floor it can reach, or a wall
     const lowTop = step + 0.35;
@@ -154,6 +163,8 @@ export class CreatureGround {
     hits = this.ray.intersectObjects(M, false);
     if (hits.length) {
       const f2 = feetR + lowTop - hits[0].distance;
+      const n2 = hits[0].face && hits[0].face.normal;
+      this.lastUpDot = n2 ? n2.x * ux + n2.y * uy + n2.z * uz : 1;
       if (f2 - feetR <= step + 1e-6 && f2 >= feetR - 0.6) return f2;
     }
     return null;
@@ -195,18 +206,21 @@ export class CreatureGround {
 
   _state(a) {
     let s = a.gnd;
-    if (!s) {
+    if (!s || this.frame - s.f > 3) {
+      // new, or not looked after for a while (the ground was off while you flew): start from where it is
       const r = Math.hypot(a.pos.x, a.pos.y, a.pos.z);
-      s = a.gnd = { feetR: r, vUp: 0, air: false, kx: 0, ky: 0, kz: 0, floor: r, sx: a.pos.x, sy: a.pos.y, sz: a.pos.z, sT: -1, mode: '', fresh: true };
+      if (!s) s = a.gnd = { feetR: r, vUp: 0, air: false, kx: 0, ky: 0, kz: 0, floor: r, sx: a.pos.x, sy: a.pos.y, sz: a.pos.z, sT: -1, mode: '', fresh: true, f: 0 };
+      else { s.feetR = r; s.vUp = 0; s.air = false; s.kx = s.ky = s.kz = 0; s.floor = r; s.sT = -1; s.mode = ''; s.fresh = true; }
     }
+    s.f = this.frame;
     return s;
   }
   _distEye(x, y, z) { const e = this.eye; return Math.hypot(x - e.x, y - e.y, z - e.z); }
   // Should this creature look at the meshes now (rate by distance)? 'mesh' | 'map' | ''
   _rate(a, s, moved) {
     const d = this._distEye(a.pos.x, a.pos.y, a.pos.z);
-    if (d <= NEAR_M) return moved > 0.12 || this.now - s.sT > 0.3 || s.air ? 'mesh' : '';
-    if (d <= MID_M) return ((this.frame + a.uid) % 3 === 0 && (moved > 0.5 || this.now - s.sT > 1 || s.air)) ? 'mesh' : '';
+    if (d <= NEAR_M) return moved > 0.05 || this.now - s.sT > 0.3 || s.air ? 'mesh' : '';
+    if (d <= MID_M) return moved > 0.12 || s.air || ((this.frame + a.uid) % 4 === 0 && this.now - s.sT > 1) ? 'mesh' : '';
     return moved > 2 || this.now - s.sT > 1 ? 'map' : '';
   }
   _sample(a, s, x, y, z, how) {
@@ -229,6 +243,12 @@ export class CreatureGround {
   // Returns 1 moved, 0 blocked (it should turn away), 2 held (it should stay: in the
   // air, skidding, or pressed against you).
   move(a, nux, nuy, nuz, stepM, ngh, nwl) {
+    const t0 = now();
+    const r = this._move(a, nux, nuy, nuz, stepM, ngh, nwl);
+    this.stats.ms += now() - t0;
+    return r;
+  }
+  _move(a, nux, nuy, nuz, stepM, ngh, nwl) {
     const s = this._state(a);
     if (s.air || s.kx * s.kx + s.ky * s.ky + s.kz * s.kz > 1.0) return 2;
     if (ngh <= nwl + 0.12) return 0;                                  // deep water ahead
@@ -238,11 +258,35 @@ export class CreatureGround {
     const dNew = this._horizToPlayer(x, y, z), dOld = this._horizToPlayer(a.pos.x, a.pos.y, a.pos.z);
     if (dNew < minD && dNew < dOld) return 2;
     const moved = Math.hypot(x - s.sx, y - s.sy, z - s.sz);
-    const how = this._rate(a, s, moved);
+    let how = this._rate(a, s, moved);
+    if (!how && s.floor !== null && s.floor - s.feetR > stepOf(a)) how = s.mode === 'map' ? 'map' : 'mesh';   // standing in a wall: look every step
+    // kept, in case the step is refused: a refused floor must not become the floor under it
+    const f0 = s.floor, sx = s.sx, sy = s.sy, sz = s.sz, sT = s.sT, mode = s.mode, fresh = s.fresh;
     let f = s.floor;
     if (how) f = this._sample(a, s, x, y, z, how);
     else if (s.mode === 'map') { f = this.R + ngh; s.floor = f; }
-    if (f === null || f - s.feetR > stepOf(a) + 1e-6) return 0;
+    const rise = f === null ? Infinity : f - s.feetR;
+    // a ledge higher than its step, or a slope steeper than it can walk (old rule, 1.35 ~ 53 deg)
+    // (on the meshes: a floor whose face is steeper than the player may walk, collision.js's
+    // ~56 deg, is a cliff face, not ground; on the height map: the old rise-over-run rule)
+    const steep = s.mode === 'mesh'
+      ? how && rise > 0.05 && this.lastUpDot < MIN_UP_DOT
+      : rise > 0.2 && rise / Math.max(stepM, 0.12) > SLOPE_MAX;
+    if (f === null || rise > stepOf(a) + 1e-6 || steep) {
+      s.floor = f0; s.sx = sx; s.sy = sy; s.sz = sz; s.sT = sT; s.mode = mode; s.fresh = fresh;
+      // un-stick: a body that slipped into a wall between two looks may step back
+      // toward the last place it stood on good ground
+      if (how && s.okx !== undefined) {
+        const here = this.floorAt(a, a.pos.x, a.pos.y, a.pos.z, s.feetR);
+        if (here === null || here - s.feetR > stepOf(a)) {
+          const dOld = Math.hypot(a.pos.x - s.okx, a.pos.y - s.oky, a.pos.z - s.okz), dNew = Math.hypot(x - s.okx, y - s.oky, z - s.okz);
+          this.stats.unstick++;
+          if (dNew < dOld) { a.pos.x = x; a.pos.y = y; a.pos.z = z; return 1; }
+        }
+      }
+      return 0;
+    }
+    if (how) { s.okx = x; s.oky = y; s.okz = z; }
     a.pos.x = x; a.pos.y = y; a.pos.z = z;
     return 1;
   }
@@ -268,6 +312,11 @@ export class CreatureGround {
   // Every frame for every walker (after creatures.js moved it): skid, gravity, the
   // floor, giving way to the player. Writes a.pos's radius.
   settle(a, dt) {
+    const t0 = now();
+    this._settle(a, dt);
+    this.stats.ms += now() - t0;
+  }
+  _settle(a, dt) {
     const s = this._state(a);
     const L0 = Math.hypot(a.pos.x, a.pos.y, a.pos.z) || 1;
     // the skid or the throw: across the ground, stopped by walls
