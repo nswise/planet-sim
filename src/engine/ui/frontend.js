@@ -213,7 +213,7 @@ export function installFrontEnd(d) {
       h = `<div class="feWaiting" id="feWaiting">${esc(t.callingWait)}</div>`;
     } else if (s === 'pause') {
       h = `<div class="fePanel fePause"><div class="fePauseMain"><h2>${esc(t.paused)}</h2><div class="feRuleGold"></div>
-        <nav class="feMain feSmall">${btn('resume', t.resume)}${btn('settings', t.settings)}${btn('quit', t.saveQuit)}</nav></div>
+        <nav class="feMain feSmall">${btn('resume', t.resume)}${typeof window !== 'undefined' && window.__quests && window.__quests.openJournal ? btn('journal', window.__quests.journalLabel()) : ''}${btn('settings', t.settings)}${btn('quit', t.saveQuit)}</nav></div>
         <div class="fePauseKit" id="fePauseKit"></div></div>`;
     } else if (s === 'settings') {
       h = settingsHtml();
@@ -324,6 +324,7 @@ export function installFrontEnd(d) {
       setTimeout(() => { try { location.reload(); } catch { /* node */ } }, 60);
       return;
     }
+    if (s === 'pause' && a === 'journal') { if (typeof window !== 'undefined' && window.__quests && window.__quests.openJournal) window.__quests.openJournal(); return; }   // QUESTS hook: the journal over the pause menu
     if (s === 'pause' && a === 'quit') saveAll();
     if (s === 'pause' && a === 'resume') { M.send('resume'); enter(); relock(); return; }
     if (M.send(a, ctx())) enter();
@@ -466,7 +467,8 @@ export function installFrontEnd(d) {
     if (isOpen('weatherDrawer') && d.toggleWeather) d.toggleWeather(false);
   }
   const othersTakeEscape = () => (worldMap && worldMap.open) || isOpen('cantModal') || (castFeel && castFeel.state === 'ready')
-    || !!(typeof window !== 'undefined' && window.__callings && window.__callings.open);
+    || !!(typeof window !== 'undefined' && window.__callings && window.__callings.open)
+    || !!(typeof window !== 'undefined' && window.__quests && window.__quests.modalOpen && window.__quests.modalOpen());   // QUESTS hook: a conversation or the journal
   const escState = (via) => ({
     state: M.state, via, locked: !!(doc && doc.pointerLockElement), mapOpen: !!(worldMap && worldMap.open),
     othersTake: othersTakeEscape(), drawers: drawersOpen(), castRecent: performance.now() - FE.castReadyAt < 400,
@@ -474,6 +476,7 @@ export function installFrontEnd(d) {
   function onKey(e) {
     if (M.state === 'boot') return;
     const stop = () => { if (e.stopImmediatePropagation) e.stopImmediatePropagation(); };
+    if (e.code === 'Escape' && typeof window !== 'undefined' && window.__quests && window.__quests.takeEscape && window.__quests.takeEscape()) { stop(); return; }   // QUESTS hook: Escape closes the conversation or the journal first
     if (M.inMenu()) {
       if (e.code === 'Escape') {
         const a = escapeAction(escState('key'));
