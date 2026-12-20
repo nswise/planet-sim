@@ -1064,7 +1064,7 @@ const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, s
   setView: (b, p) => { yaw = b; pitch = p; headingSet = false; } });
 // end FRONT END hook
 installQuests({ $, terrain, worldObjects, PREFABS, livingWorld, survival, body, cant, dig, firstHour, worldMap, renderer }); // QUESTS hook (see quests.js): wraps body.update, E talk (factions.js talkHook), the crafter, the pack drawer and the map; no frame line, no key
-installAtlas({ $, terrain, worldObjects, PREFABS, livingWorld, survival, body, dig, firstHour, worldMap, renderer }); // ATLAS hook (see atlas.js): wraps body.update (a 3 Hz tick), E (boards, hearths), the factions' talkHook and the map; no frame line, no key
+installAtlas({ $, terrain, scene, worldObjects, PREFABS, livingWorld, survival, body, dig, firstHour, worldMap, renderer }); // ATLAS hook (see atlas.js): wraps body.update (a 3 Hz tick), E (boards, hearths), the factions' talkHook and the map; no frame line, no key
 
 function step() {
   if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world

@@ -70,7 +70,7 @@ export const LANDMARK_KINDS = ['monolith', 'spire', 'ringfall_crater', 'giant_bo
 export const DUNGEON_KINDS = ['barrow', 'founder_vault', 'ringfall_pit', 'heard_catacomb', 'lava_tube', 'tidal_rift'];
 export const FACTION_OF = { waystation: 'wardens', village: 'folk', archive: 'scribes', shrine: 'heard', camp: 'folk' };
 // how tall each landmark stands (m), for when it is seen (line of sight over the curve)
-export const LANDMARK_H = { monolith: 14, spire: 60, ringfall_crater: 40, giant_bones: 30, drowned_ruin: 10, petrified_forest: 18, vent: 120 };
+export const LANDMARK_H = { monolith: 14, spire: 60, ringfall_crater: 16, giant_bones: 30, drowned_ruin: 10, petrified_forest: 18, vent: 120 };
 export const viewKm = (hObj, hEye = 1.8) => (Math.sqrt(2 * R_M * Math.max(0, hEye)) + Math.sqrt(2 * R_M * Math.max(0, hObj))) / 1000;
 
 // ---------- vectors on the sphere ----------

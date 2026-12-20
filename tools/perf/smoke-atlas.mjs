@@ -126,6 +126,30 @@ for (const p of targets) {
   console.log(`  ${((realNow() - tA) / 1000).toFixed(1)} s`);
 }
 
+// landmarks: a few kinds near the last target, shown in sight, solid when near, discovered
+{
+  const u0 = here();
+  const d2 = (p) => (p.dir[0] - u0[0]) ** 2 + (p.dir[1] - u0[1]) ** 2 + (p.dir[2] - u0[2]) ** 2;
+  const lms = AT.places({ kind: 'landmark' }).sort((a, b) => d2(a) - d2(b));
+  const pick = [], subs = new Set();
+  for (const p of lms) { if (!subs.has(p.sub)) { subs.add(p.sub); pick.push(p); } if (pick.length >= 3) break; }
+  for (const p of pick) {
+    AT.goTo(p.id, 400);
+    prestream(60);
+    step(30, 4);
+    const L = AT.landmarks().find((x) => x.id === p.id);
+    console.log(`${p.id} (${p.sub}, ${p.name}): shown ${L && L.shown}, ${L && L.parts} parts, ${L && L.solid} solid pieces at 400 m; known ${AT.known(p.id)}`);
+    if (!L || !L.shown || !L.parts) { console.log('  FAIL: landmark not shown'); fails++; }
+    if (!L || !L.solid) { console.log('  FAIL: landmark not solid near'); fails++; }
+    if (!AT.known(p.id)) { console.log('  FAIL: landmark not discovered'); fails++; }
+    AT.goTo(p.id, 3000);
+    step(25, 2);
+    const L2 = AT.landmarks().find((x) => x.id === p.id);
+    console.log(`  from 3 km: shown ${L2 && L2.shown}, solid ${L2 && L2.solid}`);
+    if (L2 && L2.solid) { console.log('  FAIL: still solid from 3 km'); fails++; }
+  }
+}
+
 // a dungeon of a new kind near the last target
 {
   const near = [];
@@ -161,6 +185,7 @@ for (const p of targets) {
   console.log(`atlas frame ${frameMs.toFixed(4)} ms on average (a tick every 0.3 s included); a tick ${(sum / 40).toFixed(3)} ms average, ${worst.toFixed(3)} ms worst (node, real clock)`);
 }
 const per = AT.perf();
+console.log('landmarks shown at the end:', JSON.stringify(AT.landmarks()));
 console.log('perf:', JSON.stringify(per), 'internal errors', AT._AT.errors, AT._AT.lastError ? AT._AT.lastError.stack : '');
 console.log('dungeons perf:', JSON.stringify(DG.perf()), DG._D.lastError ? DG._D.lastError.stack : '');
 console.log('events:', JSON.stringify(events.reduce((o, e) => { o[e.type] = (o[e.type] || 0) + 1; return o; }, {})));

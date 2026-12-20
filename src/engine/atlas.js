@@ -18,6 +18,9 @@
 //     again past ~2.6 km. Waystations get the Warden waystation shell with a cold
 //     ward-hearth: the roads relight it (E is theirs when window.__roads is there),
 //     else E relights it here as firsthour.js does;
+//   - landmarks (atlaslandmarks.js) are drawn while they stand in your line of
+//     sight over the curve (at most 45 km), solid and clearing the flora within
+//     1.2 km, taken down when out of sight;
 //   - the world map (Tab) shows the province borders and names faintly and the
 //     places you know; the compass shows the known places near you.
 //
@@ -41,6 +44,8 @@ import { ui, cap, BIOME_WORD } from './atlas.text.js';
 import { HEARTH_FUEL_KG, findTarget, hashStr } from './firsthourmath.js';
 import { ARROW_KG } from './weaponmath.js';
 import { loadSettings } from './ui/settings.js';
+import { buildLandmark, disposeLandmark, LANDMARK_RADIUS } from './atlaslandmarks.js';
+import { tangentFrame } from './worldobjects.js';
 
 const TICK_S = 0.3;          // the slow check: ~3.3 Hz
 const NEAR_KM = 60;          // what the tick looks at (landmarks are seen from at most ~40 km)
@@ -51,6 +56,8 @@ const FOLK_IN_M = 150, FOLK_OUT_M = 230;  // the folk come out when you are this
 const PIECES_PER_FRAME = 6;               // pieces placed a frame (a village is ~45)
 const BANNER_S = 5.5, BANNER_AGAIN_S = 40;
 const COMPASS_KM = 15;
+const LM_MAX_KM = 45, LM_MARGIN_KM = 4;   // landmarks shown within their line of sight (at most 45 km), taken down 4 km further
+const LM_SOLID_KM = 1.2;                 // their colliders and flora clearing while you are this close
 const RATION = { id: 'trail ration', name: 'Trail ration', kind: 'food', kg: 0.5 };
 const ARROWS6 = { id: 'arrows', name: 'Arrows (flint)', kind: 'ammo', kg: 6 * (ARROW_KG && ARROW_KG.arrows ? ARROW_KG.arrows : 0.03) };
 
@@ -59,6 +66,7 @@ const W = () => (typeof window !== 'undefined' ? window : globalThis);
 
 export function installAtlas(d) {
   const { $, terrain, worldObjects: wo, PREFABS, survival, body, dig, firstHour, worldMap } = d;
+  const scene = d.scene || null;   // the landmarks' own groups (seen from tens of km, past worldobjects.js's 12 km)
   const lw = d.livingWorld;
   if (!terrain) return null;
   const pack = dig && dig.pack;
@@ -66,7 +74,7 @@ export function installAtlas(d) {
   const save = new AtlasSave(storage);
   const AT = {
     A: null, fp: null, save, listeners: [], lang: 'en', pos: null, provIdx: -1, pendIdx: -1, pendN: 0, lastBanner: new Map(),
-    built: new Map(), dgReg: new Set(), pending: [], marks: [], items: [], target: null, panel: null,
+    built: new Map(), lms: new Map(), dgReg: new Set(), pending: [], marks: [], items: [], target: null, panel: null,
     perfMs: 0, tickMs: 0, tickMax: 0, errors: 0, lastError: null, genMs: 0, tickT: 0, fixT: 0, bannerT: 0, noMap: 0,
   };
   const T = () => ui(AT.lang);
@@ -92,6 +100,8 @@ export function installAtlas(d) {
   function loadPlanet(fp) {
     if (save.dirty) save.save();
     for (const S of AT.built.values()) unbuild(S);
+    for (const L of AT.lms.values()) dropLandmark(L);
+    AT.lms.clear();
     AT.built.clear();
     const DG = dungeons();
     if (DG) for (const id of AT.dgReg) DG.unregister(id);
@@ -144,6 +154,62 @@ export function installAtlas(d) {
       });
     } catch (e) { AT.errors++; AT.lastError = e; }
   }
+  // the landmarks' collision and flora clearing (empty meshes: the landmark draws itself, atlaslandmarks.js)
+  if (wo && wo.registerPrefab && !(PREFABS && PREFABS.atlas_lm_col) && !wo.__atlasLm) {
+    wo.__atlasLm = true;
+    try {
+      wo.registerPrefab({ id: 'atlas_lm_col', name: 'Landmark (solid)', category: 'Authored', clearRadius: 0, build: () => new THREE.Group(), colliders: [], snapPoints: [] });
+      wo.registerPrefab({ id: 'atlas_lm_clear', name: 'Landmark (clearing)', category: 'Authored', clearRadius: 1, build: () => new THREE.Group(), colliders: [], snapPoints: [] });
+    } catch (e) { AT.errors++; AT.lastError = e; }
+  }
+
+  // ---------- landmarks: shown while in sight, solid while near ----------
+  const _lu = new THREE.Vector3(), _lr = new THREE.Vector3(), _lf = new THREE.Vector3();
+  function showLandmark(p) {
+    const rad = LANDMARK_RADIUS[p.sub] || 6;
+    let lo = groundAt(p.dir), sum = 0;
+    for (let k = 0; k < 6; k++) { const g = groundAt(siteDir({ dir: p.dir, yaw: 0 }, Math.cos(k) * rad * 0.8, Math.sin(k) * rad * 0.8, R)); sum += g; }
+    lo = Math.min(lo, sum / 6) - 0.4;
+    const world = vAt(p.dir, lo), yaw = (hashStr(`${AT.fp}|${p.id}|yaw`) % 6283) / 1000;
+    const { group, colliders } = buildLandmark(p.sub, hashStr(`${AT.fp}|${p.id}`));
+    const q = tangentFrame(world, yaw, _lu, _lr, _lf);
+    group.quaternion.copy(q);
+    group.matrixAutoUpdate = true;
+    if (scene) scene.add(group);
+    return { p, group, world, yaw, colliders, up: _lu.clone(), right: _lr.clone(), fwd: _lf.clone(), rad, solid: null };
+  }
+  function solidLandmark(L, on) {
+    if (!wo || (on ? L.solid : !L.solid)) return;
+    if (!on) {
+      const ids = new Set(L.solid.map((x) => x.id));
+      for (let i = wo.items.length - 1; i >= 0; i--) if (ids.has(wo.items[i].id)) { if (wo.root && wo.items[i].mesh) wo.root.remove(wo.items[i].mesh); wo.items.splice(i, 1); }
+      L.solid = null;
+      if (wo.syncClearZones) wo.syncClearZones();
+      return;
+    }
+    L.solid = [];
+    const at = (x, y, z) => L.world.clone().addScaledVector(L.right, x).addScaledVector(L.up, y).addScaledVector(L.fwd, z);
+    const clear = wo.place('atlas_lm_clear', L.world, L.yaw, { save: false, id: `at:lm:${L.p.id}:clear`, scale: L.rad + 2 });
+    if (clear) { clear.authored = true; clear.atlasAuthored = true; L.solid.push(clear); }
+    L.colliders.forEach((c, k) => {
+      // one instance per collider, at its own centre (collision.js looks at objects within 32 m of you)
+      const cx = c.type === 'box' ? (c.min[0] + c.max[0]) / 2 : c.pos[0], cz = c.type === 'box' ? (c.min[2] + c.max[2]) / 2 : c.pos[2];
+      const inst = wo.place('atlas_lm_col', at(cx, 0, cz), L.yaw, { save: false, id: `at:lm:${L.p.id}:${k}` });
+      if (!inst) return;
+      inst.authored = true; inst.atlasAuthored = true;
+      inst.colliders = [c.type === 'box'
+        ? { type: 'box', min: [c.min[0] - cx, c.min[1], c.min[2] - cz], max: [c.max[0] - cx, c.max[1], c.max[2] - cz], walkable: c.walkable }
+        : { type: 'cyl', pos: [0, c.pos[1], 0], r: c.r, h: c.h, walkable: c.walkable }];
+      L.solid.push(inst);
+    });
+    if (wo.syncClearZones) wo.syncClearZones();
+  }
+  function dropLandmark(L) {
+    solidLandmark(L, false);
+    if (L.group) { if (scene) scene.remove(L.group); disposeLandmark(L.group); L.group = null; }
+  }
+  const lmShowKm = (p, eye) => Math.min(LM_MAX_KM, viewKm(LANDMARK_H[p.sub] || 10, eye) + 1);
+
   const prefabOf = (p, S) => {
     if (p === FIRE) return PREFABS && PREFABS.stone_fire_pit ? 'stone_fire_pit' : 'warden_fire_pit';
     if (p === 'HEARTH') return S && S.lit ? (PREFABS && PREFABS.stone_fire_pit ? 'stone_fire_pit' : 'warden_fire_pit') : 'warden_ash_ring';
@@ -544,7 +610,12 @@ export function installAtlas(d) {
         }
         return;
       }
-      if (p.kind === 'landmark') { if (save.known.has(p.id) && km < Math.min(40, viewKm(LANDMARK_H[p.sub] || 10, eye))) mark(p, km); return; }
+      if (p.kind === 'landmark') {
+        const show = lmShowKm(p, eye);
+        if (km < show && !AT.lms.has(p.id)) { try { AT.lms.set(p.id, showLandmark(p)); } catch (e) { AT.errors++; AT.lastError = e; } }
+        if (save.known.has(p.id) && km < show) mark(p, km);
+        return;
+      }
       const want = p.kind === 'waystation' ? WS_BUILD_KM : BUILD_KM;
       if (km < want && !AT.built.has(p.id)) {
         const S = build(p);
@@ -562,6 +633,13 @@ export function installAtlas(d) {
         if (reg && !reg.has(id)) { AT.dgReg.delete(id); continue; }           // dungeons.js forgot it (another planet): again next tick
         if (km > DG_OUT_KM && DG.unregister(id)) AT.dgReg.delete(id);
       }
+    }
+    // landmarks out of sight are taken down; the near ones are solid
+    for (const [id, L] of AT.lms) {
+      const km = Math.acos(Math.max(-1, Math.min(1, L.p.dir[0] * U[0] + L.p.dir[1] * U[1] + L.p.dir[2] * U[2]))) * R_KM;
+      if (km > lmShowKm(L.p, eye) + LM_MARGIN_KM) { dropLandmark(L); AT.lms.delete(id); continue; }
+      if (L.solid && L.solid.length && !wo.items.includes(L.solid[0])) L.solid = null;   // swept away by someone else: placed again
+      solidLandmark(L, km < LM_SOLID_KM);
     }
     AT.items = [];
     for (const [id, S] of AT.built) {
@@ -613,6 +691,7 @@ export function installAtlas(d) {
       const dt = io.dt || 0.016;
       AT.pos = io.pos;
       if (AT.pending.length) placeSome(PIECES_PER_FRAME);
+      for (const L of AT.lms.values()) if (L.group) L.group.position.set(L.world.x - io.pos.x, L.world.y - io.pos.y, L.world.z - io.pos.z);   // the floating origin (main.js)
       if (AT.bannerT > 0) { AT.bannerT -= dt; if (AT.bannerT <= 0 && bannerEl) bannerEl.classList.remove('open'); }
       AT.tickT -= dt;
       if (AT.tickT <= 0) {
@@ -738,9 +817,10 @@ export function installAtlas(d) {
     hearth: (id) => hearthOf(id),
     respawnAt: (id) => { const S = AT.built.get(id); return S && S.respawn ? { x: S.respawn.x, y: S.respawn.y, z: S.respawn.z } : null; },
     setHearthLit: (id, lit = true) => { const S = AT.built.get(id); if (S) setLitLook(S, !!lit); return !!S; },
+    landmarks: () => [...AT.lms.values()].map((L) => ({ id: L.p.id, sub: L.p.sub, shown: !!(L.group && L.group.parent), solid: L.solid ? L.solid.length : 0, parts: L.group ? L.group.children.length : 0 })),
     built: () => [...AT.built.values()].filter((S) => !S.none).map((S) => ({ id: S.p.id, kind: S.p.kind, pieces: S.insts.length, folk: S.folk.size, lit: S.lit })),
     perf: () => ({ ms: +AT.perfMs.toFixed(4), tickMs: +AT.tickMs.toFixed(3), tickMax: +AT.tickMax.toFixed(3), genMs: +AT.genMs.toFixed(1), mapMs: AT.mapMs ? +AT.mapMs.toFixed(1) : null,
-      provinces: AT.A ? AT.A.provinces.length : 0, places: AT.A ? AT.A.places.length : 0, known: save.known.size, built: AT.built.size, pending: AT.pending.length, dungeons: AT.dgReg.size, errors: AT.errors }),
+      provinces: AT.A ? AT.A.provinces.length : 0, places: AT.A ? AT.A.places.length : 0, known: save.known.size, built: AT.built.size, landmarks: AT.lms.size, pending: AT.pending.length, dungeons: AT.dgReg.size, errors: AT.errors }),
     // debugging and the smoke run: stand `m` metres from a place (on the ground)
     goTo: (id, m = 0) => {
       const p = AT.A && AT.A.place(id);
