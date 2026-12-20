@@ -229,3 +229,16 @@ test('spell core: a busy frame costs little (both pools full, all marks and trai
   const castMs = (performance.now() - t1) / 20;
   assert.ok(castMs < 2.0, `one impact ${castMs.toFixed(3)} ms`);
 });
+
+test('sound: every Voice has a held hum; travel layers take the flight\'s length', async () => {
+  const { READY, withDur } = await import('../src/engine/cantsound.js');
+  for (const v of VOICE_IDS) assert.ok(READY[v] && READY[v][0] > 20 && READY[v][0] < 2000, v);
+  assert.equal(withDur(['glass', 1318.5, 1, 0.22], 0.3)[2], 0.3);
+  assert.equal(withDur(['whisper', 1, 0.3], 0.4)[1], 0.4);
+  assert.equal(withDur(['tones', [523.25], 'sine', 1, 0.16, 1], 0.5)[3], 0.5);
+  assert.equal(withDur(['noise', 'bandpass', 2400, 600, 1.5, 1, 0.25], 0.2)[5], 0.2);
+  // the source layer is not changed (the tables are shared)
+  const L = ['hum', 41.2, 1, 0.34];
+  withDur(L, 0.2); assert.equal(L[2], 1);
+  for (const v of VOICE_IDS) for (const T of VOICE_TIMBRE[v].travel) assert.notEqual(withDur(T, 0.37).indexOf(0.37), -1, `${v} ${T[0]}`);
+});
