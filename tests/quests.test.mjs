@@ -284,6 +284,11 @@ test('quests: the pilgrim at the cairn, three ways and a failure', () => {
     b.event({ type: 'kill', species: 'heard_cantor', npc: 'merrow' });
     assert.equal(b.stage('missing'), 'free');
     assert.ok(b.npcDead.merrow); }
+  // Merrow killed before Wenna ever asked
+  { const b = new QuestBook(QUESTS, CODEX), w = world();
+    b.tick(w.ctx, 0.25); b.event({ type: 'kill', species: 'heard_cantor', npc: 'merrow' });
+    b.start('missing'); w.dist.cairn = 10; b.tick(w.ctx, 0.25);
+    assert.equal(b.stage('missing'), 'free'); }
   // Aldo dies: the task fails, and says why
   { const { b } = setup();
     b.npcDied('aldo');

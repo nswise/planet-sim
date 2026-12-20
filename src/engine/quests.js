@@ -318,6 +318,7 @@ export function installQuests(d) {
       let n = Q.npcs.get(id);
       if (n && n.a && (n.a.dead || !lw.agents.includes(n.a))) {
         if (n.a.dead && !book.npcDead[id]) { book.npcDied(id); Q.ver++; }
+        if (n.a.dead) n.a.persistent = false;                          // the body goes the way of other bodies
         if (!n.a.dead) Q.npcs.delete(id);                            // put away by someone else: spawn again later
         else { Q.npcs.delete(id); continue; }
         n = null;

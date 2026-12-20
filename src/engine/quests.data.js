@@ -167,11 +167,13 @@ export const QUESTS = {
       },
       face: {
         text: 'q.missing.face', need: 'any',
+        // Merrow already dead (you met at the cairn before Wenna asked): Aldo wanders free
+        onEnter: [{ when: { npcDead: 'merrow' }, choose: { id: 'aldo_fate', option: 'slain' } }],
         objectives: [
           { id: 'fate', type: 'choose', choice: 'aldo_fate', text: 'q.missing.face.fate', place: 'npc:merrow' },
           { id: 'slain', type: 'kill', npc: 'merrow', text: 'q.missing.face.slain', optional: false, hidden: true },
         ],
-        next: { 'fate=fight': 'fight', 'fate=bargain': 'pay', 'fate=kin': 'free', slain: 'free' },
+        next: { 'fate=fight': 'fight', 'fate=bargain': 'pay', 'fate=kin': 'free', 'fate=slain': 'free', slain: 'free' },
       },
       fight: {
         text: 'q.missing.fight',
