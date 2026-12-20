@@ -37,6 +37,7 @@ const LOOK_FAR = 80;             // how far the aim looks for ground (to say how
 const LOOK_MIN = 40;
 
 const hexCss = (h) => '#' + h.toString(16).padStart(6, '0');
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function installCastFeel(d) {
   const f = new CastFeel(d);
@@ -475,7 +476,7 @@ class CastFeel {
     const a = this.aim, spec = this.spec, ok = a.ok;
     const col = ok ? hexCss(this.hex) : '#ff4d4d';
     this.el.ch.style.borderColor = col; this.el.dot.style.background = col;
-    const name = this.comp.idiom ? this.comp.idiom.name : this.comp.name;
+    const name = esc(this.comp.idiom ? this.comp.idiom.name : this.comp.name);   // the Verse's name is typed by the player
     let where;
     if (spec.shape === 'self') where = `on you · ${spec.radius.toFixed(1)} m`;
     else if (spec.shape === 'cone') where = `${spec.kind === 'pull' ? 'pull' : 'push'} cone · ${spec.len.toFixed(0)} m`;
