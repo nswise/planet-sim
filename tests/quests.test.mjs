@@ -193,7 +193,7 @@ test('quests: act 1, the main road, with both Keystone endings', () => {
     assert.equal(b.state('cold_hearth'), 'done');
     assert.equal(b.state('stillwater'), 'active', 'its reward starts Stillwater');
     assert.ok(b.drainOut().some((o) => o.type === 'xp' && o.v === QUESTS.cold_hearth.rewards[0].xp));
-    assert.ok(b.log.some((l) => l.k === 'cold_hearth.log.waybill'));
+    assert.ok(b.log.some((l) => l.k === 'cold_hearth.log.waybill' && l.a && l.a[0] === '@from:waystation:hold'), 'the waybill says where the Hold is');
     w.dist.hold = 20; b.tick(w.ctx, 0.25);
     assert.equal(b.stage('stillwater'), 'captain');
     assert.ok(b.codex.stillwater);
@@ -623,6 +623,15 @@ test('quests.js: the act-1 chain through the running module (fake events, 0 erro
   assert.equal(Q.state('cold_hearth'), 'done');
   assert.equal(Q.state('stillwater'), 'active');
   assert.ok(c.calls.xp.includes(QUESTS.cold_hearth.rewards[0].xp));
+  // the journal and the tracker, as the player reads them
+  const jd = Q._journal();
+  const ch = jd.quests.find((q) => q.id === 'cold_hearth');
+  assert.ok(ch && ch.state === 'done' && ch.log.some((l) => /The Hold lies \d+(\.\d)? km to the /.test(l)), 'the waybill line says how far: ' + (ch && ch.log.join(' | ')));
+  assert.ok(!jd.quests.some((q) => q.log.some((l) => /\{\d\}|\{dist:/.test(l))), 'no raw tokens');
+  const tr = Q._tracker();
+  assert.equal(tr.title, 'Stillwater');
+  assert.ok(/Reach Stillwater Hold/.test(tr.lines[0].text) && /km$/.test(tr.lines[0].dist), JSON.stringify(tr));
+  assert.ok(jd.codex.some((g) => g.entries.some((e) => e.id === 'founders')), 'the seal unlocked the Founders');
   // walk to the Hold: Stillwater's first step, and the people of the Hold appear
   c.goTo(info.holdPos);
   assert.equal(Q.stage('stillwater'), 'captain');
@@ -742,6 +751,8 @@ test('quests.js: a named person killed stays dead, and the journal and tracker r
   c.survival.mode = 'survival';
   globalThis.__frontEnd = { settings: { lang: 'fr' } };
   assert.equal(Q.tx('q.keystone.title'), 'La Clef brisée');
+  const wb = Q.book.log.find((l) => l.k === 'cold_hearth.log.waybill');
+  if (wb) assert.match(Q.tx(wb.k, ['x']), /Le fort se trouve x/);
   delete globalThis.__frontEnd;
   assert.equal(Q.perf().errors, 0, String(Q.lastError && Q.lastError.stack));
 });

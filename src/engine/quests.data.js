@@ -40,7 +40,7 @@ export const QUESTS = {
           flag('axe', 'fh.axe', 'q.cold_hearth.wake.axe', { optional: true }),
           flag('wink', 'fh.wink', 'q.cold_hearth.wake.wink', { optional: true }),
         ],
-        onDone: [{ log: 'cold_hearth.log.waybill', codex: 'waystation' }],
+        onDone: [{ log: 'cold_hearth.log.waybill', a: ['@from:waystation:hold'], codex: 'waystation' }],
         next: 'done',
       },
       done: { end: 'done' },

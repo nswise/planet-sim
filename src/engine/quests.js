@@ -66,7 +66,7 @@ export function installQuests(d) {
   const Q = {
     book, fp: null, mode: null, sites: null, placed: false, perfMs: 0, errors: 0, lastError: null,
     npcs: new Map(),                 // id -> { a: agent, post }
-    pos: new THREE.Vector3(), ver: 0, dlg: null, marks: [], cmarks: [], noSite: 0,
+    pos: new THREE.Vector3(), ver: 0, dlg: null, mmarks: [], cmarks: [], noSite: 0,
   };
   const isSurv = () => !!(survival && survival.isSurvival && survival.isSurvival());
   const lang = () => { const fe = W().__frontEnd; return (fe && fe.settings && fe.settings.lang) || 'en'; };
@@ -666,9 +666,10 @@ export function installQuests(d) {
     for (const m of list) {
       const p = placePos(m.place);
       if (!p) continue;
-      out.push({ x: p.x, y: p.y, z: p.z, label: placeLabel(m.place), tracked: m.tracked, q: m.q });
+      out.push({ x: p.x, y: p.y, z: p.z, label: placeLabel(m.place), tracked: m.tracked, q: m.q, place: m.place });
     }
-    Q.cmarks = out;
+    Q.mmarks = out;
+    Q.cmarks = out.filter((m) => m.place !== 'waystation');   // the compass shows the waystation already (hud.js)
   }
   Q.compassMarks = () => Q.cmarks;
   // the world map (Tab): our marks after its own picture
@@ -681,7 +682,7 @@ export function installQuests(d) {
         const c = worldMap.ctx, cv = worldMap.canvas;
         if (!c || !cv || !worldMap.open) return;
         const Wd = cv.width, Ht = cv.height, D2 = 180 / Math.PI;
-        for (const m of Q.cmarks) {
+        for (const m of Q.mmarks) {
           const l = Math.hypot(m.x, m.y, m.z) || 1;
           const la = Math.asin(Math.max(-1, Math.min(1, m.y / l))) * D2, lo = Math.atan2(m.z, m.x) * D2;
           const x = ((180 - lo) / 360) * Wd, y = ((90 - la) / 180) * Ht;
@@ -770,7 +771,7 @@ export function installQuests(d) {
   Q.dialog = () => (Q.dlg ? { npc: Q.dlg.id, node: Q.dlg.node, replies: repliesOf(Q.dlg.tree, Q.dlg.node, condCtx()).map((r) => tx(r.text)) } : null);
   Q.perf = () => ({ ms: +Q.perfMs.toFixed(4), active: book.active().length, npcs: Q.npcs.size, pieces: pieces.length, errors: Q.errors });
   Q.resetPlanet = () => { book.reset(); book.save(storage, Q.fp, Q.mode); };
-  Q._frame = frame;
+  Q._frame = frame; Q._journal = journalData; Q._tracker = trackerData;
   Q.tx = tx; Q.fmt = fmt;
   if (typeof window !== 'undefined') window.__quests = Q;
   return Q;
