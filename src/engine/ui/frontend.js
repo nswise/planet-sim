@@ -63,7 +63,7 @@ export function installFrontEnd(d) {
 
   const FE = {
     machine: new MenuMachine(), settings: loadSettings(storage), perfMs: 0, errors: 0,
-    t: 0, intro: null, wantDraw: false, audio: { wired: false }, ignoreUnlock: 0,
+    t: 0, intro: null, wantDraw: false, audio: { wired: false }, ignoreUnlock: 0, castReadyAt: -1e9,
   };
   const M = FE.machine;
   const txt = () => textFor(FE.settings.lang);
@@ -473,6 +473,7 @@ export function installFrontEnd(d) {
       return;
     }
     if (e.code !== 'Escape') return;
+    if (doc && doc.pointerLockElement) return;            // the browser frees the mouse first: onUnlock decides (one path, not two)
     if (othersTakeEscape()) return;                       // main.js and cantcast.js handle these
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     if (drawersOpen()) { closeDrawers(); return; }
@@ -488,6 +489,7 @@ export function installFrontEnd(d) {
     // Escape closes it (onKey).
     if (worldMap && worldMap.open) return;
     if (othersTakeEscape() || drawersOpen()) { if (castFeel && castFeel.state === 'ready' && castFeel.cancel) castFeel.cancel(true); return; }
+    if (performance.now() - FE.castReadyAt < 400) return;   // the same Escape let a readied Verse go (cantcast.js's own key listener)
     act('pause');
   }
   if (typeof addEventListener === 'function') {
@@ -531,6 +533,7 @@ export function installFrontEnd(d) {
   FE.cameraFrame = (dt) => {
     const t0 = performance.now();
     FE.wantDraw = false;              // main.js is drawing this frame anyway
+    if (castFeel && castFeel.state === 'ready') FE.castReadyAt = t0;
     try {
       if (M.state === 'intro') {
         if (FE.intro && FE.intro.path) camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
