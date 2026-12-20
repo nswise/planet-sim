@@ -39,6 +39,11 @@ Tests: `tests/firsthour.test.mjs`.
   lights for free, the seal still teaches its word, the cache says it is for
   Survival; there is no checklist.
 
+**The Survival start.** Bare hands, a stone pick and two trail rations, plus
+one early weapon from the calling chosen in the picker that shows a moment
+after the start (RPG.md "Callings"; closing it keeps the Warden's spear). The
+calling never gives a Stone Axe, so the checklist's axe stays to be made.
+
 ## Interactions (E, before the body's rest and forage)
 
 | Thing | Survival | Notes |
