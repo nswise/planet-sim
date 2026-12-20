@@ -75,6 +75,13 @@ export function installHud(d) {
       bearingToPoint(n, e, p, q, bt);
       const m = mark(k++); m.b = bt.b; m.kind = 'pin'; m.label = pins[i].name || ''; m.dist = bt.dist; m.dim = false; markers.push(m);
     }
+    // QUESTS hook (see quests.js): the places the followed task (and the others) point at
+    const QM = typeof window !== 'undefined' && window.__quests && window.__quests.compassMarks ? window.__quests.compassMarks() : null;
+    if (QM) for (let i = 0; i < QM.length && i < 4; i++) {
+      q[0] = QM[i].x; q[1] = QM[i].y; q[2] = QM[i].z;
+      bearingToPoint(n, e, p, q, bt);
+      const m = mark(k++); m.b = bt.b; m.kind = 'quest'; m.label = QM[i].label || ''; m.dist = bt.dist; m.dim = !QM[i].tracked; markers.push(m);
+    }
     bar.draw(heading, markers);
   }
 

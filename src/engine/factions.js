@@ -422,11 +422,13 @@ export function installFactions(d) {
   }
   function talkPrompt(pos) {
     const p = personNear(pos, FX.F);
+    if (p && FX.promptHook) { const s = FX.promptHook(p); if (s) return s; }   // QUESTS hook (see quests.js): a named person's name
     return p ? TALK.prompt(nameOf(p.id)) : '';
   }
   function today() { const ws = weatherState(); return dayIndex(ws && Number.isFinite(ws.clock) ? ws.clock : 0); }
   function speak(a, line) { if (line) say(`${cap(nameOf(a.id))}: "${line}"`); }
   function talk(a) {
+    if (FX.talkHook && FX.talkHook(a)) { FX.pending = null; return; }   // QUESTS hook (see quests.js): named people open a conversation
     const f = factionOf(a.id), tier = S.tier(f), mood = moodOf(a, f), t = now();
     const c = minds.ctx || {}, seed = hashU(a.uid * 31 + today());
     const stage = FX.tier;
@@ -625,6 +627,7 @@ export function installFactions(d) {
 
   // ---------- for other systems and debugging ----------
   FX.apply = (event, to) => applyNow(event, to);            // an act the faction itself saw
+  FX.applyDeltas = (deltas) => noteChanges(S.applyDeltas(deltas));   // QUESTS hook (see quests.js): a quest's reward or price in standing
   FX.witnessed = (event, pos, opts) => witnessed(event, pos, null, opts || {});
   FX.tierOf = (f) => S.tier(f);
   FX.standing = () => { const o = {}; for (const f of FACTION_IDS) o[f] = { v: +S.get(f).toFixed(1), tier: tierOf(S.get(f)) }; return o; };
