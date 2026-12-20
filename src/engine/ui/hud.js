@@ -138,6 +138,19 @@ export function installHud(d) {
   }
   watch('bodyToast', 'body');
   watch('cantToast', 'cant');
+  // the dig line's messages (the mode, tools: digging2.js toast) show here too when the dig bar is closed
+  (() => {
+    const src = $('digToast');
+    if (!src || typeof MutationObserver === 'undefined') return;
+    let lastText = (src.textContent || '').trim();
+    new MutationObserver(() => {
+      const t = (src.textContent || '').trim();
+      if (t === lastText) return;
+      lastText = t;
+      const bar = $('digbar');
+      if (t && !(bar && bar.classList && bar.classList.contains('open'))) push(t, 'body');
+    }).observe(src, { childList: true, characterData: true, subtree: true });
+  })();
   H_.push = push;
 
   // ---------- the frame ----------

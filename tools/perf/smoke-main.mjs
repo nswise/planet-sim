@@ -137,6 +137,10 @@ console.log('F3 panel has the perf lines:', /perf: frame/.test(hud) && /js ms:/.
     FE.settings.quality = 'high'; FE.applySettings(); step(30, 1);
     console.log('quality low: lights', low.lights, 'shadow map', low.shadow, '; high: lights', M.lightPool.size);
   } else if (FE.perf().state !== 'play') { console.log('FRONT END: #skipintro=1 did not start in play'); feErr++; }
+  if (FE) {   // the two frame hooks in play (HUD: compass 15 times a second, held and Heard 4 times), real time in node (drawing calls are stand-ins)
+    const tR = realNow(); for (let i = 0; i < 1200; i++) { FE.preFrame(1 / 60); FE.cameraFrame(1 / 60); }
+    console.log('front end hooks in play:', ((realNow() - tR) / 1200).toFixed(4), 'ms per frame (node, JS only)');
+  }
   console.log('front end:', JSON.stringify(FE ? FE.perf() : null));
   if (FE && FE.perf().errors) { console.log('front end error:', FE.lastError && FE.lastError.stack, globalThis.__feHud && globalThis.__feHud.lastError && globalThis.__feHud.lastError.stack); feErr++; }
   errors += feErr;

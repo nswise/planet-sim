@@ -171,7 +171,11 @@ export function installFrontEnd(d) {
       kit.innerHTML = '';
       const h1 = doc.createElement('h3'); h1.textContent = txt().fieldKit; kit.appendChild(h1); kit.appendChild(kitRows);
       const h2 = doc.createElement('h3'); h2.textContent = txt().world; kit.appendChild(h2); kit.appendChild(worldRows);
-      if (help) { help.classList.add('feHelp'); kit.appendChild(help); }
+      if (help) {
+        help.classList.add('feHelp');
+        if (typeof help.innerHTML === 'string') help.innerHTML = help.innerHTML.replace('Esc frees mouse', 'Esc lets a readied Verse go, then frees the mouse in a drawer, then closes it, then pauses');
+        kit.appendChild(help);
+      }
     }
     hold.appendChild(kit);
     screen.addEventListener('click', onClick);
