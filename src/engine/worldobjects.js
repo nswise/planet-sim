@@ -26,6 +26,7 @@ import slateC from '../../assets/textures/structures/slate_roof_c.jpg';
 import slateN from '../../assets/textures/structures/slate_roof_n.jpg';
 import plasterC from '../../assets/textures/structures/aged_plaster_c.jpg';
 import plasterN from '../../assets/textures/structures/aged_plaster_n.jpg';
+import { makeModularPrefabs } from './modularpieces.js'; // MODULAR BUILDING: snap-together pieces in five tiers (modular.js, MODULAR section of BUILDING.md)
 
 const _Y = new THREE.Vector3(0, 1, 0);
 const _N = new THREE.Vector3();
@@ -65,7 +66,8 @@ function addStructureWeather(mat) {
     sh.uniforms.uSWUp = { value: atmosphere.a };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSWNrm;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  vSWNrm = normalize(mat3(modelMatrix) * objectNormal);');
+      // MODULAR BUILDING: instanced pieces (modularbuild.js) turn their normals by the instance matrix too
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\n  vSWNrm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\n  vSWNrm = normalize(mat3(modelMatrix) * objectNormal);\n#endif');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uWeather;\nuniform vec4 uSWUp;\nvarying vec3 vSWNrm;')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -78,7 +80,7 @@ function addStructureWeather(mat) {
   roughnessFactor = mix(roughnessFactor, 0.22, swWet);
   roughnessFactor = mix(roughnessFactor, 0.88, swSnow);`);
   };
-  mat.customProgramCacheKey = () => 'struct-weather-2';
+  mat.customProgramCacheKey = () => 'struct-weather-3';
   return mat;
 }
 
@@ -759,6 +761,11 @@ PREFABS.monolith_circle = {
   colliders: transformColliders(MONOLITH_RING_PARTS),
   snapPoints: [],
 };
+
+// ---- MODULAR BUILDING: the snap-together pieces, mod_<piece>_<tier> (modularpieces.js, modular.js) ----
+Object.assign(PREFABS, makeModularPrefabs({ getMats }));
+// the shared looks, for modularbuild.js's instanced drawing
+export const getStructureMats = () => getMats();
 
 // ---------------------------------------------------------------- IndexedDB persistence
 const DB_NAME = 'planet-sim-world-objects';

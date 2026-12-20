@@ -94,5 +94,462 @@ export const PIECE_VOLUMES = {
     stone: 0.7429,
     plank: 0.0113,
     iron: 0.0022
+  },
+  mod_foundation_wattle: {
+    stone: 0.5652,
+    timber: 1.2337,
+    plank: 1.2
+  },
+  mod_foundation_timber: {
+    timber: 1.799,
+    plank: 1.2
+  },
+  mod_foundation_ironbound: {
+    stone: 0.5652,
+    timber: 1.2337,
+    plank: 1.2,
+    iron: 0.0067
+  },
+  mod_foundation_stone: {
+    darkStone: 8.64,
+    stone: 3.2
+  },
+  mod_foundation_founder: {
+    darkStone: 8.64,
+    obsidian: 3.2,
+    runeGlow: 0.0058
+  },
+  mod_foundation_tri_wattle: {
+    stone: 0.4239,
+    timber: 0.6615,
+    plank: 0.5196
+  },
+  mod_foundation_tri_timber: {
+    timber: 1.0854,
+    plank: 0.5196
+  },
+  mod_foundation_tri_ironbound: {
+    stone: 0.4239,
+    timber: 0.6615,
+    plank: 0.5196,
+    iron: 0.0104
+  },
+  mod_foundation_tri_stone: {
+    darkStone: 5.94,
+    stone: 1.3856
+  },
+  mod_foundation_tri_founder: {
+    darkStone: 5.94,
+    obsidian: 1.3856,
+    runeGlow: 0.0038
+  },
+  mod_floor_wattle: {
+    plank: 0.96,
+    timber: 0.36
+  },
+  mod_floor_timber: {
+    plank: 0.96,
+    timber: 0.36
+  },
+  mod_floor_ironbound: {
+    plank: 0.96,
+    timber: 0.36,
+    iron: 0.0029
+  },
+  mod_floor_stone: {
+    stone: 2.56,
+    darkStone: 0.2
+  },
+  mod_floor_founder: {
+    obsidian: 2.56,
+    darkStone: 0.2,
+    runeGlow: 0.0029
+  },
+  mod_wall_wattle: {
+    timber: 0.68,
+    plaster: 1.2376
+  },
+  mod_wall_timber: {
+    timber: 0.5884,
+    plank: 0.9901
+  },
+  mod_wall_ironbound: {
+    timber: 0.612,
+    plank: 1.1138,
+    iron: 0.0028
+  },
+  mod_wall_stone: {
+    darkStone: 0.612,
+    stone: 5.4019
+  },
+  mod_wall_founder: {
+    darkStone: 0.672,
+    obsidian: 6.0696,
+    runeGlow: 0.0019
+  },
+  mod_half_wall_wattle: {
+    timber: 0.44,
+    plaster: 0.5544
+  },
+  mod_half_wall_timber: {
+    timber: 0.352,
+    plank: 0.4435
+  },
+  mod_half_wall_ironbound: {
+    timber: 0.396,
+    plank: 0.499,
+    iron: 0.0028
+  },
+  mod_half_wall_stone: {
+    darkStone: 0.612,
+    stone: 2.4008
+  },
+  mod_half_wall_founder: {
+    darkStone: 0.672,
+    obsidian: 2.6976,
+    runeGlow: 0.0019
+  },
+  mod_doorway_wattle: {
+    timber: 0.7772,
+    plaster: 0.7498
+  },
+  mod_doorway_timber: {
+    timber: 0.6218,
+    plank: 0.5999
+  },
+  mod_doorway_ironbound: {
+    timber: 0.6995,
+    plank: 0.6749,
+    iron: 0.0016
+  },
+  mod_doorway_stone: {
+    darkStone: 0.663,
+    stone: 4.0564
+  },
+  mod_doorway_founder: {
+    darkStone: 0.729,
+    obsidian: 4.5746,
+    runeGlow: 0.0009
+  },
+  mod_window_wattle: {
+    timber: 0.9071,
+    plaster: 0.8882,
+    windowGlass: 0.0624
+  },
+  mod_window_timber: {
+    timber: 0.7317,
+    plank: 0.7105,
+    windowGlass: 0.0624
+  },
+  mod_window_ironbound: {
+    timber: 0.8194,
+    plank: 0.7993,
+    iron: 0.0016,
+    windowGlass: 0.0624
+  },
+  mod_window_stone: {
+    darkStone: 0.9675,
+    stone: 4.4542,
+    windowGlass: 0.0624,
+    timber: 0.016
+  },
+  mod_window_founder: {
+    darkStone: 1.0626,
+    obsidian: 5.0166,
+    runeGlow: 0.0009,
+    windowGlass: 0.0624,
+    timber: 0.016
+  },
+  mod_door_wattle: {
+    plank: 0.1962,
+    timber: 0.0051,
+    iron: 0.0004
+  },
+  mod_door_timber: {
+    plank: 0.1962,
+    timber: 0.0051,
+    iron: 0.0004
+  },
+  mod_door_ironbound: {
+    plank: 0.1962,
+    iron: 0.0025
+  },
+  mod_door_stone: {
+    plank: 0.1962,
+    iron: 0.0025
+  },
+  mod_door_founder: {
+    obsidian: 0.1962,
+    runeGlow: 0.0006,
+    iron: 0.0004
+  },
+  mod_shutters_wattle: {
+    plank: 0.0594,
+    timber: 0.001
+  },
+  mod_shutters_timber: {
+    plank: 0.0594,
+    timber: 0.001
+  },
+  mod_shutters_ironbound: {
+    plank: 0.0594,
+    timber: 0.001
+  },
+  mod_shutters_stone: {
+    plank: 0.0594,
+    timber: 0.001
+  },
+  mod_shutters_founder: {
+    obsidian: 0.0594,
+    runeGlow: 0.001
+  },
+  mod_pillar_wattle: {
+    stone: 0.05,
+    timber: 0.2867
+  },
+  mod_pillar_timber: {
+    timber: 0.3367
+  },
+  mod_pillar_ironbound: {
+    stone: 0.05,
+    timber: 0.2867,
+    iron: 0.002
+  },
+  mod_pillar_stone: {
+    darkStone: 0.2796,
+    stone: 0.4891
+  },
+  mod_pillar_founder: {
+    darkStone: 0.2796,
+    obsidian: 0.4891,
+    runeGlow: 0.0004
+  },
+  mod_beam_wattle: {
+    timber: 0.3
+  },
+  mod_beam_timber: {
+    timber: 0.3
+  },
+  mod_beam_ironbound: {
+    timber: 0.3,
+    iron: 0.0005
+  },
+  mod_beam_stone: {
+    darkStone: 0.3
+  },
+  mod_beam_founder: {
+    darkStone: 0.3,
+    runeGlow: 0.0013
+  },
+  mod_stairs_wattle: {
+    plank: 0.3488,
+    timber: 0.2391
+  },
+  mod_stairs_timber: {
+    plank: 0.3488,
+    timber: 0.2391
+  },
+  mod_stairs_ironbound: {
+    plank: 0.3488,
+    timber: 0.2391,
+    iron: 0.0056
+  },
+  mod_stairs_stone: {
+    stone: 1.6,
+    darkStone: 0.2391
+  },
+  mod_stairs_founder: {
+    obsidian: 1.6,
+    darkStone: 0.2391,
+    runeGlow: 0.0027
+  },
+  mod_ramp_wattle: {
+    plank: 0.6835,
+    timber: 0.3169
+  },
+  mod_ramp_timber: {
+    plank: 0.6835,
+    timber: 0.3169
+  },
+  mod_ramp_ironbound: {
+    plank: 0.6835,
+    timber: 0.3169,
+    iron: 0.0043
+  },
+  mod_ramp_stone: {
+    stone: 1.1962,
+    darkStone: 0.3169
+  },
+  mod_ramp_founder: {
+    obsidian: 1.1962,
+    darkStone: 0.3169,
+    runeGlow: 0.0015
+  },
+  mod_roof_slope_wattle: {
+    plank: 0.8774,
+    timber: 0.2568
+  },
+  mod_roof_slope_timber: {
+    plank: 0.8774,
+    timber: 0.2568
+  },
+  mod_roof_slope_ironbound: {
+    slate: 3.9483,
+    timber: 0.2568,
+    iron: 0.0064
+  },
+  mod_roof_slope_stone: {
+    slate: 3.9483,
+    timber: 0.2568
+  },
+  mod_roof_slope_founder: {
+    obsidian: 0.8774,
+    timber: 0.2568,
+    runeGlow: 0.0034
+  },
+  mod_roof_corner_wattle: {
+    plank: 0.8,
+    timber: 0.2753
+  },
+  mod_roof_corner_timber: {
+    plank: 0.8,
+    timber: 0.2753
+  },
+  mod_roof_corner_ironbound: {
+    slate: 3.6,
+    timber: 0.2753
+  },
+  mod_roof_corner_stone: {
+    slate: 3.6,
+    timber: 0.2753
+  },
+  mod_roof_corner_founder: {
+    obsidian: 0.8,
+    timber: 0.2753,
+    runeGlow: 0.0055
+  },
+  mod_roof_ridge_wattle: {
+    plank: 0.9348,
+    timber: 0.4016
+  },
+  mod_roof_ridge_timber: {
+    plank: 0.9348,
+    timber: 0.4016
+  },
+  mod_roof_ridge_ironbound: {
+    slate: 4.2066,
+    timber: 0.4016,
+    iron: 0.008
+  },
+  mod_roof_ridge_stone: {
+    slate: 4.2066,
+    timber: 0.4016
+  },
+  mod_roof_ridge_founder: {
+    obsidian: 0.9348,
+    timber: 0.4016,
+    runeGlow: 0.0034
+  },
+  mod_gable_wattle: {
+    plaster: 0.84,
+    timber: 0.3566
+  },
+  mod_gable_timber: {
+    plank: 0.672,
+    timber: 0.2853
+  },
+  mod_gable_ironbound: {
+    plank: 0.756,
+    timber: 0.321,
+    iron: 0.0026
+  },
+  mod_gable_stone: {
+    stone: 2.7
+  },
+  mod_gable_founder: {
+    obsidian: 3,
+    runeGlow: 0.0015
+  },
+  mod_gable_peak_wattle: {
+    plaster: 0.42,
+    timber: 0.2672
+  },
+  mod_gable_peak_timber: {
+    plank: 0.336,
+    timber: 0.2137
+  },
+  mod_gable_peak_ironbound: {
+    plank: 0.378,
+    timber: 0.2405,
+    iron: 0.0025
+  },
+  mod_gable_peak_stone: {
+    stone: 1.35
+  },
+  mod_gable_peak_founder: {
+    obsidian: 1.5,
+    runeGlow: 0.0011
+  },
+  mod_fence_wattle: {
+    timber: 0.2347
+  },
+  mod_fence_timber: {
+    timber: 0.1171
+  },
+  mod_fence_ironbound: {
+    timber: 0.1171,
+    iron: 0.001
+  },
+  mod_fence_stone: {
+    stone: 2.56,
+    darkStone: 0.2688
+  },
+  mod_fence_founder: {
+    obsidian: 2.56,
+    darkStone: 0.2688,
+    runeGlow: 0.0019
+  },
+  mod_palisade_wattle: {
+    timber: 2.8675
+  },
+  mod_palisade_timber: {
+    timber: 2.8675
+  },
+  mod_palisade_ironbound: {
+    timber: 2.8675,
+    iron: 0.0056
+  },
+  mod_palisade_stone: {
+    stone: 6.6501,
+    darkStone: 0.2544
+  },
+  mod_palisade_founder: {
+    obsidian: 7.464,
+    darkStone: 0.2784,
+    runeGlow: 0.0019
+  },
+  mod_gate_wattle: {
+    timber: 0.393,
+    plank: 0.3715
+  },
+  mod_gate_timber: {
+    timber: 0.393,
+    plank: 0.3715
+  },
+  mod_gate_ironbound: {
+    timber: 0.393,
+    plank: 0.3715,
+    iron: 0.0017
+  },
+  mod_gate_stone: {
+    stone: 1.35,
+    plank: 0.3715,
+    timber: 0.0705,
+    iron: 0.0017
+  },
+  mod_gate_founder: {
+    obsidian: 1.7215,
+    timber: 0.0705,
+    runeGlow: 0.0005
   }
 };
