@@ -5,9 +5,12 @@
 //     --alias:three=./tools/perf/three-shim.mjs --loader:.jpg=dataurl --loader:.png=dataurl \
 //     --loader:.txt=text --outfile=/tmp/smoke.mjs --log-level=error && node /tmp/smoke.mjs
 // HASH='#depth=log' runs it with the old depth buffer.
+// FRONT END: the run starts straight in play (#skipintro=1, no title screen);
+// FE=1 runs the title, a Creative new game, the intro (skipped), the pause menu
+// and Continue instead of skipping them (see the end of this file).
 import './stubs.mjs';
 
-globalThis.location.hash = process.env.HASH || '';
+globalThis.location.hash = (process.env.HASH || '') + (process.env.FE === '1' ? '' : (process.env.HASH ? '&' : '#') + 'skipintro=1');
 // game clock: 60 frames a second
 const realNow = performance.now.bind(performance);
 let simT = realNow();
@@ -86,4 +89,60 @@ console.log('light pool:', M.lightPool.active, 'in use of', M.lightPool.size, ';
 console.log('renders', M.renderer.renders, 'shadow redraws', M.renderer.shadowRedraws, 'render targets used', M.renderer.targets.length, 'frames', frames, 'errors', errors);
 const hud = globalThis.document.getElementById('hud').innerHTML;
 console.log('F3 panel has the perf lines:', /perf: frame/.test(hud) && /js ms:/.test(hud) && /shaders/.test(hud));
+// FRONT END: the menus around the game
+{
+  const FE = globalThis.__frontEnd;
+  let feErr = 0;
+  if (!FE) { console.log('FRONT END: not installed'); feErr++; }
+  else if (process.env.FE === '1') {
+    const seen = [FE.perf().state];
+    const go = (a) => { FE.act(a); seen.push(FE.perf().state); };
+    // the title showed while the ground streamed in; then New game, Creative, the intro
+    go('new'); go('creative');
+    step(240, 2);
+    const introT = FE.intro ? FE.intro.t : -1;
+    const alt = Math.hypot(M.pos.x, M.pos.y, M.pos.z) - 3390000;
+    console.log('intro: running', introT > 0, 't', introT.toFixed(1), 's; camera', (alt / 1000).toFixed(0), 'km up');
+    fire('keydown', { code: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });   // Escape skips it
+    step(30, 1);
+    seen.push(FE.perf().state);
+    const pl = Math.hypot(M.pos.x, M.pos.y, M.pos.z), site = globalThis.__firstHour && globalThis.__firstHour.siteCentre;
+    const altEnd = pl - 3390000 - Math.max(0, M.terrain.groundHeight(M.pos.x / pl, M.pos.y / pl, M.pos.z / pl));
+    if (site) console.log('waystation', site.distanceTo(M.pos).toFixed(1), 'm away');
+    console.log('after the intro: ', (altEnd).toFixed(1), 'm above the ground');
+    fire('keydown', { code: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });   // pause
+    const r0 = M.renderer.renders; step(30, 1); const frozen = M.renderer.renders - r0;
+    seen.push(FE.perf().state);
+    go('settings'); go('back'); go('quit');
+    step(60, 1);
+    go('continue');
+    step(60, 1);
+    console.log('front end states:', seen.join(' -> '), '; renders while paused:', frozen);
+    if (seen.join(',') !== 'title,newgame,intro,play,pause,settings,pause,title,play') feErr++;
+    // a Survival new game: the calling picker, then the intro
+    fire('keydown', { code: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+    go('quit'); step(10, 1); go('new'); go('survival');
+    let waited = 0;
+    while (FE.perf().state === 'calling' && !(globalThis.__callings && globalThis.__callings.open) && waited < 600) { step(10, 1); waited += 10; }
+    const pickerUp = !!(globalThis.__callings && globalThis.__callings.open);
+    if (pickerUp) globalThis.__callings.choose('hunter');
+    step(20, 1);
+    console.log('survival: picker shown', pickerUp, 'after', waited, 'frames; calling', globalThis.__callings && globalThis.__callings.saved && globalThis.__callings.saved.id, '; state', FE.perf().state, '; mode', globalThis.__survival && globalThis.__survival.mode);
+    if (FE.perf().state !== 'intro' || !pickerUp) feErr++;
+    FE.skipIntro(); step(10, 1);
+    if (FE.perf().state !== 'play') feErr++;
+    // the Low preset, then High again
+    FE.settings.quality = 'low'; FE.applySettings(); step(30, 1);
+    const low = { lights: M.lightPool.size, shadow: globalThis.__moon.shadowCache.light ? globalThis.__moon.shadowCache.light.shadow.mapSize.x : '?' };
+    FE.settings.quality = 'high'; FE.applySettings(); step(30, 1);
+    console.log('quality low: lights', low.lights, 'shadow map', low.shadow, '; high: lights', M.lightPool.size);
+  } else if (FE.perf().state !== 'play') { console.log('FRONT END: #skipintro=1 did not start in play'); feErr++; }
+  if (FE) {   // the two frame hooks in play (HUD: compass 15 times a second, held and Heard 4 times), real time in node (drawing calls are stand-ins)
+    const tR = realNow(); for (let i = 0; i < 1200; i++) { FE.preFrame(1 / 60); FE.cameraFrame(1 / 60); }
+    console.log('front end hooks in play:', ((realNow() - tR) / 1200).toFixed(4), 'ms per frame (node, JS only)');
+  }
+  console.log('front end:', JSON.stringify(FE ? FE.perf() : null));
+  if (FE && FE.perf().errors) { console.log('front end error:', FE.lastError && FE.lastError.stack, globalThis.__feHud && globalThis.__feHud.lastError && globalThis.__feHud.lastError.stack); feErr++; }
+  errors += feErr;
+}
 process.exit(errors ? 1 : 0);

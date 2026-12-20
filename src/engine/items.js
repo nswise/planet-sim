@@ -337,7 +337,7 @@ export function installItems(d) {
     if (!lookEl) {
       lookEl = document.createElement('div');
       lookEl.id = 'rpgLook';
-      lookEl.style.cssText = 'position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);padding:2px 9px;border-radius:5px;background:rgba(10,12,16,0.6);font:12px/1.4 system-ui,sans-serif;pointer-events:none;display:none;text-shadow:0 1px 2px #000';
+      lookEl.style.cssText = 'position:fixed;left:50%;top:calc(50% + 26px);transform:translateX(-50%);padding:2px 9px;border-radius:5px;background:rgba(12,10,8,0.66);font:12px/1.4 var(--font-text, system-ui, sans-serif);pointer-events:none;display:none;text-shadow:0 1px 2px #000';
       document.body.appendChild(lookEl);
     }
     if (!best) { lookEl.style.display = 'none'; return; }
@@ -357,7 +357,7 @@ export function installItems(d) {
     if (!inv) return null;
     gearEl = document.createElement('div');
     gearEl.id = 'rpgGear';
-    gearEl.style.cssText = 'font-size:12px;margin:0 0 10px;border-bottom:1px solid #39404d;padding-bottom:8px';
+    gearEl.style.cssText = 'font-size:12px;margin:0 0 10px;border-bottom:1px solid #3a342b;padding-bottom:8px';
     const grid = $('toolGrid');
     inv.insertBefore(gearEl, grid || null);
     gearEl.addEventListener('click', onClick);
@@ -366,7 +366,7 @@ export function installItems(d) {
     gearEl.addEventListener('mouseleave', () => hideTip());
     tipEl = document.createElement('div');
     tipEl.id = 'rpgTip';
-    tipEl.style.cssText = 'position:fixed;right:300px;top:20px;width:250px;padding:8px 10px;background:rgba(14,17,24,0.97);border:1px solid #4a5263;border-radius:8px;color:#d8dde6;font:12px/1.45 system-ui,sans-serif;pointer-events:none;display:none;z-index:30';
+    tipEl.style.cssText = 'position:fixed;right:300px;top:20px;width:250px;padding:8px 10px;background:rgba(18,15,12,0.97);border:1px solid #5a4c34;border-radius:8px;color:#e9dec4;font:12px/1.45 var(--font-text, system-ui, sans-serif);pointer-events:none;display:none;z-index:30';
     document.body.appendChild(tipEl);
     return gearEl;
   }
@@ -386,14 +386,14 @@ export function installItems(d) {
     let h = `<div style="color:${D.color};font-weight:600">${esc(D.name)}</div><div style="opacity:0.7">${esc(D.rarity)} · ${esc(D.baseName)} · ${esc(D.slot)} · ${fmtMass(D.kg)} · level ${D.ilvl}</div>`;
     h += '<div style="margin-top:4px">';
     for (const l of D.lines) {
-      const c = l.cls === 'base' ? '#cfd6e0' : l.cls === 'drawback' ? '#e28b8b' : l.cls === 'strong' ? '#cf9fff' : l.cls === 'relic' ? '#eda65a' : '#a9d9b4';
+      const c = l.cls === 'base' ? '#d9cdb0' : l.cls === 'drawback' ? '#e28b8b' : l.cls === 'strong' ? '#cf9fff' : l.cls === 'relic' ? '#eda65a' : '#a9d9b4';
       h += `<div style="color:${c}">${esc(l.text)}</div>`;
     }
     h += '</div>';
     if (D.lore) h += `<div style="margin-top:4px;font-style:italic;color:#c9b38f">${esc(D.lore)}</div>`;
     if (worn !== undefined && worn !== it) {
       const cmp = compareMods(it, worn);
-      h += `<div style="margin-top:6px;border-top:1px solid #3a4150;padding-top:4px;opacity:0.85">${worn ? `Against your ${esc(worn.name)}:` : 'The slot is empty:'}</div>`;
+      h += `<div style="margin-top:6px;border-top:1px solid #3a342b;padding-top:4px;opacity:0.85">${worn ? `Against your ${esc(worn.name)}:` : 'The slot is empty:'}</div>`;
       if (!cmp.length) h += '<div style="opacity:0.7">no change</div>';
       for (const c of cmp.slice(0, 8)) h += `<div style="color:${c.better ? '#8fd3a0' : '#e28b8b'}">${esc(c.text)}</div>`;
     }
@@ -412,8 +412,8 @@ export function installItems(d) {
       h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px">';
       for (const s of SLOTS) {
         const it = gear.inSlot(s);
-        h += `<div data-slot="${s}" ${it ? `data-uid="${esc(it.uid)}"` : ''} style="padding:3px 5px;border:1px solid #333a47;border-radius:5px;cursor:${it ? 'pointer' : 'default'};min-height:30px;background:${it ? 'rgba(40,46,58,0.7)' : 'transparent'}" title="${it ? 'Click: take it off' : ''}">`
-          + `<div style="font-size:9.5px;opacity:0.55">${SLOT_NAMES[s]}</div><div style="font-size:11px;color:${it ? col(it) : '#5d6573'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it ? esc(it.name) : '—'}</div></div>`;
+        h += `<div data-slot="${s}" ${it ? `data-uid="${esc(it.uid)}"` : ''} style="padding:3px 5px;border:1px solid #3a342b;border-radius:5px;cursor:${it ? 'pointer' : 'default'};min-height:30px;background:${it ? 'rgba(48,41,32,0.7)' : 'transparent'}" title="${it ? 'Click: take it off' : ''}">`
+          + `<div style="font-size:9.5px;opacity:0.55">${SLOT_NAMES[s]}</div><div style="font-size:11px;color:${it ? col(it) : '#6b6252'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it ? esc(it.name) : '—'}</div></div>`;
       }
       h += '</div>';
       const carried = gear.items.filter((it) => !gear.slotOf(it.uid));
@@ -439,7 +439,7 @@ export function installItems(d) {
   }
   function detailHtml(it) {
     const s = gear.slotOf(it.uid);
-    let h = `<div style="margin-top:6px;padding:6px;border:1px solid #4a5263;border-radius:6px;background:rgba(30,35,45,0.8)">${itemTip(it, s ? undefined : gear.inSlot(gear.slotFor(it)))}`;
+    let h = `<div style="margin-top:6px;padding:6px;border:1px solid #5a4c34;border-radius:6px;background:rgba(30,26,20,0.85)">${itemTip(it, s ? undefined : gear.inSlot(gear.slotFor(it)))}`;
     h += '<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:6px">';
     h += s ? `<button data-act="off" data-slot="${s}" style="font-size:10.5px;padding:2px 6px">Take off</button>` : `<button data-act="wear" data-uid="${esc(it.uid)}" style="font-size:10.5px;padding:2px 6px">Wear</button>`;
     const sv = salvageOf(it).map((x) => `${fmtMass(x.kg)} ${x.name.toLowerCase()}`).join(', ');

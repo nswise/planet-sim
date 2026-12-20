@@ -153,7 +153,7 @@ export class DigController {
       const fellTxt = Number.isFinite(fellSeconds(t, 0.3)) ? fmtDuration(fellSeconds(t, 0.3)) : 'cannot';
       const info = `<div class="dim" style="margin-top:6px">${this.tool.name}: soil ${rate(MineralId.SOIL)} · sand ${rate(MineralId.SAND)} · granite ${rate(MineralId.GRANITE)} · 30 cm trunk ${fellTxt}</div>`;
       const comfort = carryComfortKg();   // RPG STATS hook (see stats.js): carry_kg
-      const load = `<div style="margin-top:4px;color:${kg > comfort ? '#fca5a5' : '#cfd6e0'}">Load ${fmtMass(kg)} of a comfortable ${Math.round(comfort)} kg${kg > comfort ? ' (overloaded)' : ''}</div>`;
+      const load = `<div style="margin-top:4px;color:${kg > comfort ? '#fca5a5' : '#d9cdb0'}">Load ${fmtMass(kg)} of a comfortable ${Math.round(comfort)} kg${kg > comfort ? ' (overloaded)' : ''}</div>`;
       if (!rows.length) {
         list.className = 'dim';
         list.innerHTML = 'Nothing gathered yet. Press V to dig earth or fell trees.' + info;

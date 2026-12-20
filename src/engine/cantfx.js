@@ -480,6 +480,12 @@ export class CantSystem {
         if (out.lines.length === before && comp.clauses.length === 1) say('the Verse rings out, but nothing here answers it');
       }
     }
+    // COMBAT hook (see combat.js): what the Verse does to the creatures it reaches (harm, throw, pull, burn, hush), through the weapons' strike()
+    if (typeof this.onCreatures === 'function') {
+      const before = out.lines.length;
+      const n = this.onCreatures(comp, at, k, say);
+      if (n && before && out.lines[before - 1] === 'the Verse rings out, but nothing here answers it') out.lines.splice(before - 1, 1);
+    }
     return out;
   }
 
@@ -518,7 +524,7 @@ export class CantSystem {
       res.kinds[b.kind] = (res.kinds[b.kind] || 0) + 1;
       if (dv * b.m > res.bestDv * (res.best ? res.best.m : 0)) { res.best = b; res.bestDv = dv; }
     }
-    if (livingWorld) {
+    if (livingWorld && typeof this.onCreatures !== 'function') {   // COMBAT hook (see combat.js): with it, onCreatures throws them (knockback by mass)
       for (const a of livingWorld.agents) {
         if (!a.pos) continue;
         const t = inCone(a.pos.x, a.pos.y, a.pos.z, o, d, len, tanH, 0.6);

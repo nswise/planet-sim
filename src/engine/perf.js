@@ -29,6 +29,7 @@ export const PS = {
   creatures: 14,
   render: 15,    // renderer.render: the CPU side of drawing (the GPU's own time is separate)
   hud: 16,
+  combat: 17,    // COMBAT hook (combat.js): hit reactions, bursts, health bars, statuses (the creatures' real ground is in 'creatures')
 };
 export const PS_NAMES = Object.keys(PS);
 const NS = PS_NAMES.length;

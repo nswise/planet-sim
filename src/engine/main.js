@@ -20,6 +20,7 @@ import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
 import { WorldMap } from './worldmap.js';
 import { Soundscape } from './audio.js';
+import { installMusic } from './music.js'; // MUSIC hook (see music.js, MUSIC.md): the original score, synthesised in the browser
 import { LivingWorld } from './creatures.js';
 import { LEXICON, FOCUSES, compileVerse } from './cant.js';
 import { CantSystem } from './cantfx.js';
@@ -38,11 +39,13 @@ import { installBody } from './body.js'; // BODY hook (see body.js, BODY.md): th
 import { installFirstHour } from './firsthour.js'; // FIRST HOUR hook (see firsthour.js, FIRSTHOUR.md): the Warden waystation and the first-hour checklist
 import { installCreatureHunt } from './creaturehunt.js'; // CREATURES hook (see creaturehunt.js, CREATURES.md): creatures sense and react to you, hunting and carcasses
 import { installWeapons } from './weapons.js'; // WEAPONS hook (see weapons.js, WEAPONS.md): craftable weapons, fighting creatures, their blows back
+import { installCombat } from './combat.js'; // COMBAT hook (see combat.js, WEAPONS.md): hit reactions, creatures on the real ground, the Cant on creatures
 import { installFactions } from './factions.js'; // FACTIONS hook (see factions.js, FACTIONS.md): Wardens, Scribes, the Heard and the folk remember what you do
 import { installItems } from './items.js'; import { statMul } from './stats.js'; // RPG ITEMS hook (see items.js, stats.js, RPG.md): gear, random loot, armour, crafting currencies, the stats
 import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
 import { installProgression } from './progression.js'; // RPG PROGRESSION hook (see progression.js, progmath.js, RPG.md): level, attributes, skills, feats
 import { installCallings } from './callingsui.js'; // CALLINGS hook (see callingsui.js, callings.js, RPG.md "Callings"): a starting weapon for every calling, chosen once per Survival run
+import { installFrontEnd } from './ui/frontend.js'; // FRONT END hook (see ui/frontend.js): title screen, menus, intro, pause, settings, the HUD
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -146,6 +149,7 @@ soundscape.onMuteChange = (muted) => {
 };
 addEventListener('pointerdown', () => soundscape.unlock(), { once: true });
 addEventListener('keydown', () => soundscape.unlock(), { once: true });
+installMusic({ soundscape, livingWorld }); // MUSIC hook (see music.js): cues by place, time, the Wink, combat and the Heard; wraps soundscape.update and livingWorld.update, no frame line, no key; window.__music
 // PROPS hook (see bodiesview.js): T throws a stone (hold to charge, arc preview), P drops a boulder ahead
 const props = new PropBodies(scene, terrain);
 window.__props = props;
@@ -319,6 +323,7 @@ const body = installBody({ scene, $, survival, dig, worldObjects, fire, gloamFx,
 const firstHour = installFirstHour({ $, terrain, worldObjects, PREFABS, survival, body, cant, dig }); // FIRST HOUR hook (see firsthour.js): wraps body.update and E, no frame line needed
 installCreatureHunt({ livingWorld, props, survival, body, dig, worldObjects, fire, terrain, $ }); // CREATURES hook (see creaturehunt.js): wraps livingWorld.update, body.update and E, no frame line needed
 installWeapons({ scene, camera, livingWorld, props, survival, body, dig, fire, $, buildMode: () => buildMode, digMode: () => digMode }); // WEAPONS hook (see weapons.js): key 1 and the mouse, wraps livingWorld.update and the minds, no frame line needed
+installCombat({ scene, camera, livingWorld, terrain, worldObjects, cant, soundscape, perf, PS }); // COMBAT hook (see combat.js): wraps livingWorld.update and the weapons' hooks, no frame line needed
 installFactions({ livingWorld, cant, survival, body, dig, fire, firstHour, terrain, $, boost: (dir, spd) => cantCtx().applyBoost(dir, spd) }); // FACTIONS hook (see factions.js): standing, witnesses, the cult, talking (E, last); wraps livingWorld.update, cant.castActive and E, no frame line needed
 installItems({ scene, camera, livingWorld, survival, body, dig, worldObjects, PREFABS, gloamFx, firstHour, terrain, $ }); // RPG ITEMS hook (see items.js): the gear in the pack drawer (I), loot on the dead and the ground (E first), stats; wraps body.update, E and the crafter, no frame line needed
 installModular({ scene, $, worldObjects, PREFABS, survival, body, props, terrain, dig, pos, F }); // MODULAR BUILDING hook (see modularbuild.js): wraps worldObjects (snap, ghost, place, remove, update), props.update and body.update, no frame line needed
@@ -875,8 +880,8 @@ addEventListener('mouseup', () => { digHeld = 0; });
 renderer.domElement.addEventListener('contextmenu', (e) => { if (buildMode || digMode) e.preventDefault(); });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  yawIn += e.movementX * 0.0022;
-  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022));
+  yawIn += e.movementX * 0.0022 * feLook.x; // FRONT END hook: mouse sensitivity and invert Y (settings)
+  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0022 * feLook.y));
 });
 addEventListener('wheel', (e) => {
   if (buildMode && document.pointerLockElement === renderer.domElement) {
@@ -1046,7 +1051,17 @@ if ($('hudHideBtn')) $('hudHideBtn').onclick = () => toggleHudVisibility(true);
 if ($('hudShowBtn')) $('hudShowBtn').onclick = () => toggleHudVisibility(false);
 if ($('detailsBtn')) $('detailsBtn').onclick = () => toggleHudDetails();
 
+// FRONT END hook (see ui/frontend.js): the title screen over Ithrax, New game / Continue / Settings / Credits, the
+// intro, the pause menu on Escape (the old buttons live there now), settings, and the HUD (compass, Heard bar, held, messages)
+const feLook = { x: 1, y: 1 };
+const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, soundscape, terrain, pos, keys, look: feLook, U, N, E, H,
+  dig, cant, castFeel, worldMap, survival, body, params, toggleInv, toggleBuild, toggleWeather: toggleWeatherMenu,
+  setWalking: (w) => { walking = !!w; vUp = 0; $('walk').textContent = walking ? 'Fly (G)' : 'Walk (G)'; },
+  setView: (b, p) => { yaw = b; pitch = p; headingSet = false; } });
+// end FRONT END hook
+
 function step() {
+  if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world
   const now = performance.now();
   if (!frameGate.ready(now)) { requestAnimationFrame(step); return; } perf.begin(now); pipe.beginFrame(); // PERF hook: #fps= cap, profiler
   const rawDt = Math.max(0.001, (now - last) / 1000);
@@ -1055,6 +1070,7 @@ function step() {
   frameMsSmooth += (rawDt * 1000 - frameMsSmooth) * 0.08;
   fpsSmooth += ((1 / rawDt) - fpsSmooth) * 0.08;
   frameNo++;
+  fe.preFrame(dt); perf.lap(PS.hud); // FRONT END hook: the intro moves the player; the title and calling screens
   hour = (hour + dt * timeScale / 3600) % DAY_HOURS;
   hour = (hour + body.timeSkip(dt, timeScale) / 3600) % DAY_HOURS; // BODY hook: resting by a fire passes 8 h in ~20 s
   sunAt(hour);
@@ -1152,6 +1168,7 @@ function step() {
   }
 
   perf.lap(PS.move); // PERF hook
+  fe.cameraFrame(dt); perf.lap(PS.hud); // FRONT END hook: the title and intro camera, the HUD
   terrain.update(pos, frameNo);
   perf.lap(PS.terrain); // PERF hook
   if (buildMode && terrain.ready && !buildPrefab.startsWith('living:')) {

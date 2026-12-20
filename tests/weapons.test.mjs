@@ -187,9 +187,9 @@ test('geometry: segments, bodies, what a blow reaches, what an arrow meets', () 
   assert.equal(meleeTarget([wolf], eye, down, W('stone_knife').reach).agent, wolf);
   const near = agent('villager', 1.2, 0), behind = agent('scribe', 2.2, 0);
   assert.equal(meleeTarget([behind, near], eye, F, W('iron_spear').reach).agent, near, 'the nearer body takes the blow');
-  // a raven is centred on its position (as creaturehunt.js tests stones)
+  // a raven's drawn body hangs 0.2 m below its position (COMBAT: the capsules follow the model)
   const raven = agent('raven', 20, 0, R + 1.7);
-  assert.equal(sweepHit([raven], { x: 19, y: R + 1.7, z: 0 }, { x: 21, y: R + 1.7, z: 0 }).agent, raven);
+  assert.equal(sweepHit([raven], { x: 19, y: R + 1.5, z: 0 }, { x: 21, y: R + 1.5, z: 0 }).agent, raven);
   // an arrow's frame-long path finds the first body along it
   const a1 = agent('stag', 30, 0), a2 = agent('stag', 25, 0);
   const hit = sweepHit([a1, a2], { x: 20, y: R + 1.2, z: 0 }, { x: 35, y: R + 1.2, z: 0 });

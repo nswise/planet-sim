@@ -275,7 +275,7 @@ export function installSurvival(d) {
     if (!inv) return null;
     craftEl = document.createElement('div');
     craftEl.id = 'craftBench';
-    craftEl.style.cssText = 'margin-top:10px;border-top:1px solid #39404d;padding-top:8px;font-size:12px';
+    craftEl.style.cssText = 'margin-top:10px;border-top:1px solid #3a342b;padding-top:8px;font-size:12px';
     inv.appendChild(craftEl);
     return craftEl;
   }
@@ -289,7 +289,7 @@ export function installSurvival(d) {
     if (j) {
       const r = RECIPES.find((x) => x.id === j.id);
       html += `<div style="margin:4px 0">${r ? r.name : j.id}${j.paused ? ' · <span style="color:#e0a060">paused: needs a fire pit or hearth within 6 m</span>' : ''}</div>`
-        + `<div style="height:6px;background:#2a303a;border-radius:3px;overflow:hidden"><div id="craftProg" style="height:100%;width:${(S.crafter.progress() * 100).toFixed(1)}%;background:#c8924a"></div></div>`
+        + `<div style="height:6px;background:#14110d;border-radius:3px;overflow:hidden"><div id="craftProg" style="height:100%;width:${(S.crafter.progress() * 100).toFixed(1)}%;background:#c8924a"></div></div>`
         + `<div id="craftLeft" class="dim" style="opacity:0.7;margin:2px 0 4px">${leftTxt()}</div><button id="craftCancel" style="font-size:11px;padding:2px 8px">Cancel (all back)</button>`;
     }
     html += '<div style="display:grid;grid-template-columns:1fr;gap:3px;margin-top:6px">';

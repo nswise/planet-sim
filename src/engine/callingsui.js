@@ -130,7 +130,8 @@ export function installCallings(d) {
     if (el || typeof document === 'undefined' || !document.body) return el;
     el = document.createElement('div');
     el.id = 'callingPicker';
-    el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);max-height:86vh;overflow:auto;z-index:40;padding:10px 12px;border:1px solid #6b5a2e;border-radius:8px;background:rgba(22,24,30,0.94);color:#d8dde6;font:12px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,0.5);display:none';
+    // FRONT END: the look comes from world.html's FRONT END block (#callingPicker); only the placing stays here
+    el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);max-height:86vh;overflow:auto;z-index:40;padding:10px 12px;font-size:12px;line-height:1.4;display:none';
     el.addEventListener('click', onClick);
     el.addEventListener('mousedown', (e) => e.stopPropagation());
     document.body.appendChild(el);
@@ -139,11 +140,11 @@ export function installCallings(d) {
   function render() {
     const e = ensureEl();
     if (!e) return;
-    let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:#e6c36a">What were you, before the river?</b><button data-act="close" title="Close: you keep the Warden's oath (Seal-sworn, a fire-hardened spear)" style="font-size:11px;padding:0 6px">✕</button></div>`;
-    h += '<div style="font-size:10.5px;opacity:0.7;margin-bottom:6px">Your calling gives one weapon to start with. Everything else you earn. Chosen once for this world.</div>';
+    let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span class="cpHead">What were you, before the river?</span><button class="cpClose" data-act="close" title="Close: you keep the Warden's oath (Seal-sworn, a fire-hardened spear)">✕</button></div>`;
+    h += '<div class="cpSub">Your calling gives one weapon to start with. Everything else you earn. Chosen once for this world.</div>';
     for (const c of CALLINGS) {
       const k = callingKit(c.id);
-      h += `<button data-act="pick" data-c="${c.id}" title="${esc(`${c.line}\nStarts with: ${kitText(c.id)}\n+${k.ranks} ${SKILLS[k.skill].name}`)}" style="display:block;width:100%;text-align:left;font-size:11px;padding:3px 6px;margin-bottom:3px;${c.id === 'choir' ? 'color:#cf9fff' : ''}"><b>${esc(c.name)}</b> <span style="opacity:0.7">· ${esc(kitText(c.id))}</span><br><span style="opacity:0.75">${esc(c.line)}</span></button>`;
+      h += `<button class="cpPick${c.id === 'choir' ? ' choir' : ''}" data-act="pick" data-c="${c.id}" title="${esc(`${c.line}\nStarts with: ${kitText(c.id)}\n+${k.ranks} ${SKILLS[k.skill].name}`)}"><b>${esc(c.name)}</b> <span class="cpKit">· ${esc(kitText(c.id))}</span><span class="cpLine">${esc(c.line)}</span></button>`;
     }
     e.innerHTML = h;
   }

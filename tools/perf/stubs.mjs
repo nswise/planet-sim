@@ -42,8 +42,8 @@ const classList = () => ({ toggle() {}, add() {}, remove() {}, contains() { retu
 const el = () => {
   const c = new FakeCanvas();
   Object.assign(c, { classList: classList(), children: [], value: '', textContent: '', innerHTML: '', disabled: false, checked: false,
-    appendChild(x) { this.children.push(x); return x; }, removeChild() {}, setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, focus() {}, blur() {}, click() {},
-    insertBefore(x) { this.children.push(x); return x; }, prepend() {}, append() {}, remove() {}, replaceChildren() {}, insertAdjacentHTML() {}, insertAdjacentElement() {},
+    appendChild(x) { this.children.push(x); if (x && typeof x === 'object') x.parentNode = this; return x; }, removeChild() {}, setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, focus() {}, blur() {}, click() {},
+    insertBefore(x) { this.children.push(x); return x; }, prepend() {}, append(...xs) { for (const x of xs) this.appendChild(x); }, remove() {}, replaceChildren() {}, insertAdjacentHTML() {}, insertAdjacentElement() {},
     closest: () => null, contains: () => false, cloneNode() { return el(); }, scrollIntoView() {}, select() {}, setPointerCapture() {}, releasePointerCapture() {},
     firstChild: null, lastChild: null, nextSibling: null, previousSibling: null, tagName: 'DIV', offsetWidth: 200, offsetHeight: 200, clientWidth: 200, clientHeight: 200,
     querySelector: () => el(), querySelectorAll: () => [], getBoundingClientRect: () => ({ width: 200, height: 200, left: 0, top: 0, right: 200, bottom: 200 }),
