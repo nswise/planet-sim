@@ -109,6 +109,7 @@ step(300, 1);
   for (let i = 0; i < N; i++) { const a = realNow(); I._frame(io, 1e9 + i * 200); ft += realNow() - a; }
   console.log('item frame (markers for 30 ground items, the look test every call, worst case):', (ft / N * 1000).toFixed(1), 'µs');
 }
+ok(!I.errors, 'no errors inside the item frame' + (I.lastError ? ': ' + I.lastError.stack : ''));
 console.log('items perf', JSON.stringify(I.perf()), 'stats', JSON.stringify(stats.all()));
 console.log('frames', frames, 'errors', errors);
 process.exit(errors ? 1 : 0);

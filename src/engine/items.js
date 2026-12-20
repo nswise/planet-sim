@@ -245,7 +245,7 @@ export function installItems(d) {
     });
   }
   const W0 = typeof window !== 'undefined' ? window.__weapons : null;
-  if (W0) W0.takeItem = (inst) => gain(inst, null);
+  if (W0) W0.takeItem = (inst) => { if (!gain(inst, null)) gear.drop(inst, foot(pos)); return true; };   // too much to carry: it stays on the ground at your feet
 
   // ---------- the buried cache (digging deep in Founder ground) ----------
   const cacheHoles = new WeakSet();
@@ -305,7 +305,7 @@ export function installItems(d) {
     body.update = (io) => {
       up0(io);
       const t0 = performance.now();
-      try { frame(io, t0); } catch (e) { /* never break the frame */ }
+      try { frame(io, t0); } catch (e) { I.errors = (I.errors || 0) + 1; I.lastError = e; }   // never break the frame (__items.lastError)
       I.perfMs += (performance.now() - t0 - I.perfMs) * 0.05;
     };
   }
