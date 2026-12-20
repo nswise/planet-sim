@@ -151,7 +151,7 @@ class Music {
       combat: +this.director.combat.toFixed(2), heardTier: this.heardTier,
       voices: this.voices.active(t), voicesPeak: this.voices.peak, voicesMax: MAX_VOICES, dropped: this.voices.dropped,
       decks: this.decks.filter((d) => d.seq && !d.seq.stopped).map((d) => d.cue),
-      volume: this.volume, ms: +this.costMs.toFixed(3), ready: !!this.synth,
+      volume: this.volume, ms: +this.costMs.toFixed(4), ready: !!this.synth,
     };
   }
 

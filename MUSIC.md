@@ -101,9 +101,12 @@ response, RT60 3.2 s, early reflections, highs dying first):
   average). Per frame it updates the cue director and asks each playing deck
   for the notes inside the next 0.25 s; WebAudio nodes are made only when a
   note is due (a few per second). No per-frame allocation in the director or
-  scheduler. Measured in node with a stand-in AudioContext: under 0.01 ms per
-  wake (the real cost is creating the nodes of each note, a few microseconds
-  each, a few notes per second).
+  scheduler. Measured in node with a stand-in AudioContext over 120 s of play:
+  0.003 ms per frame in combat (about 29 new nodes a second), 0.001 ms per
+  frame exploring (about 3 nodes a second); peak 20 notes at once. In Chrome
+  the extra cost is creating those nodes (microseconds each), still far under
+  0.3 ms a frame. One-off: about 40 ms at the first click to make the reverb's
+  impulse response and the string tones.
 - Notes sounding at once: capped at **32** (`MAX_VOICES`); a note over the cap
   is skipped. Each note is 2 to 8 short-lived nodes that stop and are released
   when it ends (pad: 5, lead: 5, bell: 8, pluck: 2, choir: 3, drum: 5).
