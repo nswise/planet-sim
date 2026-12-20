@@ -94,8 +94,8 @@ export function snapPlace(o) {
     }
   }
   if (rough) return out(p, rough, false, true);
-  // nothing dry within snapKm (a world whose sea lies there): look further out, to three times as far
-  if (!o.wide && maxKm < 3000) return snapPlace({ ...o, wide: true, place: { ...p, snapKm: maxKm * 3 } });
+  // nothing dry within snapKm (a world whose sea lies there): look further out, to three times as far (600 km at least)
+  if (!o.wide && maxKm < 3000) return snapPlace({ ...o, wide: true, place: { ...p, snapKm: Math.max(maxKm * 3, 600) } });
   // nothing dry within reach: keep the nominal point (the tests say how often)
   const s = o.sample(nominal);
   return { id: p.id, dir: nominal.slice(), h: s[0], base: s[0], spread: 0, km: 0, flat: false, dry: false };

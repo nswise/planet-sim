@@ -81,7 +81,11 @@ export function installQuests(d) {
   const groundAt = (dir) => terrain.groundHeight(dir[0], dir[1], dir[2]);
   const vAt = (dir, h) => new THREE.Vector3(dir[0], dir[1], dir[2]).multiplyScalar(R + h);
   const postPos = new Map();         // post id -> Vector3 (ground)
-  function siteOf(name) { return Q.sites ? Q.sites[name] || null : null; }
+  function siteOf(name) {
+    const s = Q.sites ? Q.sites[name] || null : null;
+    if (s) return s;
+    const St = W().__story; return St && St.site ? St.site(name) : null;   // ACTS hook: the story's sites (acts.js)
+  }
   function postAt(postId) {
     if (postPos.has(postId)) return postPos.get(postId);
     const P = POSTS[postId], s = P && siteOf(P.site);
@@ -104,6 +108,7 @@ export function installQuests(d) {
       const def = NPCS[id];
       return def ? postAt(npcPostId(id)) : null;
     }
+    if (place.startsWith('story:')) { const St = W().__story; return St && St.pos ? St.pos(place.slice(6)) : null; }   // ACTS hook (acts.js)
     if (place.startsWith('dungeon:')) {
       const D = dungeons(), id = place.slice(8);
       if (!D) return null;
@@ -169,6 +174,7 @@ export function installQuests(d) {
       for (const k of done) f.add(`fh.${k}`);
     }
     if (pack && pack.owns && pack.owns('stone_axe')) f.add('fh.axe');
+    { const St = W().__story; if (St && St.flags) for (const k of St.flags()) f.add(k); }   // ACTS hook: the story's world flags (acts.js)
     flagsCache = { t: now, f };
     return f;
   }
@@ -471,6 +477,7 @@ export function installQuests(d) {
   function placesHere() {
     const out = [];
     for (const pl of ['hold', 'cairn', 'waystation']) if (distTo(pl) < PLACE_NEAR_M) out.push(pl);
+    { const St = W().__story; if (St && St.placesNear) for (const pl of St.placesNear(Q.pos, PLACE_NEAR_M)) out.push(pl); }   // ACTS hook (acts.js)
     return out;
   }
   let dungeonsHooked = null;
