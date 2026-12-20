@@ -119,6 +119,23 @@ console.log('F3 panel has the perf lines:', /perf: frame/.test(hud) && /js ms:/.
     step(60, 1);
     console.log('front end states:', seen.join(' -> '), '; renders while paused:', frozen);
     if (seen.join(',') !== 'title,newgame,intro,play,pause,settings,pause,title,play') feErr++;
+    // a Survival new game: the calling picker, then the intro
+    fire('keydown', { code: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+    go('quit'); step(10, 1); go('new'); go('survival');
+    let waited = 0;
+    while (FE.perf().state === 'calling' && !(globalThis.__callings && globalThis.__callings.open) && waited < 600) { step(10, 1); waited += 10; }
+    const pickerUp = !!(globalThis.__callings && globalThis.__callings.open);
+    if (pickerUp) globalThis.__callings.choose('hunter');
+    step(20, 1);
+    console.log('survival: picker shown', pickerUp, 'after', waited, 'frames; calling', globalThis.__callings && globalThis.__callings.saved && globalThis.__callings.saved.id, '; state', FE.perf().state, '; mode', globalThis.__survival && globalThis.__survival.mode);
+    if (FE.perf().state !== 'intro' || !pickerUp) feErr++;
+    FE.skipIntro(); step(10, 1);
+    if (FE.perf().state !== 'play') feErr++;
+    // the Low preset, then High again
+    FE.settings.quality = 'low'; FE.applySettings(); step(30, 1);
+    const low = { lights: M.lightPool.size, shadow: globalThis.__moon.shadowCache.light ? globalThis.__moon.shadowCache.light.shadow.mapSize.x : '?' };
+    FE.settings.quality = 'high'; FE.applySettings(); step(30, 1);
+    console.log('quality low: lights', low.lights, 'shadow map', low.shadow, '; high: lights', M.lightPool.size);
   } else if (FE.perf().state !== 'play') { console.log('FRONT END: #skipintro=1 did not start in play'); feErr++; }
   console.log('front end:', JSON.stringify(FE ? FE.perf() : null));
   if (FE && FE.perf().errors) { console.log('front end error:', FE.lastError && FE.lastError.stack, globalThis.__feHud && globalThis.__feHud.lastError && globalThis.__feHud.lastError.stack); feErr++; }

@@ -94,7 +94,11 @@ export function installFrontEnd(d) {
         if (shadowCache) shadowCache.valid = false;
         if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
       }
-      if (lightPool && !lightsLocked && lightPool.slots) lightPool.size = Math.min(sw.lights, lightPool.slots.length);
+      if (lightPool && !lightsLocked && lightPool.slots && lightPool.size !== Math.min(sw.lights, lightPool.slots.length)) {
+        // fewer pooled lights; the unused ones are hidden so the shaders really count fewer (a one-off recompile on change)
+        lightPool.size = Math.min(sw.lights, lightPool.slots.length);
+        lightPool.slots.forEach((sl, i) => { if (sl.light) sl.light.visible = i < lightPool.size; });
+      }
       if (camera && camera.fov !== s.fov) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
       const lk = lookFactors(s);
       if (look) { look.x = lk.x; look.y = lk.y; }
