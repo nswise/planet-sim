@@ -339,3 +339,232 @@ test('joins: compatible types, same place, facing the right way', () => {
   assert.equal(joins(fe, { ...wb, x: wb.x + 1 }), null);
   assert.equal(joins(fe, { ...fe, t: 'pt' }), null);
 });
+
+// ---------- the browser glue, driven in node with the real WorldObjects (modularbuild.js) ----------
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+let GLUE = null;
+async function glue() {
+  if (GLUE) return GLUE;
+  const { build } = await import('esbuild');
+  const dir = mkdtempSync(join(tmpdir(), 'mod-test-'));
+  const entry = join(dir, 'entry.mjs'), out = join(dir, 'bundle.mjs');
+  const src = (f) => JSON.stringify(join(root, 'src', 'engine', f));
+  writeFileSync(entry, `globalThis.document = globalThis.document || { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {}, setAttribute() {} }), createElement: () => ({ getContext: () => null, style: {} }), head: { appendChild(s) { if (s.onerror) s.onerror(); } } };
+export * as THREE from 'three';
+export { WorldObjects, PREFABS } from ${src('worldobjects.js')};
+export { installModular } from ${src('modularbuild.js')};
+export { wrapBuilder, BuildLedger } from ${src('survival.js')};
+export { Pack } from ${src('pack.js')};`);
+  await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error',
+    alias: { three: join(root, 'vendor', 'three.module.js') }, loader: { '.jpg': 'empty', '.png': 'empty', '.txt': 'text' } });
+  GLUE = await import(pathToFileURL(out).href);
+  rmSync(dir, { recursive: true, force: true });
+  return GLUE;
+}
+const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+async function scene(survivalOn = true) {
+  const G = await glue();
+  globalThis.localStorage = memStore();
+  const { THREE } = G;
+  const sc = new THREE.Scene();
+  let ground = () => 0;
+  const terrain = { seed: 1, fp: 'fpMod', ready: true, plants: null, rocks: null, groundHeight: (x, y, z) => ground(x, y, z), shown: [] };
+  const wo = new G.WorldObjects(sc, terrain);
+  wo.fp = 'fpMod';
+  const pack = new G.Pack(null);
+  pack.addTimber(60000, 100);
+  pack._add('granite stones', 'Granite stones', 'rubble', 900000);
+  pack._add('clay', 'Clay', 'earth', 200000);
+  pack._add('iron', 'Wrought iron', 'metal', 3000);
+  pack._add('slate rubble', 'Slate rubble', 'rubble', 50000);
+  let surv = survivalOn;
+  const ledger = new G.BuildLedger(null);
+  G.wrapBuilder(wo, { pack, prefabs: G.PREFABS, ledger, isSurvival: () => surv });
+  // the ground for the debris: flat at the moon's radius
+  const env = { frame: 0, beginFrame() { this.frame++; }, surface(x, y, z, o) { const l = Math.hypot(x, y, z); o.groundR = R; o.nx = x / l; o.ny = y / l; o.nz = z / l; o.mineral = 1; o.waterR = -Infinity; } };
+  const props = { env, update() {} };
+  const seen = { shelter: null };
+  const body = { update(io) { seen.shelter = io.shelter; } };
+  const F = new THREE.Vector3(1, 0, 0);
+  const M = G.installModular({ $: () => null, scene: sc, worldObjects: wo, PREFABS: G.PREFABS, survival: { isSurvival: () => surv, ledger }, body, props, terrain, dig: { pack }, pos: new THREE.Vector3(), F });
+  const V = (o) => new THREE.Vector3(o.x, o.y, o.z);
+  // snap a piece near a local point of an item and place it as main.js does (findSnap, then place the pose)
+  const put = (prefab, on, local, yaw) => {
+    const F0 = tangentFrame(on.pos, on.yaw);
+    const w = toWorld(on.pos, F0, ...local);
+    const sn = wo.findSnap(prefab, V({ x: w[0], y: w[1], z: w[2] }), yaw === undefined ? on.yaw : yaw, true);
+    return wo.place(prefab, sn.pos.clone(), sn.yaw);
+  };
+  return { G, THREE, wo, M, pack, ledger, props, body, seen, put, V, setSurvival: (v) => { surv = v; }, setGround: (fn) => { ground = fn; } };
+}
+
+test('glue: snap, place and pay in Survival; instanced drawing; stand-ins for rays', async () => {
+  const S = await scene(true);
+  const { wo, M, pack, put, V } = S;
+  const timber0 = pack.kgOf('timber');
+  const f0 = wo.place(prefabId('foundation', 'timber'), V(BASE), 0.4);
+  assert.ok(f0, 'a foundation on the ground');
+  assert.ok(pack.kgOf('timber') < timber0, 'Survival paid for it');
+  const w = put(prefabId('wall', 'timber'), f0, [1.8, FH, 0.2]);
+  assert.ok(w);
+  const lw = toLocal(f0.pos, tangentFrame(f0.pos, f0.yaw), w.pos.x, w.pos.y, w.pos.z);
+  assert.ok(close(lw[0], 2) && close(lw[1], FH) && close(lw[2], 0));
+  assert.ok(M.ghost.ok && M.ghost.snapped && M.ghost.s > 0.8);
+  // an unsupported wall in mid-air is refused in Survival
+  const air = toWorld(f0.pos, tangentFrame(f0.pos, 0), 30, 8, 0);
+  const sn = wo.findSnap(prefabId('wall', 'timber'), V({ x: air[0], y: air[1], z: air[2] }), 0, true);
+  assert.equal(M.ghost.ok, false);
+  assert.equal(wo.place(prefabId('wall', 'timber'), sn.pos.clone(), sn.yaw), null);
+  // a door has its own meshes (a hinged leaf); static pieces are instanced
+  const dw = put(prefabId('doorway', 'timber'), f0, [-1.8, FH, 0]);
+  const door = put(prefabId('door', 'timber'), dw, [0, 1, 0]);
+  assert.ok(door && door.hasDoor && door.doorPivots.length === 1, 'the door opens with E like the old doorway');
+  wo.update(f0.pos, 0.016);
+  let inst = 0;
+  M.drawer.root.traverse((o) => { if (o.isInstancedMesh) inst += o.count; });
+  assert.equal(inst, 3, 'foundation, wall and doorway drawn instanced');
+  // the stand-in is invisible but rays still find it
+  let standIn = null;
+  w.mesh.traverse((o) => { if (o.userData.modStandIn) standIn = o; });
+  assert.ok(standIn && standIn.material.visible === false);
+  const ray = new S.THREE.Raycaster();
+  const from = toWorld(w.pos, tangentFrame(w.pos, w.yaw), 0, 1.5, 3);
+  wo.update(V({ x: from[0], y: from[1], z: from[2] }), 0.016);
+  w.mesh.updateMatrixWorld(true);
+  ray.set(new S.THREE.Vector3(0, 0, 0), new S.THREE.Vector3(w.pos.x - from[0], w.pos.y + w.up.y * 1.5 - from[1] + (w.up.x * 1.5 * 0), w.pos.z - from[2]).normalize());
+  ray.set(new S.THREE.Vector3(0, 0, 0), new S.THREE.Vector3(-w.fwd.x, -w.fwd.y, -w.fwd.z));
+  const hits = ray.intersectObject(w.mesh, true);
+  assert.ok(hits.length && hits[0].object.userData.worldObjectId === w.id, 'the aim ray hits the instanced wall');
+});
+
+test('glue: upgrades pay the difference in place; collapse drops debris and salvages; Creative is free', async () => {
+  const S = await scene(true);
+  const { wo, M, pack, ledger, put, V } = S;
+  const f0 = wo.place(prefabId('foundation', 'timber'), V(BASE), 0);
+  const w = put(prefabId('wall', 'timber'), f0, [1.8, FH, 0]);
+  const fl = put(prefabId('floor', 'timber'), w, [-0.5, STOREY, 0]);
+  const fl2 = put(prefabId('floor', 'timber'), fl, [-4.2, 0, 0]);
+  assert.ok(fl && fl2);
+  const n0 = wo.items.length;
+  // upgrade the wall to stone: same id, same place, in the same order; the stone is paid
+  const stone0 = pack.kgOf('granite stones'), timber0 = pack.kgOf('timber');
+  const idx = wo.items.indexOf(w);
+  const up = put(prefabId('wall', 'stone'), f0, [1.8, FH, 0]);
+  assert.ok(up && up.id === w.id && up.prefab === prefabId('wall', 'stone'));
+  assert.equal(wo.items.indexOf(up), idx);
+  assert.equal(wo.items.length, n0);
+  const need = prefabCost({ id: prefabId('wall', 'stone') });
+  assert.ok(close(stone0 - pack.kgOf('granite stones'), need.stone, 1));
+  assert.ok(pack.kgOf('timber') > timber0, 'the timber wall came back');
+  assert.ok(ledger.map.get(up.id).some((r) => r.id === 'granite stones'));
+  // taking the wall away drops both floors: debris, half the materials back
+  const t1 = pack.kgOf('timber');
+  assert.ok(wo.remove(up.id));
+  assert.ok(!wo.items.includes(fl) && !wo.items.includes(fl2), 'the floors fell');
+  assert.equal(M.debris.count, 2);
+  const floorKg = prefabCost({ id: prefabId('floor', 'timber') }).timber;
+  assert.ok(pack.kgOf('timber') - t1 > 0.9 * floorKg && pack.kgOf('timber') - t1 < 1.1 * floorKg, 'two floors at 50 % salvage');
+  // the debris falls with bodies.js and crumbles away
+  const b = M.debris.list[0].body, h0 = Math.hypot(b.x, b.y, b.z);
+  for (let i = 0; i < 60; i++) S.props.update({ pos: f0.pos, dt: 1 / 60 });
+  assert.ok(Math.hypot(b.x, b.y, b.z) < h0, 'debris falls');
+  for (let i = 0; i < 60 * 9; i++) S.props.update({ pos: f0.pos, dt: 1 / 60 });
+  assert.equal(M.debris.count, 0, 'and is gone after a while');
+  // Creative: free, unsupported allowed, nothing collapses
+  S.setSurvival(false);
+  const before = JSON.stringify(pack.items);
+  const air = toWorld(f0.pos, tangentFrame(f0.pos, 0), 30, 8, 0);
+  const sn = wo.findSnap(prefabId('wall', 'timber'), V({ x: air[0], y: air[1], z: air[2] }), 0, true);
+  assert.ok(M.ghost.ok && !(M.ghost.s > 0));
+  assert.ok(wo.place(prefabId('wall', 'timber'), sn.pos.clone(), sn.yaw));
+  const w2 = put(prefabId('wall', 'timber'), f0, [1.8, FH, 0]);
+  const fl3 = put(prefabId('floor', 'timber'), w2, [-0.5, STOREY, 0]);
+  assert.ok(wo.remove(w2.id) && wo.items.includes(fl3));
+  assert.equal(JSON.stringify(pack.items), before);
+});
+
+test('glue: shelter under a modular roof, the hanging sidecar, a blueprint laid piece by piece', async () => {
+  const S = await scene(false);
+  const { wo, M, put, V, body, seen } = S;
+  const f0 = wo.place(prefabId('foundation', 'timber'), V(BASE), 0);
+  const ws = [[1.8, FH, 0], [-1.8, FH, 0], [0, FH, 1.8], [0, FH, -1.8]].map((l) => put(prefabId('wall', 'timber'), f0, l));
+  const eye = toWorld(f0.pos, tangentFrame(f0.pos, 0), 0, FH + 1.7, 0);
+  const io = () => ({ pos: V({ x: eye[0], y: eye[1], z: eye[2] }), dt: 0.3, shelter: 1, cave: 0 });
+  body.update(io());
+  assert.equal(seen.shelter, 1, 'no modular roof: the old rule stands');
+  put(prefabId('floor', 'timber'), ws[0], [-0.5, STOREY, 0]);
+  body.update(io());
+  assert.ok(seen.shelter > 0.95, `closed room ${seen.shelter}`);
+  wo.remove(ws[3].id); wo.remove(ws[2].id);
+  body.update(io());
+  assert.ok(seen.shelter > 0.5 && seen.shelter < 0.95, `two walls and a roof ${seen.shelter}`);
+  // a foundation snapped out over a drop (the ground 6 m below it) hangs off its neighbour, and is remembered
+  const F0 = tangentFrame(f0.pos, 0);
+  S.setGround((x, y, z) => (x * F0.r[0] + y * F0.r[1] + z * F0.r[2] > D[0] * F0.r[0] + D[1] * F0.r[1] + D[2] * F0.r[2] + 3 / R ? -6 : 0));
+  const fHang = put(prefabId('foundation', 'stone'), f0, [4.2, 0, 0]);
+  assert.ok(fHang && M.hang.has(fHang.id));
+  assert.ok(close(M.ensureGraph().nodes.get(fHang.id).s, 1 - TIER.stone.span));
+  assert.deepEqual([...decodeSidecar(globalThis.localStorage.getItem(sidecarKey('fpMod')))], [fHang.id]);
+  S.setGround(() => 0);
+  // blueprints of modular pieces are laid as separate pieces
+  const bp = wo.saveGroupAsBlueprint('hut', f0.pos, 0, 12);
+  assert.ok(bp && bp.parts.length >= 4);
+  const far = toWorld(f0.pos, tangentFrame(f0.pos, 0), 40, 0, 0);
+  const n0 = wo.items.length;
+  const first = wo.place(bp.id, V({ x: far[0], y: far[1], z: far[2] }), 0);
+  assert.ok(first);
+  assert.equal(wo.items.length, n0 + bp.parts.length);
+  assert.ok(wo.items.slice(n0).every((it) => it.prefab.startsWith('mod_')));
+  // reloading the planet reads the sidecar back; a broken one reads as "all on the ground"
+  await wo.loadForPlanet('fpMod');
+  assert.ok(M.hang.has(fHang.id));
+  globalThis.localStorage.setItem(sidecarKey('fpMod'), '{broken');
+  await wo.loadForPlanet('fpMod');
+  assert.equal(M.hang.size, 0);
+});
+
+test('glue: many pieces stay cheap (node timings)', async () => {
+  const S = await scene(false);
+  const { wo, M, put, V } = S;
+  const f0 = wo.place(prefabId('foundation', 'timber'), V(BASE), 0);
+  // a 12 x 12 bay hall: 144 foundations, walls round every bay edge on the outside and inside
+  const grid = [[f0]];
+  const F0 = tangentFrame(f0.pos, 0);
+  for (let i = 0; i < 12; i++) {
+    grid[i] = grid[i] || [];
+    for (let j = 0; j < 12; j++) {
+      if (!i && !j) continue;
+      const prev = j ? grid[i][j - 1] : grid[i - 1][0];
+      grid[i][j] = put(prefabId('foundation', 'timber'), prev, j ? [0, 0, 4.2] : [4.2, 0, 0]);
+      assert.ok(grid[i][j], `foundation ${i},${j}`);
+    }
+  }
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+    put(prefabId('wall', 'timber'), grid[i][j], [1.8, FH, 0]);
+    put(prefabId('wall', 'timber'), grid[i][j], [0, FH, 1.8]);
+  }
+  const n = wo.items.length;
+  assert.ok(n > 400, `${n} pieces`);
+  let t = performance.now(); M.dirty = true; M.graph.rebuild(wo.items, () => true); const rebuildMs = performance.now() - t;
+  const aim = toWorld(f0.pos, F0, 20, FH + 3, 21);
+  t = performance.now();
+  for (let k = 0; k < 50; k++) wo.findSnap(prefabId('floor', 'timber'), V({ x: aim[0], y: aim[1], z: aim[2] }), 0, true);
+  const snapMs = (performance.now() - t) / 50;
+  M.drawDirty = true;
+  t = performance.now(); wo.update(f0.pos, 0.016); const syncMs = performance.now() - t;
+  t = performance.now(); for (let k = 0; k < 100; k++) wo.update(f0.pos, 0.016); const frameMs = (performance.now() - t) / 100;
+  t = performance.now(); for (let k = 0; k < 100; k++) M.drawer.update(f0.pos); const drawMs = (performance.now() - t) / 100;
+  const eye = toWorld(f0.pos, F0, 10, FH + 1.7, 10);
+  t = performance.now(); for (let k = 0; k < 20; k++) roomShelter(wo.near(V({ x: eye[0], y: eye[1], z: eye[2] }), 24), { x: eye[0], y: eye[1], z: eye[2] }); const shelterMs = (performance.now() - t) / 20;
+  let meshes = 0; for (const it of wo.items) it.mesh.traverse((o) => { if (o.isMesh && o.material.visible !== false) meshes++; });
+  console.log(`# modular: ${n} pieces; graph rebuild ${rebuildMs.toFixed(1)} ms; snap ${snapMs.toFixed(3)} ms/frame; instancing sync ${syncMs.toFixed(1)} ms (on change);`
+    + ` worldObjects.update ${frameMs.toFixed(3)} ms/frame (of it, instanced draw ${drawMs.toFixed(4)} ms); shelter ${shelterMs.toFixed(3)} ms (4 Hz);`
+    + ` draw calls ${M.drawer.drawCalls()} instanced vs ${n * 8}+ as separate meshes; visible non-instanced meshes ${meshes}`);
+  assert.ok(M.drawer.drawCalls() <= 12, `draw calls ${M.drawer.drawCalls()}`);
+  assert.equal(meshes, 0);
+  assert.ok(snapMs < 3 && drawMs < 0.2, `snap ${snapMs} ms, draw ${drawMs} ms`);
+});
