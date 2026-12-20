@@ -38,7 +38,7 @@ import {
   getRiteMultiplier, // GLOAM hook: the rite's strength follows the local Gloam
   BASIC_TOOLS, // BODY: the Stone Axe and the Wooden Spade
 } from './digrates.js';
-import { Pack, fmtMass, CARRY_COMFORT_KG } from './pack.js';
+import { Pack, fmtMass, carryComfortKg } from './pack.js';   // RPG STATS hook: carryComfortKg (carry_kg)
 import { OUTCROP, outcropLedger, outcropVolume, chipVolume } from './outcrops.js';   // ORES
 import { PER, R_MINERAL } from './rockplace.js';
 import { GloamLens } from './gloamlens.js';
@@ -152,7 +152,8 @@ export class DigController {
       const rate = (mn) => { const r = digRateM3h(t, mn); return r > 0 ? `${litresPerMin(r).toFixed(r < 0.06 ? 2 : 1)} L/min` : 'no'; };
       const fellTxt = Number.isFinite(fellSeconds(t, 0.3)) ? fmtDuration(fellSeconds(t, 0.3)) : 'cannot';
       const info = `<div class="dim" style="margin-top:6px">${this.tool.name}: soil ${rate(MineralId.SOIL)} · sand ${rate(MineralId.SAND)} · granite ${rate(MineralId.GRANITE)} · 30 cm trunk ${fellTxt}</div>`;
-      const load = `<div style="margin-top:4px;color:${kg > CARRY_COMFORT_KG ? '#fca5a5' : '#cfd6e0'}">Load ${fmtMass(kg)} of a comfortable ${CARRY_COMFORT_KG} kg${kg > CARRY_COMFORT_KG ? ' (overloaded)' : ''}</div>`;
+      const comfort = carryComfortKg();   // RPG STATS hook (see stats.js): carry_kg
+      const load = `<div style="margin-top:4px;color:${kg > comfort ? '#fca5a5' : '#cfd6e0'}">Load ${fmtMass(kg)} of a comfortable ${Math.round(comfort)} kg${kg > comfort ? ' (overloaded)' : ''}</div>`;
       if (!rows.length) {
         list.className = 'dim';
         list.innerHTML = 'Nothing gathered yet. Press V to dig earth or fell trees.' + info;
@@ -366,7 +367,7 @@ export class DigController {
 
   overTxt() {
     const kg = this.pack.totalKg;
-    return kg > CARRY_COMFORT_KG ? ` · pack ${fmtMass(kg)}: over a comfortable ${CARRY_COMFORT_KG} kg (piles on the ground are not modelled yet)` : '';
+    return kg > carryComfortKg() ? ` · pack ${fmtMass(kg)}: over a comfortable ${Math.round(carryComfortKg())} kg (piles on the ground are not modelled yet)` : '';   // RPG STATS hook: carry_kg
   }
 
   stepGround(dt, mode, t, now) {

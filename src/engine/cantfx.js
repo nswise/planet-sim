@@ -15,6 +15,7 @@ import { triggerQuake, weatherState } from './weatherhook.js';
 import { planGloamDraw, verseGloamNeed, ambientGloam, GloamStore, whoHears, applyAlarms,
   wordsFound, CAST_WORD_SOURCES, WORLD_WORD_SOURCES } from './cantcost.js';
 import { heardMeter } from './heard.js';
+import { statMul, cantPowerMul } from './stats.js';   // RPG STATS hook (see stats.js, RPG.md): Cant power, Gloam drawn, audibility
 // CAST FEEL (cantaim.js, cantcast.js): shared radius/duration maths, push cones, boulders
 import { verseRadius, verseDuration, inCone, pushDeltaV, PUSH, quenchFire } from './cantaim.js';
 export { quenchFire };
@@ -220,6 +221,7 @@ export class CantSystem {
       this._toast(`The Verse falls apart: ${comp.reason}`);
       return comp;
     }
+    comp.audibilityDelta = +(comp.audibilityDelta * statMul('audibility_pct')).toFixed(2);   // RPG STATS hook (see stats.js): audibility_pct
 
     const { pos, F, U, E, N } = ctx;
     const { gloamFx, soundscape } = this.d;
@@ -229,14 +231,14 @@ export class CantSystem {
     // CANT COSTS: the Verse draws the local Gloam (and stored Gloam where it is thin);
     // its strength follows what it got, and the body's share in Survival (body.js)
     const gs = this._gloamHere();
-    const plan = planGloamDraw({ need: verseGloamNeed(comp, focus.farSideBattery), pool: gs.pool, store: this.store.charge, strength: gs.s });
+    const plan = planGloamDraw({ need: verseGloamNeed(comp, focus.farSideBattery) * statMul('gloam_draw_pct'), pool: gs.pool, store: this.store.charge, strength: gs.s });   // RPG STATS hook (see stats.js): gloam_draw_pct
     if (plan.fromStore > 0) this.store.spend(plan.fromStore);
     const bodyRes = typeof this.bodyCost === 'function' ? this.bodyCost(comp) : null;
     const strength = plan.power * (bodyRes ? bodyRes.factor : 1);
     comp.gloamPower = +plan.power.toFixed(2);
     comp.bodyFactor = bodyRes ? +bodyRes.factor.toFixed(2) : 1;
     comp.strength = +strength.toFixed(2);
-    comp.powerMult = +(comp.powerMult * strength).toFixed(2);
+    comp.powerMult = +(comp.powerMult * strength * cantPowerMul(comp.primaryVoice)).toFixed(2);   // RPG STATS hook (see stats.js): cant_power_pct (and per Voice)
     if (gloamFx && typeof gloamFx.draw === 'function') {
       // BODY (heard.js): drawn quietly, so the Choir hears the Verse's Audibility once, not the draw too
       if (plan.fromLocal > 0) gloamFx.draw(plan.fromLocal, { heard: false });

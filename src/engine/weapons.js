@@ -35,6 +35,8 @@ import {
   WEAPONS, weaponSpec, isWeapon, blowJ, woundHarm, hurtReaction, HOSTILE_S, CALL_M, ARMED, attackOf, blockedHp,
   blowFatigue, meleeTarget, sweepHit, arrowSpeed, drawOf, slingSpeed, SLING, BOW, ARROW_KG, ARROW_MAT, lootOf,
 } from './weaponmath.js';
+import { blowMul, fireJ, attackSpeedMul, blockShare, armourHp, statMul } from './stats.js';   // RPG STATS hook (see stats.js, RPG.md)
+import { attackBlow } from './itemtables.js';   // RPG STATS hook: the edge and energy of each creature's blow, for armour
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const MAX_ARROWS = 16;
@@ -206,7 +208,8 @@ export function installWeapons(d) {
     const t = meleeTarget(lw.agents, W.pos, W.F, w.reach);
     if (!t) { if (w.cls !== 'fist') toast('Missed'); return; }
     const J = blowJ(w, fatigueNow());
-    strike(t.agent, { J, edge: w.edge, mat: w.mat, land: 0.6 + 0.4 * Math.random(), source: 'melee', weapon: w.id });
+    strike(t.agent, blowMul({ J, edge: w.edge, mat: w.mat, land: 0.6 + 0.4 * Math.random(), source: 'melee', weapon: w.id }, w, t.agent));   // RPG STATS hook (see stats.js): melee_dmg_pct, horror_dmg_pct, crit_chance
+    if (fireJ() > 0 && !t.agent.dead && t.agent.hp > 0) strike(t.agent, { J: fireJ(), edge: 'blunt', mat: 'fire', land: 1, source: 'fire', weapon: w.id });   // RPG STATS hook: fire_dmg_flat (a bane to horrors)
   }
 
   // ---------- strike: every hurt goes through here ----------
@@ -317,7 +320,7 @@ export function installWeapons(d) {
     const dx = a.pos.x - W.pos.x, dy = a.pos.y - W.pos.y, dz = a.pos.z - W.pos.z, dl = Math.hypot(dx, dy, dz) || 1;
     const facing = (dx * W.F.x + dy * W.F.y + dz * W.F.z) / dl;
     const melee = w && w.blow !== 'shoot' && w.blow !== 'sling';
-    const bl = blockedHp(pts, melee ? w : null, W.blocking && melee, facing);
+    const bl = blockedHp(pts, melee ? { ...w, block: blockShare(w) } : null, W.blocking && melee, facing);   // RPG STATS hook (see stats.js): a shield, block_pct
     let txt = at.text;
     if (bl.blocked > 0) {
       spendFatigue(w, 0.25);
@@ -325,6 +328,7 @@ export function installWeapons(d) {
       if (w.brace) { txt += ': it runs onto the point'; strike(a, { J: 2 * blowJ(w, fatigueNow()), edge: w.edge, mat: w.mat, land: 0.9, source: 'brace', weapon: w.id }); }
     }
     pts = bl.hp;
+    { const ab = attackBlow(a.id); pts = armourHp(pts, ab.J, ab.edge, (a.spec || {}).kind === 'horror'); }   // RPG STATS hook (see stats.js): worn armour and wards
     body.hurt(pts, `${txt} (-${Math.round(pts)} Health)`, at.fatigue || 0);
   };
 
@@ -347,7 +351,7 @@ export function installWeapons(d) {
       if (!a) return pk0(pos, F);
       a.looted = true;
       if (!a.loot.length) { toast(`The ${nameOf(a.id)} carried nothing you can use`, true); return true; }
-      for (const it of a.loot) pack._add(it.id, it.name, it.kind, it.kg);
+      for (const it of a.loot) if (!(it.inst && W.takeItem && W.takeItem(it.inst))) pack._add(it.id, it.name, it.kind, it.kg);   // RPG ITEMS hook (see items.js): gear found on the dead
       dig.renderDrawer();
       toast(`You take what the ${nameOf(a.id)} carried: ${a.loot.map((it) => `${it.name.toLowerCase()} ${fmtMass(it.kg)}`).join(', ')}`, true);
       return true;
@@ -369,7 +373,7 @@ export function installWeapons(d) {
     if (!w || !modesOk()) W.blocking = false;
     // swings: wind-up, the blow, recovery
     if (W.phase !== 'idle') {
-      W.t += dt;
+      W.t += dt * attackSpeedMul();   // RPG STATS hook (see stats.js): attack_speed_pct
       const s = W.spec;
       if (W.phase === 'wind' && W.t >= s.windS) { W.phase = 'strike'; W.t = 0; landBlow(s); }
       else if (W.phase === 'strike' && W.t >= 0.08) { W.phase = 'recover'; W.t = 0; }
@@ -446,7 +450,7 @@ export function installWeapons(d) {
       ar.px = b.x; ar.py = b.y; ar.pz = b.z;
       if (!hit) continue;
       const v = Math.hypot(b.vx, b.vy, b.vz);
-      strike(hit.agent, { J: 0.5 * ar.m * v * v, edge: 'arrow', mat: ar.mat, land: 0.7 + 0.3 * Math.random(), source: 'arrow', weapon: 'self_bow', from: { x: W.pos.x, y: W.pos.y, z: W.pos.z } });
+      strike(hit.agent, { J: 0.5 * ar.m * v * v * statMul('ranged_dmg_pct'), edge: 'arrow', mat: ar.mat, land: 0.7 + 0.3 * Math.random(), source: 'arrow', weapon: 'self_bow', from: { x: W.pos.x, y: W.pos.y, z: W.pos.z } });   // RPG STATS hook (see stats.js): ranged_dmg_pct
       if (props.world) props.world.remove(b);
       W.arrows.splice(i, 1);
     }
