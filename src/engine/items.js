@@ -556,7 +556,12 @@ export function installItems(d) {
   function hideTip() { if (tipEl) tipEl.style.display = 'none'; }
   if (dig.renderDrawer) {
     const rd0 = dig.renderDrawer.bind(dig);
-    dig.renderDrawer = (open) => { const r = rd0(open); renderGear(); if (open === false) hideTip(); return r; };
+    dig.renderDrawer = (open) => {
+      const r = rd0(open);
+      if (open || drawerOpen()) renderGear(); else uiVer = -1;   // closed: redrawn when it opens (frame)
+      if (open === false) hideTip();
+      return r;
+    };
   }
 
   // ---------- console ----------
