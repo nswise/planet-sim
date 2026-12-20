@@ -36,7 +36,7 @@
 //     'explore' | 'pause' }), for any module that would rather listen.
 // No new key. #skipintro=1 starts straight in play (the smoke run uses it).
 
-import { MenuMachine, hasSave, runKeysToWipe, runStarted, storageKeys, SAVE_MARK_KEY, PENDING_KEY } from './menustate.js';
+import { MenuMachine, hasSave, runKeysToWipe, runStarted, storageKeys, escapeAction, SAVE_MARK_KEY, PENDING_KEY } from './menustate.js';
 import { loadSettings, saveSettings, qualitySwitches, lookFactors, QUALITY, HUD_PARTS, LANGS, RANGES, stepValue } from './settings.js';
 import { buildIntroPath, sampleIntroCamera, sampleIntroText, titleLook, INTRO_S } from './intro.js';
 import { bearingToPoint } from './compass.js';
@@ -459,38 +459,40 @@ export function installFrontEnd(d) {
   }
   const othersTakeEscape = () => (worldMap && worldMap.open) || isOpen('cantModal') || (castFeel && castFeel.state === 'ready')
     || !!(typeof window !== 'undefined' && window.__callings && window.__callings.open);
+  const escState = (via) => ({
+    state: M.state, via, locked: !!(doc && doc.pointerLockElement), mapOpen: !!(worldMap && worldMap.open),
+    othersTake: othersTakeEscape(), drawers: drawersOpen(), castRecent: performance.now() - FE.castReadyAt < 400,
+  });
   function onKey(e) {
     if (M.state === 'boot') return;
+    const stop = () => { if (e.stopImmediatePropagation) e.stopImmediatePropagation(); };
     if (M.inMenu()) {
-      const tag = doc && doc.activeElement && doc.activeElement.tagName;
       if (e.code === 'Escape') {
-        if (M.state === 'intro') skipIntro();
-        else if (M.state === 'pause') act('resume');
-        else if (['settings', 'credits', 'newgame', 'confirm', 'calling'].includes(M.state)) act('back');
+        const a = escapeAction(escState('key'));
+        if (a === 'skip') skipIntro(); else if (a === 'resume') act('resume'); else if (a === 'back') act('back');
+        stop();
+        return;
       }
-      if (tag !== 'INPUT') { if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
-      else if (e.code === 'Escape' && e.stopImmediatePropagation) e.stopImmediatePropagation();
+      const tag = doc && doc.activeElement && doc.activeElement.tagName;
+      if (tag !== 'INPUT') stop();                         // the game gets no keys behind a menu (a text box keeps its own)
       return;
     }
     if (e.code !== 'Escape') return;
-    if (doc && doc.pointerLockElement) return;            // the browser frees the mouse first: onUnlock decides (one path, not two)
-    if (othersTakeEscape()) return;                       // main.js and cantcast.js handle these
-    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-    if (drawersOpen()) { closeDrawers(); return; }
-    act('pause');
+    const a = escapeAction(escState('key'));
+    if (a === 'close') { stop(); closeDrawers(); }
+    else if (a === 'pause') { stop(); act('pause'); }
   }
   function onUnlock() {
     if (!doc || doc.pointerLockElement) return;
     if (M.state !== 'play' || performance.now() < FE.ignoreUnlock) return;
-    // The browser took Escape to free the mouse (or the window lost focus).
-    // A module that frees the mouse itself (grimoire, weather, world map, the
+    // The browser took Escape to free the mouse (or the window lost focus). A
+    // module that frees the mouse itself (grimoire, weather, world map, the
     // calling picker) has its panel open: leave it. A readied Verse is let go.
     // An open drawer (pack, builder) keeps the cursor, to click in it; the next
     // Escape closes it (onKey).
-    if (worldMap && worldMap.open) return;
-    if (othersTakeEscape() || drawersOpen()) { if (castFeel && castFeel.state === 'ready' && castFeel.cancel) castFeel.cancel(true); return; }
-    if (performance.now() - FE.castReadyAt < 400) return;   // the same Escape let a readied Verse go (cantcast.js's own key listener)
-    act('pause');
+    const a = escapeAction(escState('unlock'));
+    if (a === 'cursor') { if (castFeel && castFeel.state === 'ready' && castFeel.cancel) castFeel.cancel(true); }
+    else if (a === 'pause') act('pause');
   }
   if (typeof addEventListener === 'function') {
     addEventListener('keydown', onKey, true);

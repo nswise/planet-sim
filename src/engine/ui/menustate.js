@@ -129,3 +129,32 @@ export function storageKeys(storage) {
   } catch { /* private mode */ }
   return out;
 }
+
+// ---------- what Escape does (pure; frontend.js asks) ----------
+// via: 'key' (a keydown the page received) or 'unlock' (the browser freed the
+// mouse, which it does on Escape without passing the key on, or on losing focus).
+// st: { state, via, locked (pointer locked at the keydown), mapOpen, othersTake
+// (grimoire, weather, calling picker open, or a Verse readied), drawers (pack or
+// builder open), castRecent (a Verse was readied a moment ago: this Escape let it go) }
+// Returns: 'skip' | 'resume' | 'back' | 'pass' (another module handles it) |
+//          'close' (close the drawers) | 'cursor' (only free the mouse) | 'pause' | 'none'
+export function escapeAction(st = {}) {
+  const s = st.state;
+  if (s === 'boot') return 'none';
+  if (s !== 'play') {
+    if (st.via !== 'key') return 'none';
+    if (s === 'intro') return 'skip';
+    if (s === 'pause') return 'resume';
+    if (s === 'settings' || s === 'credits' || s === 'newgame' || s === 'confirm' || s === 'calling') return 'back';
+    return 'none';
+  }
+  if (st.via === 'key') {
+    if (st.locked) return 'none';                    // the unlock that follows decides: one path, not two
+    if (st.mapOpen || st.othersTake) return 'pass';  // main.js closes the map or grimoire; cantcast.js lets the Verse go
+    if (st.drawers) return 'close';
+    return 'pause';
+  }
+  if (st.mapOpen || st.othersTake || st.drawers) return 'cursor';
+  if (st.castRecent) return 'none';
+  return 'pause';
+}

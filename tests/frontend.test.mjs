@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
   SETTINGS_KEY, defaultSettings, sanitizeSettings, loadSettings, saveSettings, qualitySwitches, lookFactors, stepValue, RANGES, QUALITY,
 } from '../src/engine/ui/settings.js';
-import { MenuMachine, hasSave, runKeysToWipe, runStarted, storageKeys, SAVE_MARK_KEY } from '../src/engine/ui/menustate.js';
+import { MenuMachine, hasSave, runKeysToWipe, runStarted, storageKeys, escapeAction, SAVE_MARK_KEY } from '../src/engine/ui/menustate.js';
 import {
   INTRO_S, LINE_TIMES, FADE_OUT, buildIntroPath, sampleIntroCamera, sampleIntroText, titleLook, slerp, norm, along, tangentTowards, GIANT_DIR,
 } from '../src/engine/ui/intro.js';
@@ -314,4 +314,39 @@ test('hud: the Heard bar gives each stage its stretch and stays in 0..1', () => 
   let prev = -1;
   for (let v = 0; v < 2000; v += 7) { const f = heardFill(v); assert.ok(f >= prev); prev = f; }
   assert.equal(HEARD_MARKS.length, 4);
+});
+
+test('escape: a readied Verse and open panels come first, then drawers, then the pause menu; one path when the mouse was locked', () => {
+  const play = (o) => escapeAction({ state: 'play', ...o });
+  // a key the page received (mouse not locked)
+  assert.equal(play({ via: 'key' }), 'pause');
+  assert.equal(play({ via: 'key', drawers: true }), 'close');
+  assert.equal(play({ via: 'key', othersTake: true, drawers: true }), 'pass');   // the Verse or the grimoire first (their own listeners)
+  assert.equal(play({ via: 'key', mapOpen: true }), 'pass');
+  assert.equal(play({ via: 'key', locked: true }), 'none');                     // the unlock decides
+  // the browser freed the mouse
+  assert.equal(play({ via: 'unlock' }), 'pause');
+  assert.equal(play({ via: 'unlock', drawers: true }), 'cursor');               // keep the drawer, give the cursor to click in it
+  assert.equal(play({ via: 'unlock', othersTake: true }), 'cursor');
+  assert.equal(play({ via: 'unlock', castRecent: true }), 'none');              // that Escape let a readied Verse go
+  // menus
+  assert.equal(escapeAction({ state: 'intro', via: 'key' }), 'skip');
+  assert.equal(escapeAction({ state: 'pause', via: 'key' }), 'resume');
+  for (const s of ['settings', 'credits', 'newgame', 'confirm', 'calling']) assert.equal(escapeAction({ state: s, via: 'key' }), 'back');
+  assert.equal(escapeAction({ state: 'title', via: 'key' }), 'none');
+  assert.equal(escapeAction({ state: 'pause', via: 'unlock' }), 'none');
+  assert.equal(escapeAction({ state: 'boot', via: 'key' }), 'none');
+  assert.equal(escapeAction(), 'none');
+});
+
+test('front end files: no new key, the music hooks are guarded, the text table feeds every menu line', () => {
+  const fe = readFileSync(new URL('../src/engine/ui/frontend.js', import.meta.url), 'utf8');
+  const hud = readFileSync(new URL('../src/engine/ui/hud.js', import.meta.url), 'utf8');
+  // the only key the front end reads is Escape
+  const codes = new Set([...(fe + hud).matchAll(/e\.code === '([A-Za-z0-9]+)'/g)].map((m) => m[1]));
+  assert.deepEqual([...codes], ['Escape']);
+  // every call into the music module goes through the guarded callMusic
+  assert.ok(!/__music\.[a-zA-Z]+\(/.test(fe));
+  // every text key the menus use is in English and French
+  for (const k of [...fe.matchAll(/\bt\.([a-zA-Z]+)/g)].map((m) => m[1])) { assert.ok(k in TEXT.en, `TEXT.en.${k}`); assert.ok(k in TEXT.fr, `TEXT.fr.${k}`); }
 });

@@ -297,6 +297,8 @@
     /* ---- the menus (ui/frontend.js) ---- */
     #feBoot { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; align-items: center; justify-content: center; }
     #feBoot .feName { animation: feBreath 2.4s ease-in-out infinite; }
+    #feBoot { animation: feBootOut 0.8s ease 20s forwards; }   /* if the script never takes over, show what is there after 20 s */
+    @keyframes feBootOut { to { opacity: 0; visibility: hidden; } }
     @keyframes feBreath { 50% { opacity: 0.55; } }
     #feRoot { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
     #feScreen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
@@ -332,7 +334,7 @@
     .feCard b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-hi); margin-bottom: 3px; }
     .feCard span { color: var(--parch-dim); font-size: var(--fs-m); }
     .feCard:hover { border-color: var(--gold); background: rgba(40, 32, 22, 0.9); box-shadow: inset 2px 0 0 var(--founder); }
-    .feScroll { overflow-y: auto; padding-right: var(--sp-2); margin-top: var(--sp-2); }
+    .feScroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: var(--sp-2); margin-top: var(--sp-2); }
     .feField { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-2) 0; color: var(--parch-dim); }
     .feSeg { display: flex; gap: 0; } .feSeg .feBtn { font-family: var(--font-text); font-size: var(--fs-s); letter-spacing: 0.08em; padding: 5px 12px; border: var(--line); margin-left: -1px; color: var(--parch-dim); }
     .feSeg .feBtn::before, .feSeg .feBtn::after { display: none; }
