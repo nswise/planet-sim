@@ -135,3 +135,16 @@ Step 4 of the roadmap. FACTIONS.md is the full design; here is what another cont
 - Hooks used: `cant.onVerseHeard`, `livingWorld.onCreatureAlert`, `onCreatureHurt`, `onCreatureKilled`, the Heard meter. weapons.js got `W.sidesWith` (who answers a cry for help). factions.js reaches weapons through `window.__weapons` because main.js does not keep installWeapons' return value.
 - main.js: two marked FACTIONS lines (import, and `installFactions({...})` right after `installWeapons(...)`).
 - Not yet seen on screen. Scribe lessons and per-person gifts are remembered for the session only; the Wardens' daily gift is saved.
+
+## 14. RPG part A: items, armour, random loot, crafting currencies, stats (branch claude/rpg)
+
+The item layer for the owner's RPG ask; progression (part B) and modular buildings (part C) build on it. RPG.md is the full design with every table.
+
+- Files: `stats.js` (the one stats registry and the helpers the hooks call), `itemtables.js` (slots, 76 bases, armour materials with real masses and protection, rarities, 25 affixes in tiers, 13 Founder relics, Choir drawbacks, the creatures' blow energies, `GAME`), `itemmath.js` (rolls, names, mods, salvage, currencies, tooltips, item save/load), `lootmath.js` (item level, drops, the buried cache), `itemcraft.js` (tanning, 63 armoury recipes, six currencies, stations), `gear.js` (carried, worn, ground; per planet and mode; old-pack migration), `items.js` (browser glue). Tests: `tests/items.test.mjs`, `tests/stats.test.mjs`; smoke: `tools/perf/smoke-items.mjs`.
+- Stats: `stats.set(sourceId, { key: value })`, `stats.get(key)`, `stats.onChange(fn)`. items.js registers `'gear'`; part B should register its own ids. The key list and where each is applied are in RPG.md "Stats"; every place has a line marked `RPG STATS hook`.
+- Armour: A (J) per edge is the blow energy it halves (hp x E / (E + A)), shared out by how much of the body a piece covers; creature blows have an edge and energy (`ATTACK_BLOWS`). Worn gear counts in the pack's load (`pack.itemsKg`).
+- Weapons are items with their old ids (pack.gear keeps the ids of carried weapons in step, so key 1/4 and recipe `needs` work); key 1 takes the main-hand weapon; old packs' weapons and Hide Cloak become plain items once.
+- Loot extends the search-the-dead flow (gear goes into `agent.loot` with `inst`; weapons.js takes it through `W.takeItem`); horrors and animals leave it on the ground; E takes ground items before anything else; digging deep in Founder ground can turn up a rare cache.
+- No new key. UI: the Gear section and the Armoury list in the pack drawer (I). Creative keeps its own gear, crafting and currencies free, a Conjure row.
+- main.js: three marked lines (import, `installItems({...})` after `installFactions`, `* statMul('move_speed_pct')` on the walking speed). Other files touched with marked lines: weapons.js, cantfx.js, crafting.js, pack.js, digging2.js, survival.js.
+- No forge prefab exists yet: forge recipes take any fire until a prefab matching `forge|furnace|smithy|anvil` is in the registry (itemcraft.js `hasForgePrefab`). Not yet seen on screen.

@@ -147,6 +147,7 @@ export function installItems(d) {
   if (crafter) {
     const produce0 = crafter.produce.bind(crafter);
     crafter.produce = (r) => {
+      loadIfNeeded();
       if (r && r.out && r.out.make) {
         const it = craftedItem(r.out.make, isSurv() ? station : 3, Math.random, statGet('craft_ilvl'));
         gain(it, 'Made');
@@ -172,6 +173,7 @@ export function installItems(d) {
   if (dig.grant) {
     const gr0 = dig.grant.bind(dig);
     dig.grant = (id) => {
+      loadIfNeeded();                                     // body.js grants #kit= while it switches mode: use the new mode's gear
       const added = gr0(id);
       const ids = id === 'all' ? EQUIPMENT.map((e) => e.id).filter(isItemBase) : isItemBase(id) ? [id] : [];
       for (const k of ids) {
