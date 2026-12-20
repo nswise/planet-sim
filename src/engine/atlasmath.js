@@ -144,6 +144,7 @@ export function rootName(rnd, region, used) {
     let r = pick(rnd, S.on) + (rnd() < 0.5 ? pick(rnd, S.mid) : '') + pick(rnd, S.end);
     if (k > 30) r = pick(rnd, S.on) + pick(rnd, S.mid) + pick(rnd, S.on).toLowerCase() + pick(rnd, S.end);
     r = r[0].toUpperCase() + r.slice(1).toLowerCase();
+    if (k < 50 && /[aeiouy]{3}|([a-z])\1\1/.test(r.toLowerCase())) continue;   // no 'Gheouoth': three vowels or one letter thrice in a row
     if (!used.has(r.toLowerCase())) { used.add(r.toLowerCase()); return r; }
   }
   let n = 2, base = pick(rnd, S.on) + pick(rnd, S.end);
