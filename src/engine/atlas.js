@@ -479,10 +479,12 @@ export function installAtlas(d) {
     const t = T();
     let notes = [];
     const r = roads();
-    if (r && typeof r.boardFor === 'function') {
+    const fn = r && (typeof r.boardFor === 'function' ? r.boardFor : typeof r.board === 'function' ? r.board : null);   // the roads' name for it (boardFor, or board)
+    if (fn) {
       try {
-        const got = r.boardFor(S.p.id) || [];
-        notes = (Array.isArray(got) ? got : []).slice(0, 8).map((n) => (typeof n === 'string' ? { text: n } : { title: n && n.title ? String(n.title) : '', text: n && n.text ? String(n.text) : '' }));
+        const got = fn.call(r, S.p.id, { kind: S.p.kind, provinceId: S.p.provinceId, tier: S.p.tier, name: nm(S.p) }) || [];
+        const loc = (v) => (v && typeof v === 'object' ? String(v[AT.lang] || v.en || '') : v ? String(v) : '');   // a plain string or { en, fr }
+        notes = (Array.isArray(got) ? got : []).slice(0, 8).map((n) => (typeof n === 'string' ? { text: n } : { title: loc(n && n.title), text: loc(n && (n.text || n.body)) }));
       } catch (e) { AT.errors++; AT.lastError = e; }
     }
     if (!notes.length) notes = [{ text: t.boardEmpty }];

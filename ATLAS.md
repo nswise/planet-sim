@@ -114,7 +114,8 @@ a 0.3 s tick (~3.3 Hz): the province, what is in sight, the places within 60 km
   word with them; the trader swaps 1 kg of hide or 2 kg of timber for a trail
   ration (0.5 kg, as Stillwater's quartermaster), or 1 kg of ore for six flint arrows
   (Survival). The **notice board** (E) shows
-  what `window.__roads.boardFor(placeId)` returns (bounties, rumours), or "Nothing
+  what `window.__roads.boardFor(placeId, { kind, provinceId, tier, name })` (or
+  `board(...)`) returns: notes as strings or `{ title, text }`, each a string or `{ en, fr }`, or "Nothing
   pinned here yet." without the roads. The **fire** is a real fire pit (rest at it).
 - **Waystations** get the Warden waystation shell (firsthourmath.js SITE_PARTS)
   with a cold ward-hearth. `waystation_found` is fired when one is found. When

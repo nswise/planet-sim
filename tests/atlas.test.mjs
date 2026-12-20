@@ -286,3 +286,40 @@ test('atlas: settlement plans (layouts, folk, spots)', () => {
   assert.ok(flat && flat.spread === 0);
   assert.equal(chooseSpot({ dir: [1, 0, 0], seed: 3, R: R_KM * 1000, sample: () => [-5, 0] }), null);
 });
+
+test('atlas: landmarks in 3D (every kind builds, as tall as its line of sight says, solid, seeded)', async () => {
+  const { build } = await import('esbuild');
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { join, resolve, dirname } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { fileURLToPath, pathToFileURL } = await import('node:url');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const dir = mkdtempSync(join(tmpdir(), 'atlas-lm-'));
+  const entry = join(dir, 'entry.mjs'), out = join(dir, 'bundle.mjs');
+  writeFileSync(entry, `export * from ${JSON.stringify(join(root, 'src', 'engine', 'atlaslandmarks.js'))};\nexport * as THREE from 'three';`);
+  await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error', alias: { three: join(root, 'vendor', 'three.module.js') } });
+  const M = await import(pathToFileURL(out).href);
+  rmSync(dir, { recursive: true, force: true });
+  const { buildLandmark, disposeLandmark, LANDMARK_HEIGHT, LANDMARK_RADIUS, THREE } = M;
+  const { LANDMARK_KINDS, LANDMARK_H } = await import('../src/engine/atlasmath.js');
+  assert.deepEqual(LANDMARK_HEIGHT, LANDMARK_H);
+  for (const sub of LANDMARK_KINDS) {
+    const a = buildLandmark(sub, 1234), b = buildLandmark(sub, 1234);
+    let tris = 0;
+    a.group.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    assert.ok(tris > 20 && tris < 4000, `${sub}: ${tris} triangles`);
+    a.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(a.group);
+    const h = LANDMARK_H[sub];
+    assert.ok(box.max.y > h * 0.8 && box.max.y < h * 1.35, `${sub}: ${box.max.y.toFixed(1)} m tall, line of sight counts ${h} m`);
+    assert.ok(Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z) < (LANDMARK_RADIUS[sub] || 6) + 15, `${sub}: footprint`);
+    assert.ok(a.colliders.length >= 1, sub);
+    for (const c of a.colliders) assert.ok(c.type === 'box' ? c.max[1] > c.min[1] : c.r > 0 && c.h > 0, sub);
+    assert.equal(JSON.stringify(a.colliders), JSON.stringify(b.colliders), `${sub}: seeded`);
+    const c = buildLandmark(sub, 99);
+    const sig = (g) => { const v = []; g.traverse((o) => { if (o.isMesh) v.push(o.position.x.toFixed(2), o.rotation.y.toFixed(2), o.scale.y.toFixed(2)); }); return v.join(','); };
+    assert.equal(sig(a.group), sig(b.group), `${sub}: seeded`);
+    assert.notEqual(sig(c.group), sig(a.group), `${sub}: another seed, another shape`);
+    disposeLandmark(a.group); disposeLandmark(b.group); disposeLandmark(c.group);
+  }
+});

@@ -104,10 +104,10 @@ function giantBones(g, C, r, M) {
     if (k % 3 === 1) C.push({ type: 'box', min: [x - 1.6, -1, z - 1.5], max: [x + 1.6, 1.7, z + 1.5], walkable: true });
     // ribs: half rings arching up from both sides of the middle vertebrae
     if (k >= 2 && k <= 8) {
-      const span = 14 * Math.sin(((k - 1) / 8) * Math.PI) + 4, rise = 30 * Math.sin(((k - 1) / 8) * Math.PI) * 0.55 + 6;
+      const span = 14 * Math.sin(((k - 1) / 8) * Math.PI) + 4, rise = 24 * Math.sin(((k - 1) / 8) * Math.PI) + 6;   // the middle ribs arch to 30 m
       for (const side of [-1, 1]) {
         if (r() < 0.18) continue;   // broken off
-        const rib = mesh(new THREE.TorusGeometry(1, 0.06, 4, 10, Math.PI * (0.45 + r() * 0.2)), M.bone, x, 0, z + side * 1.4, { ry: side > 0 ? -H : H, s: [span, rise, span] });
+        const rib = mesh(new THREE.TorusGeometry(1, 0.06, 4, 10, Math.PI * (0.5 + r() * 0.2)), M.bone, x, 0, z + side * 1.4, { ry: side > 0 ? -H : H, s: [span, rise, span] });
         rib.rotation.order = 'YXZ';
         g.add(rib);
       }
@@ -160,8 +160,8 @@ function vent(g, C, r, M) {
   let y = 22, rad = 4.5;
   for (let k = 0; k < 6; k++) {
     const h = 18, off = k * 1.8;
-    g.add(mesh(new THREE.CylinderGeometry(rad * 1.5, rad, h, 9, 1, true), M.steam, Math.cos(drift) * off, y + h / 2, Math.sin(drift) * off, { shadow: false }));
-    y += h - 1; rad *= 1.5;
+    g.add(mesh(new THREE.CylinderGeometry(rad * 1.3, rad, h, 9, 1, true), M.steam, Math.cos(drift) * off, y + h / 2, Math.sin(drift) * off, { shadow: false }));
+    y += h - 1; rad *= 1.3;
   }
   C.push({ type: 'cyl', pos: [0, -1, 0], r: 16, h: 14, walkable: true });
   C.push({ type: 'cyl', pos: [0, 12, 0], r: 9, h: 10, walkable: true });
