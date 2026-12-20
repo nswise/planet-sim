@@ -51,19 +51,40 @@ export class Minimap {
 
   invalidate() { this.lastRange = -1; }
 
-  // Bake terrain height, water (sea/rivers/lakes), snow & hillshade around `pos`
+  // Bake terrain height, water (sea/rivers/lakes), snow & hillshade around `pos`.
+  // PERF (PERF.md): the bake samples ~6,000 heights (about 30-60 ms), so it now
+  // runs a few rows at a time in bakeStep(), called every frame within a small
+  // budget; the old picture stays on screen until the new one is complete.
+  // bakeTerrain() still bakes in one go.
   bakeTerrain(terrain, pos, U, N, E) {
+    this.startBake(terrain, pos, U, N, E);
+    this.bakeStep(Infinity);
+  }
+
+  startBake(terrain, pos, U, N, E) {
     if (!this.offCtx || !this.img || !terrain || !terrain.ready) return;
-    const range = this.range;
-    const data = this.img.data;
-    const hGrid = new Float32Array(RES * RES);
-    const wGrid = new Float32Array(RES * RES);
-    const gw = [0, 0];
+    const b = this.bake || (this.bake = {
+      pos: new THREE.Vector3(), U: new THREE.Vector3(), N: new THREE.Vector3(), E: new THREE.Vector3(),
+      hGrid: new Float32Array(RES * RES), wGrid: new Float32Array(RES * RES), row: 0, range: 0, terrain: null, active: false,
+    });
+    b.pos.copy(pos); b.U.copy(U); b.N.copy(N); b.E.copy(E);
+    b.row = 0; b.range = this.range; b.terrain = terrain; b.active = true;
+    this.lastRange = b.range;           // not asked again while this bake runs
+    this.lastSeed = terrain.seed;
+  }
+
+  // Sample rows of the pending bake for up to budgetMs; finish it when all are done.
+  bakeStep(budgetMs = 1.5) {
+    const b = this.bake;
+    if (!b || !b.active) return;
+    const terrain = b.terrain, pos = b.pos, N = b.N, E = b.E, range = b.range;
+    const hGrid = b.hGrid, wGrid = b.wGrid;
+    const gw = this._gw || (this._gw = [0, 0]);
     const half = (RES - 1) * 0.5;
     const stepM = (range * 2) / RES;
-    const shape = terrain.shape;
-
-    for (let py = 0; py < RES; py++) {
+    const t0 = performance.now();
+    while (b.row < RES) {
+      const py = b.row++;
       const dn = (half - py) * stepM; // north = top
       for (let px = 0; px < RES; px++) {
         const de = (px - half) * stepM; // east = right
@@ -81,8 +102,17 @@ export class Minimap {
         hGrid[idx] = gw[0];
         wGrid[idx] = gw[1];
       }
+      if (performance.now() - t0 > budgetMs) return;
     }
+    b.active = false;
+    this.finishBake(terrain, pos, b.U, N, E, range, hGrid, wGrid);
+  }
 
+  finishBake(terrain, pos, U, N, E, range, hGrid, wGrid) {
+    const data = this.img.data;
+    const half = (RES - 1) * 0.5;
+    const stepM = (range * 2) / RES;
+    const shape = terrain.shape;
     for (let py = 0; py < RES; py++) {
       for (let px = 0; px < RES; px++) {
         const idx = py * RES + px;
@@ -138,8 +168,7 @@ export class Minimap {
     this.anchorU.copy(U);
     this.anchorN.copy(N);
     this.anchorE.copy(E);
-    this.lastRange = range;
-    this.lastSeed = terrain.seed;
+    // (lastRange and lastSeed were set when the bake started: a zoom or dig since then still asks again)
     this.vents = terrain.map ? findThermalVents(terrain.map, terrain.seed, pos, range * 1.1) : [];
   }
 
@@ -147,8 +176,9 @@ export class Minimap {
     if (!this.visible || !this.ctx || !terrain || !terrain.ready) return;
     const range = this.range;
     const moved = this.anchor.distanceTo(pos);
-    if (this.lastRange !== range || this.lastSeed !== terrain.seed || moved > range * 0.14) {
-      this.bakeTerrain(terrain, pos, U, N, E);
+    // PERF: a new bake starts (and runs in bakeStep) unless one is already running
+    if (this.lastRange !== range || this.lastSeed !== terrain.seed || (moved > range * 0.14 && !(this.bake && this.bake.active))) {
+      this.startBake(terrain, pos, U, N, E);
     }
 
     const ctx = this.ctx, S = this.size, cx = S * 0.5, cy = S * 0.5, rad = S * 0.48;

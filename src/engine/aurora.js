@@ -41,7 +41,14 @@ export function intensityAt(x, y, z, t, sunUp, eclipse, seed) {
 
 const vert = /* glsl */`
 varying vec3 vDir;
-void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999; }`;
+void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // PERF hook (renderpipe.js): at the far plane, which is z = 0 in the reversed depth buffer
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  gl_Position.z = 0.0;
+#else
+  gl_Position.z = gl_Position.w * 0.9999;
+#endif
+}`;
 const frag = /* glsl */`
 uniform vec3 uCam, uSun;
 uniform float uR, uAct, uReal, uGame, uEcl, uSeed;
