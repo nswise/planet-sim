@@ -95,6 +95,14 @@ export const PIECE_VOLUMES = {
     plank: 0.0113,
     iron: 0.0022
   },
+  smithy_forge: {
+    darkStone: 1.095,
+    stone: 0.2687,
+    obsidian: 0.0035,
+    iron: 0.0104,
+    timber: 0.1706,
+    plank: 0.038
+  },
   mod_foundation_wattle: {
     stone: 0.5652,
     timber: 1.2337,

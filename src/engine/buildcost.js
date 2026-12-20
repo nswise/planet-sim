@@ -76,6 +76,8 @@ export const ADJUST = {
   doorway_wall: { iron: 0.1 },
   // a lamp post is a tube with ~1 cm walls, drawn solid (about 0.3 of the solid)
   iron_lantern: { iron: 0.3 },
+  // RPG PROGRESSION: the Smithy Forge's glowing coals are fuel, not building stone
+  smithy_forge: { obsidian: 0 },
 };
 // Registry props (only a collider box): the share of that box that is each material.
 export const PROP_RULES = [

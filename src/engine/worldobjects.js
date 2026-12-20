@@ -453,6 +453,62 @@ function buildFounderSeal() {
   return g;
 }
 
+// ---------------------------------------------------------------- RPG PROGRESSION: the Smithy Forge (see progression.js, itemcraft.js)
+// A blacksmith's side-blast hearth with bellows and an anvil: the forge station
+// itemcraft.js looks for (id matches forge|furnace|smithy|anvil; crafting.js
+// HEAT_PREFAB: it is also a fire). Figures: a smith's hearth stands at about
+// working height, 0.7-0.8 m, with a firepot ~0.3 m across fed through an iron
+// tuyere; double-chambered leather bellows ~1 m long on a frame; a working
+// anvil of 50-150 kg (this one ~70 kg of iron) on a hardwood block. Made of the
+// World Builder's own looks so tools/measure-prefabs.mjs prices it (the glowing
+// coals are fuel: buildcost.js ADJUST leaves them out; the bellows' leather is
+// drawn and priced as timber).
+function buildSmithyForge(withLight = true) {
+  const g = new THREE.Group(), M = getMats(), F = fhMats();
+  // the hearth: a block of rubble masonry 1.3 x 1.0 m, 0.75 m high, with a dressed rim
+  addBox(g, M.darkStone, 1.3, 0.69, 1.0, 0, 0.345, 0);
+  addBox(g, M.stone, 1.36, 0.06, 0.16, 0, 0.72, 0.44);
+  addBox(g, M.stone, 1.36, 0.06, 0.16, 0, 0.72, -0.44);
+  addBox(g, M.stone, 0.16, 0.06, 0.72, 0.6, 0.72, 0);
+  addBox(g, M.stone, 0.16, 0.06, 0.72, -0.6, 0.72, 0);
+  // the back wall and a short stack to carry the smoke up
+  addBox(g, M.stone, 1.3, 0.8, 0.22, 0, 1.15, -0.39);
+  addBox(g, M.darkStone, 0.55, 0.9, 0.4, 0, 2.0, -0.3);
+  // the firepot: coals in a shallow bowl, and the tuyere through the back wall
+  addCyl(g, F.ember, 0.16, 0.12, 0.06, 10, 0, 0.72, -0.05);
+  addCyl(g, M.iron, 0.025, 0.025, 0.5, 8, -0.55, 0.78, -0.2, 0, 0, Math.PI / 2);
+  // the bellows on the hearth's left: two boards, leather folds between, a nozzle and the lever
+  const b = new THREE.Group();
+  b.position.set(-1.25, 0, -0.1);
+  g.add(b);
+  addBox(b, M.timber, 0.08, 0.62, 0.08, -0.35, 0.31, 0.2);
+  addBox(b, M.timber, 0.08, 0.62, 0.08, 0.35, 0.31, 0.2);
+  addBox(b, M.timber, 0.08, 0.62, 0.08, -0.35, 0.31, -0.2);
+  addBox(b, M.timber, 0.08, 0.62, 0.08, 0.35, 0.31, -0.2);
+  addBox(b, M.plank, 0.95, 0.04, 0.5, 0, 0.64, 0);
+  addBox(b, M.timber, 0.85, 0.2, 0.44, -0.02, 0.76, 0);
+  addBox(b, M.plank, 0.95, 0.04, 0.5, 0, 0.88, 0, 0, 0, -0.06);
+  addCyl(b, M.iron, 0.03, 0.02, 0.3, 8, 0.6, 0.76, 0, 0, 0, Math.PI / 2);
+  addCyl(b, M.timber, 0.025, 0.025, 1.3, 6, -0.2, 1.12, 0.1, 0, 0, -0.45);
+  // the anvil on its block, in front of the hearth's right side
+  const a = new THREE.Group();
+  a.position.set(0.55, 0, 1.0);
+  a.rotation.y = 0.35;
+  g.add(a);
+  addCyl(a, M.timber, 0.22, 0.24, 0.5, 10, 0, 0.25, 0);
+  addBox(a, M.iron, 0.28, 0.05, 0.18, 0, 0.525, 0);
+  addBox(a, M.iron, 0.15, 0.11, 0.09, 0, 0.605, 0);
+  addBox(a, M.iron, 0.38, 0.1, 0.12, 0, 0.71, 0);
+  addCyl(a, M.iron, 0.0, 0.05, 0.16, 8, 0.27, 0.73, 0, 0, 0, Math.PI / 2);
+  if (withLight) {
+    const pt = new THREE.PointLight(0xff6a1f, 9, 15, 1.6);
+    pt.position.set(0, 1.05, 0);
+    pt.userData.flicker = { base: 9, amp: 0.22, speed: 6.5, phase: Math.random() * 6.28 };
+    g.add(pt);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------- composite prefab builders
 // Demonstrates assembling modular pieces into complete RPG buildings!
 function buildComposite(parts, isGhost) {
@@ -687,6 +743,19 @@ export const PREFABS = {
     colliders: [
       { type: 'box', min: [-0.75, 0, -0.45], max: [0.75, 0.25, 0.45], walkable: true },
       { type: 'box', min: [-0.5, 0.25, -0.2], max: [0.5, 2.65, 0.2], walkable: false },
+    ],
+    snapPoints: [],
+  },
+  // ---- RPG PROGRESSION: the Smithy Forge, the forge station for forge recipes (see buildSmithyForge) ----
+  smithy_forge: {
+    id: 'smithy_forge', name: 'Smithy Forge', category: 'Props',
+    clearRadius: 2.2,
+    build: (isGhost) => buildSmithyForge(!isGhost),
+    colliders: [
+      { type: 'box', min: [-0.68, 0, -0.5], max: [0.68, 0.75, 0.5], walkable: true },
+      { type: 'box', min: [-0.65, 0.75, -0.5], max: [0.65, 2.45, -0.1], walkable: false },
+      { type: 'box', min: [-1.75, 0, -0.4], max: [-0.75, 0.9, 0.2], walkable: false },
+      { type: 'box', min: [0.25, 0, 0.72], max: [0.85, 0.76, 1.28], walkable: false },
     ],
     snapPoints: [],
   },
