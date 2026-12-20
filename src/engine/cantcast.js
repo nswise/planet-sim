@@ -16,7 +16,8 @@
 // a line to the point or tree, SELF Verses a ring at your feet, BOLT its real arc.
 // On release cantfx.js pays the Verse at once and changes the world when the effect
 // arrives (a streak from the hand, a BOLT's ballistic flight, Star-Call's falling star);
-// cantvisual.js and cantsound.js give each kind its own look and sound, a short camera
+// cantvisual.js and cantsound.js give each kind its own shape and each Voice its own
+// colour, glyph and timbre (spellstyle.js: SPELL LOOKS), a short camera
 // kick marks big pushes and quakes, and the HUD says what the Verse did ("Push: the
 // boulder rolls 6 m"), or why it fizzled.
 //
@@ -27,7 +28,8 @@ import * as THREE from 'three';
 import { R } from './planet.js';
 import { NEAR_LEVEL } from './lod.js';
 import { compileVerse } from './cant.js';
-import { aimSpec, clampAim, aimRefusal, marchHeight, boltPath, fxParams, soundParams, verseLoudness, verseHex, kickFor, BOLT, quenchFire } from './cantaim.js';
+import { aimSpec, clampAim, aimRefusal, marchHeight, boltPath, verseLoudness, kickFor, BOLT, quenchFire } from './cantaim.js';
+import { lookFor, voiceSound, styleHex, styleVoice, travelTime } from './spellstyle.js';
 import { CantVisuals } from './cantvisual.js';
 import { CantSound } from './cantsound.js';
 
@@ -49,10 +51,10 @@ class CastFeel {
   constructor(d) {
     this.d = d;
     this.cant = d.cant;
-    this.vis = new CantVisuals(d.scene, { camera: d.camera });
+    this.vis = new CantVisuals(d.scene, { camera: d.camera, renderer: d.renderer });   // compiles its shaders now
     this.snd = new CantSound(d.soundscape);
     this.state = 'idle';
-    this.comp = null; this.spec = null; this.fxp = null; this.sp = null; this.hex = 0xffffff; this.strength = 1;
+    this.comp = null; this.spec = null; this.look = null; this.sp = null; this.hex = 0xffffff; this.voice = 'SAAL'; this.strength = 1;
     this.recompT = 0;
     this.pending = [];             // effects on their way: { t, apply, comp, ... }
     this.tracks = [];              // pushed bodies whose roll is reported when they stop
@@ -73,6 +75,8 @@ class CastFeel {
     this.ms = 0; this.msAvg = 0;
     this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._Rt = new THREE.Vector3();
     this.last = null;
+    this._tp = { x: 0, y: 0, z: 0 };
+    this._travelPos = (slot) => this.vis.travelPos(slot, this._tp);   // a flight's sound follows it
 
     // witchlight orbs share the one pooled light (cantvisual.js)
     this.cant.orbHook = (p, hex, life) => this.vis.orb(p, hex, life);
@@ -103,7 +107,7 @@ class CastFeel {
     }
     this.state = 'ready';
     this.meshFrame = -99; this.ringKey.r = -1; this.arcFrame = -99;
-    this.vis.setHand(true, this.hex);
+    this.vis.setHand(true, this.hex, this.voice);
     this.snd.ready(this.sp);
     this._showDom(true);
     return true;
@@ -167,9 +171,11 @@ class CastFeel {
     this.comp = comp;
     this.strength = typeof this.cant.previewStrength === 'function' ? this.cant.previewStrength(comp) : 1;
     this.spec = aimSpec(comp, this.strength);
-    this.fxp = fxParams(this.spec.kind, comp, this.strength);
-    this.sp = soundParams(this.spec.kind, comp, verseLoudness(comp));
-    this.hex = verseHex(comp);
+    this.look = lookFor(this.spec.kind, comp, this.strength);
+    this.sp = voiceSound(this.spec.kind, comp, verseLoudness(comp));
+    this.hex = styleHex(comp, this.spec.kind);
+    this.voice = styleVoice(comp, this.spec.kind);
+    if (this.state === 'ready') this.vis.setHand(true, this.hex, this.voice);
     return comp;
   }
 
@@ -206,6 +212,7 @@ class CastFeel {
       }
     }
     this.vis.update(dt, pos, U, F, Rt);
+    this.snd.setListener(pos, F, U, Rt);
     // camera kick: a jolt up that settles (main.js sets the camera fresh each frame)
     if (this.kickAmp > 1e-4 && this.d.camera) {
       this.kickT += dt;
@@ -389,10 +396,10 @@ class CastFeel {
   _schedule(apply, comp) {
     const c = comp.cast, at = c.at, s = c.strength;
     const spec = aimSpec(comp, s), kind = spec.kind;
-    const fxp = fxParams(kind, comp, s), sp = soundParams(kind, comp, verseLoudness(comp));
+    const look = lookFor(kind, comp, s), sp = voiceSound(kind, comp, verseLoudness(comp));
     const hand = this.vis.handWorld(new THREE.Vector3());
-    this.vis.releaseBurst(hand, at.dir, at.U, fxp);
-    this.snd.cast(sp);
+    this.vis.releaseBurst(hand, at.dir, at.U, look);
+    this.snd.cast(sp, hand);
     let t = 0.05, impactAt = at.aimP.clone();
     const id = comp.idiom && comp.idiom.id;
     if (spec.shape === 'self') {
@@ -402,21 +409,21 @@ class CastFeel {
       t = Math.max(0.05, res.t);
       impactAt.set(res.x, res.y, res.z);
       at.aimP.copy(impactAt);             // lands where the arc comes down
-      this.vis.travel(hand, impactAt, t, fxp, this.arcPts, res.n);
-      this.snd.travel(sp, t);
+      const slot = this.vis.travel(hand, impactAt, t, look, this.arcPts, res.n);
+      this.snd.travel(sp, t, hand, slot, this._travelPos);
     } else if (id === 'star_call') {
       t = 0.9;
-      this.vis.fallFrom(impactAt, impactAt.clone().normalize(), t, fxp);
-      this.snd.travel({ ...sp, travel: [['tones', [1800], 'sawtooth', 1, 0.3, 1]] }, t);
+      const slot = this.vis.fallFrom(impactAt, impactAt.clone().normalize(), t, look);
+      this.snd.travel({ ...sp, travel: [['tones', [1800, 1200], 'sawtooth', 1, 0.3, 0.4]] }, t, impactAt, slot, this._travelPos);
     } else if (spec.shape === 'cone') {
       t = 0.08;                          // the shock runs down the cone at once
     } else {
-      const dist = hand.distanceTo(impactAt);
-      t = Math.min(0.45, Math.max(0.06, dist / 55));
-      this.vis.travel(hand, impactAt, t, fxp);
-      if (t > 0.15) this.snd.travel(sp, t);
+      // flight time by Voice (Ithrax's lance 70 m/s ... Saal's heavy streak 30 m/s), 0.12 to 0.6 s
+      t = travelTime(look, hand.distanceTo(impactAt));
+      const slot = this.vis.travel(hand, impactAt, t, look);
+      this.snd.travel(sp, t, hand, slot, this._travelPos);
     }
-    this.pending.push({ t, apply, comp, at, spec, fxp, sp, kind, impactAt, hand, strength: s });
+    this.pending.push({ t, apply, comp, at, spec, look, sp, kind, impactAt, hand, strength: s });
   }
 
   _arrive(p, pos) {
@@ -433,9 +440,9 @@ class CastFeel {
     }
     if (p.kind === 'ward' || p.kind === 'veil') opts.domeLife = Math.min(6, Math.max(2.5, comp.cast.dur * 0.15));
     const radius = p.spec.shape === 'cone' ? Math.max(1.2, p.spec.len * 0.25) : p.spec.radius;
-    this.vis.impact(P, Uat, at.dir, p.fxp, radius, opts);
+    this.vis.impact(P, Uat, at.dir, p.look, radius, opts);
     const dist = P.distanceTo(pos);
-    this.snd.impact(p.sp, dist);
+    this.snd.impact(p.sp, P);
     const kick = kickFor(p.kind, comp, p.strength, dist);
     if (kick > this.kickAmp * Math.exp(-8 * this.kickT)) { this.kickAmp = kick; this.kickT = 0; }
     this.cant._toast(out.lines.length ? `${comp.cast.msg} · ${out.lines.join(' · ')}` : comp.cast.msg);
@@ -490,5 +497,5 @@ class CastFeel {
     if (txt !== this.el.txt) { this.el.txt = txt; this.el.lab.innerHTML = txt; }
   }
 
-  hudLine() { return `cast feel: ${this.msAvg.toFixed(2)} ms (visuals ${this.vis.ms.toFixed(2)}) · ${this.vis.glow.pool.n + this.vis.dust.pool.n} motes`; }
+  hudLine() { return `cast feel: ${this.msAvg.toFixed(2)} ms (visuals ${this.vis.ms.toFixed(2)}) · ${this.vis.live} spell parts`; }
 }
