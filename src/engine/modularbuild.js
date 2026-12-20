@@ -494,7 +494,7 @@ export function installModular(d) {
     const T = TIER[M.tier];
     el.innerHTML = '<div style="opacity:0.7;margin-bottom:3px">Tier · snaps to sockets; R frees it</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:3px">'
-      + TIERS.map((t) => `<button data-tier="${t.id}" title="${t.name}: stands ${Math.floor(1 / t.vert)} walls high, reaches ${Math.max(0, Math.floor((1 - 2 * t.vert) / t.span))} bays past a wall" style="font-size:10.5px;padding:2px 6px${t.id === M.tier ? ';outline:1px solid #c8924a' : ''}">${t.short}</button>`).join('')
+      + TIERS.map((t) => `<button data-tier="${t.id}" title="${t.name}: stands ${Math.ceil(1 / t.vert - 1e-9) - 1} walls high, reaches ${Math.max(0, Math.floor((1 - 2 * t.vert) / t.span))} bays past a wall" style="font-size:10.5px;padding:2px 6px${t.id === M.tier ? ';outline:1px solid #c8924a' : ''}">${t.short}</button>`).join('')
       + '</div>'
       + `<div id="modStatus" style="margin-top:4px;opacity:0.85;min-height:14px">${lastLine || T.name}</div>`
       + '<button id="modUpgrade" style="margin-top:3px;font-size:10.5px;padding:2px 6px" title="The piece under the crosshair goes up one tier (Survival: pays the difference)">Upgrade aimed piece</button>';
