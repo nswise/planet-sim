@@ -67,6 +67,7 @@ const NEAR_ROOM_M = 45;     // a room's creatures come in this close (the walk's
 const GONE_M = 85;          // and go beyond this
 const DISCOVER_M = 60;      // slice2common.md: 'discovered' within 60 m of the entrance
 const SPAWN_DELAY_S = 3;    // after carving, before anything walks the new floors
+const MAX_LIVE = 8;         // dungeon creatures awake at once (the boss and what it calls aside)
 const HOSTILE_M = 9;        // dungeon creatures turn on you this close (Survival)
 const HEART_KG = 3.2;       // the Keystone's heart (game figure: a fist of orichalcum-cored stone)
 const HEART_HEARD = 120;    // what taking it adds to the Heard meter (to The Hum: heard.js stages)
@@ -297,6 +298,7 @@ export function installDungeons(d) {
     return n;
   }
   function carve(S) {
+    const c0 = Date.now();
     const boxes = S.boxesOf(opened(S));
     let maxSize = 0;
     boxes.forEach((b, k) => {
@@ -311,6 +313,7 @@ export function installDungeons(d) {
     }
     S.remeshed = remeshIn(worldBox(S, S.bounds), 2 * maxSize + 0.01);
     S.carved = true; S.carveT = now(); S.ops = boxes.length;
+    S.carveMs = Date.now() - c0;
   }
   // one more op later (a door opened): after every op of this dungeon, before the player's digs
   function pushLate(S, b) {
@@ -357,6 +360,7 @@ export function installDungeons(d) {
     return { x: (b.x0 + b.x1) / 2 + 0.6, z: (b.z0 + b.z1) / 2 + 0.6, side: 'z1' };
   }
   function build(S) {
+    const b0 = Date.now();
     const M = mats(), L = S.L, st = DM.STYLE[L.style], founder = L.style === 'founder';
     const g = new THREE.Group(); g.name = `dungeon-${S.id}`;
     g.matrixAutoUpdate = true;
@@ -624,6 +628,7 @@ export function installDungeons(d) {
     for (const it of items) { const p = S.w(it.lp[0], it.lp[1], it.lp[2]); it.pos = new THREE.Vector3(p[0], p[1], p[2]); }
     refreshItems(S);
     S.builtAt = now();
+    S.buildMs = Date.now() - b0;
   }
   function buildMechanism(S, g, bins, items, r, b) {
     const M = mats(), fy = b.y0, cx = r.x, cz = r.z;
@@ -956,11 +961,22 @@ export function installDungeons(d) {
     const ready = now() - S.carveT > SPAWN_DELAY_S * 1000;
     // come in as you near a room (only while you are in the dungeon or at its door)
     if (ready && (D.inside === S || S.nearMouth)) {
+      // the rooms of your own level near you (and anything right above or below), nearest first, a few at a time
+      let live = 0;
+      for (const a of S.agents.values()) if (!a.dead && !a.dg.boss && !a.dg.summoned) live++;
+      const pl = DM.toLocal(S.o, S.f, [pos.x, pos.y, pos.z]);
+      const cand = [];
       for (const sp of S.spawns) {
         if (S.agents.has(sp.id) || st.killed.includes(sp.id) || (sp.boss && st.boss)) continue;
-        const c = roomCentreW(S, S.L.rooms[sp.room]);
-        const dd = Math.hypot(c[0] - pos.x, c[1] - pos.y, c[2] - pos.z);
-        if (dd < (sp.boss ? 26 : NEAR_ROOM_M)) spawnOne(S, sp);
+        const r = S.L.rooms[sp.room], fy = DM.floorY(S.y0, r.level);
+        const dh = Math.hypot(r.x - pl[0], r.z - pl[2]), dv = Math.abs(fy + DM.EYE - pl[1]);
+        const dd = Math.hypot(dh, dv);
+        if (sp.boss ? dd < 26 : (dd < NEAR_ROOM_M && (dv < DM.LEVEL * 0.6 || dd < 18))) cand.push([sp, dd]);
+      }
+      cand.sort((a, b) => a[1] - b[1]);
+      for (const [sp] of cand) {
+        if (!sp.boss && live >= MAX_LIVE) continue;
+        if (spawnOne(S, sp) && !sp.boss) live++;
       }
     }
     // go when you are far, or leave
@@ -1189,7 +1205,13 @@ export function installDungeons(d) {
       // a lift ride
       if (D.teleport) {
         D.teleport.t -= dt;
-        if (D.teleport.t <= 0) { const p = D.teleport.to; pos.set(p[0], p[1], p[2]); D.teleport = null; }
+        if (D.teleport.t <= 0) {
+          const p = D.teleport.to; pos.set(p[0], p[1], p[2]); D.teleport = null;
+          // the walk casts its rays at the chunks where they were drawn last: move them now,
+          // so the next frame finds the floor here instead of falling back to the surface
+          if (terrain.shown) for (const n of terrain.shown) if (n.group) n.group.position.set(n.ox - p[0], n.oy - p[1], n.oz - p[2]);
+          if (terrain.root && terrain.root.updateMatrixWorld) terrain.root.updateMatrixWorld(true);
+        }
       }
       // 4 Hz: inside, events, creatures, traps, what E would work on
       slowT -= dt;
@@ -1276,6 +1298,8 @@ export function installDungeons(d) {
     perf: () => ({ ms: +D.perfMs.toFixed(3), carved: D.list.filter((S) => S.carved).length, built: D.list.filter((S) => S.group).length, agents: D.list.reduce((s, S) => s + S.agents.size, 0), errors: D.errors }),
     // debugging and the smoke run
     _D: D,
+    _open: (id, e) => { const S = D.byId.get(id); return S ? openDoor(S, e, 'key') : false; },
+    _interact: (id, kind) => { const S = D.byId.get(id); const it = S && S.items.find((x) => x.kind === kind); return it ? interact(S, it) : false; },
     goTo: (id) => { const S = D.byId.get(id); if (!S || !D.pos) return false; const p = S.w(S.ramp.mouth[0], S.ramp.mouth[1] + DM.EYE + 0.3, S.ramp.mouth[2]); D.pos.set(p[0], p[1], p[2]); return true; },
     resetPlanet: () => { for (const S of D.list) { despawnAll(S, true); unbuild(S); if (S.spire) scene.remove(S.spire); } save.reset(); save.save(); D.fp = null; },
   };

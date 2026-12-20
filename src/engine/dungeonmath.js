@@ -104,7 +104,7 @@ export const TEMPLATES = {
   crossing:       { w: 5, d: 5, h: 3.8, spine: true, style: 'founder' },
   pillared:       { w: 10, d: 10, h: 5, pillars: [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]], pr: 0.45, style: 'founder' },
   crypt:          { w: 7, d: 9, h: 3.6, style: 'founder' },
-  cistern:        { w: 10, d: 10, h: 4.8, basin: { depth: 0.6, inset: 1.4 }, style: 'founder' },
+  cistern:        { w: 10, d: 10, h: 4.8, basin: { depth: 0.5, inset: 1.4 }, style: 'founder' },   // a shin-deep basin: a 0.5 m step, under a person's 0.58 m
   seal:           { w: 8, d: 8, h: 4.5, role: 'seal', style: 'founder' },
   treasury:       { w: 6, d: 6, h: 3.4, style: 'founder' },
   boss:           { w: 20, d: 20, h: 8, cells: [2, 2], pillars: [[-5, -5], [5, -5], [-5, 5], [5, 5], [-5, 0], [5, 0]], pr: 0.7, role: 'boss', style: 'founder' },
@@ -734,7 +734,8 @@ export function route(L, y0, ground, to = null) {
   for (let k = ramp.path.length - 1; k >= 0; k--) pts.push(ramp.path[k]);
   const centre = (r, c) => {
     if (r.tpl === 'stair') return [c[0] * CELL, floorY(y0, c[2]), c[1] * CELL];
-    return [r.x, floorY(y0, r.level), r.z];
+    const t = TEMPLATES[r.tpl];
+    return [r.x, floorY(y0, r.level) - (t.basin ? t.basin.depth : 0), r.z];
   };
   pts.push(centre(L.rooms[0], [0, 0, 0]));
   for (const { from, e } of chain) {
