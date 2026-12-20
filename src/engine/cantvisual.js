@@ -283,7 +283,7 @@ export class CantVisuals {
     // light markers: made now, kept for good (the light pool lights the nearest of them)
     this.lightM = {};
     for (const k of LIGHT_KEYS) {
-      const l = new THREE.PointLight(0xffffff, 0, k === 'hand' ? 3.5 : 36, 1.6);
+      const l = new THREE.PointLight(0xffffff, 0, C.lights[k].range, 1.6);
       this.root.add(l); this.lightM[k] = l;
     }
     // the aim preview
@@ -305,7 +305,7 @@ export class CantVisuals {
     for (const r of [this.pRing, this.pRing2, this.pLine]) { r.mesh.renderOrder = 32; this.root.add(r.mesh); }
     this.pCone.renderOrder = 32; this.root.add(this.pCone, this.pDot);
     // the whole-view tint
-    this.tint = null; this.tintOn = false;
+    this.tint = null; this.tintOn = false; this.tintKey = 0;
     if (typeof document !== 'undefined' && document.body && document.createElement) {
       const d = document.createElement('div');
       d.id = 'cantTint';
@@ -450,8 +450,9 @@ export class CantVisuals {
     if (this.tint && this.tint.style) {
       if (sc.k > 0.01) {
         const st = this.tint.style;
-        if (!this.tintOn) {
-          this.tintOn = true; st.display = 'block';
+        const key = sc.invert ? -1 : sc.hex;
+        if (!this.tintOn || key !== this.tintKey) {
+          this.tintOn = true; this.tintKey = key; st.display = 'block';
           st.mixBlendMode = sc.invert ? 'difference' : 'screen';
           st.background = sc.invert ? '#fff' : '#' + sc.hex.toString(16).padStart(6, '0');
         }

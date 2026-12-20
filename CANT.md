@@ -392,7 +392,7 @@ At cast time (no per-frame scans), every creature and person in the living world
 
 # **10\. How casting feels now (aim, look, sound)**
 
-Code: `src/engine/cantcast.js` (aim and the casting flow), `cantaim.js` (pure aim maths and the look/sound tables, `tests/cantfeel.test.mjs`), `cantvisual.js` (pooled three.js effects), `cantsound.js` (WebAudio synthesis), `cantparticles.js` (the particle pool). `cantfx.js` still decides what a Verse does; costs, the Heard meter, Audibility and strength are unchanged.
+Code: `src/engine/cantcast.js` (aim and the casting flow), `cantaim.js` (pure aim maths and the kind tables, `tests/cantfeel.test.mjs`), `spellstyle.js` (who a Verse looks and sounds like: each Voice's palette, glyph, motion and timbre), `spellcore.js` (what every cast draws, pure), `spellpools.js` (ground marks and trails), `spellatlas.js` (the sprite atlas), `cantparticles.js` (the particle pool), `cantvisual.js` (puts it all on the GPU), `cantsound.js` (WebAudio synthesis). Tests: `tests/spellfx.test.mjs`. `cantfx.js` still decides what a Verse does; costs, the Heard meter, Audibility and strength are unchanged.
 
 ## The casting flow (no new key)
 
@@ -423,7 +423,7 @@ The view ray is tested against the ground every frame with a ray-march of the he
 
 The ring's radius is the radius the effect actually uses. These are the very numbers `cantfx.js` passes to the terrain, fire and creatures, via `verseRadius`/`effectRadius`, including the Verse's present strength. A thin Gloam well shrinks the ring before you speak, and the ready line says *thin Gloam 60 %* or *the Gloam well is dry: 20 %*.
 
-**Effects land where the preview showed.** Area and line Verses send a streak from the hand to the point (at 55 m/s, at most 0.45 s). A BOLT flies the arc it showed: 38 m/s, a strong sling cast (sling stones leave at about 30-45 m/s), doubled by SWIFT, falling under the moon's 7.8 m/s² (`physics.js gravityAt`). It changes the world where it comes down. Pushes run down the cone at once. Star-Call's star falls out of the sky for 0.9 s. The Verse is paid when spoken and the world changes when it arrives.
+**Effects land where the preview showed.** Area and line Verses send a streak from the hand to the point at the speed of their Voice (Ithrax's lance 70 m/s, Oumbra 48, Founder 44, the Unnamed 38, Saal's heavy streak 30; SWIFT ×1.5), never under 0.12 s or over 0.6 s, so the flight reads. A BOLT flies the arc it showed: 38 m/s, a strong sling cast (sling stones leave at about 30-45 m/s), doubled by SWIFT, falling under the moon's 7.8 m/s² (`physics.js gravityAt`). It changes the world where it comes down. Pushes run down the cone at once. Star-Call's star falls out of the sky for 0.9 s. The Verse is paid when spoken and the world changes when it arrives.
 
 ## What changed in what Verses do (aim and bugs, not rules)
 
@@ -432,34 +432,66 @@ The ring's radius is the radius the effect actually uses. These are the very num
 - **HUSH EMBER and Ash-Quench put fires out.** They called `fire.extinguishNear`, which does not exist, so they did nothing. Now burning cells within the radius are soaked, the way rain does it in `fire.js`. If they had only just caught, they are left scorched instead of burnt. Fire on its way into the radius is stopped.
 - **WAKE EMBER** lights the exact point or trunk you aim at, through the fire system's own `ignite`. **WAKE LIGHT** (not SELF) hangs its witchlight where you aimed. **STORM** brings its bolt down at the aimed point, using the fire system's own strike: it hits the tallest fuel near the point, and only now and then starts a fire.
 
-## The look of each kind
+## The look of each kind (SPELL LOOKS, slice 1)
 
-Every kind has its own visual language in the Voices' palette (section 1). It is built from two pooled particle systems (additive glow, and dust that blends normally), pooled rings, domes, seal glyphs, ground cracks and the Choir's tear. There is one shared flash light. It is created at the first cast that needs it and never removed, so materials recompile once, not at every cast. The old orbs added a light each.
+**Every Verse wears its Voice.** The kind of effect decides the *shape*; the Voice decides the colour, the glyph, the motion and the sound. A SOFT seal turns any Verse into Founder work, and wards are always Founder work (a ward is a seal).
 
-| Kind | Look |
+| Voice | Colours | Glyph | Motion |
+| :---- | :---- | :---- | :---- |
+| Ithrax, the Eye | pale blue-white, cold | an almond eye in a ring | thin, quick lines (sparks stretched long), a ring running out, the Eye opening on the ground |
+| Oumbra, the Hollow Mother | violet with a sick green | branching like lightning | crawling motes that wander outward, a twitching streak, branching fire on the ground |
+| Saal, the Drowned Bell | deep teal and bronze | three rings | slow and heavy: a streak that eases in, slow rings rolling out through the ground one after another |
+| The Unnamed | a dark core with magenta and cyan edges | a jagged rip | wrong: colours split into twins, everything flickers, a dark knot that should not be there, the view inverts for a blink |
+| Founder Seals | warm red-gold | a nail through a ring, twelve ticks, two squares | crisp sparks and a seal pressed into the ground |
+
+| Kind | Shape |
 | :---- | :---- |
-| Push | hard shock ring, sparks thrown out along the aim, dust kicked up along the cone |
-| Pull | violet streaks converging on the pull's centre (on you, for a cone) |
-| Fire | embers rising, a pale heat shimmer, smoke; the real fire starts |
-| Quench | cold mist spreading low, steam rising |
-| Light | soft bloom and slow sparkles round the witchlight orb |
-| Veil / Hush | dark motes swirling inward, a translucent dome |
-| Stone | rock chips thrown, dust boiling up, a crack decal left on the ground |
-| Water / Ice | pale shards and a frost ring |
-| Wind | pale streaks spiralling up round you |
-| Bell | rings rolling out through the ground, dust jumping |
-| Sight | one wide violet sweep, motes rising where it passes |
-| Storm | a lightning ribbon from the sky, flash, shock ring |
-| Ward (Founder) | red-gold sparks, a turning Founder seal on the ground, a dome |
-| The Unnamed | magenta threads and smoke drawn into the centre, the Choir's tear |
-| Star-Call | a falling star, a double shock ring, a crater crack, a big flash |
-| **Any Vulgar Verse** | adds the Choir's violet tear (a flickering rip in the air) leaking violet sparks |
+| Push | two shock rings running out on the ground, a flash, sparks thrown along the aim, dust kicked up along the cone |
+| Pull | a ring closing in, streaks converging on the pull's centre (on you, for a cone), dust dragged along |
+| Fire | embers rising and shrinking, flame tongues, smoke, a pale heat shimmer, a scorch left on the ground |
+| Quench | cold mist spreading low, steam rising, rime on the ground |
+| Light | a bloom and the Voice's glyph opening round the witchlight orb, motes circling it |
+| Veil / Hush | dark smoke and motes swirling inward, a closing ring, a dome |
+| Stone | rock chips thrown spinning and falling back, dust boiling up, a crack decal left on the ground |
+| Water / Ice | ice shards thrown, cold mist, a frost ring and rime |
+| Wind | pale streaks spiralling up round the centre |
+| Bell | rings rolling out through the ground (three for Saal), dust jumping, a faint crack |
+| Sight | the Eye opening on the ground, a slow second ring, motes rising |
+| Storm | branching lightning from 70 m up (a core and a glow that flicker out), a flash, a scorch |
+| Ward | Founder sparks, a turning Founder seal and a counter-turning rune on the ground, a banded dome |
+| The Unnamed (beast) | shards drawn into the centre, dark smoke, the Choir's tear |
+| Star-Call | a star falling out of the sky with a long trail, two shock rings, a crater crack and scorch, a big flash and a brief whitening of the view |
+| **Any Vulgar Verse** | the Choir's violet tear (a flickering rip in the air) leaking violet shards, and a blink of inversion when close |
 
-The Marks scale it. WIDE is larger (ring ×1.6, ×1.3 particles). SWIFT is faster (×1.7 speed, ×0.7 life). DEEP is denser (+45 % particles per extra tier). SOFT is muted (×0.45 opacity, colours pulled to Founder gold, no flash, a seal glyph). A thin Verse is thinner. Speaking shows a glowing hand and rune while the Verse is readied, and a burst from the hand on release.
+The Marks scale it. WIDE is larger (ring ×1.6, ×1.3 particles, wider trails). SWIFT is faster (×1.7 speed, ×0.7 life, a ×1.5 quicker flight). DEEP is denser (+45 % particles per extra tier). SOFT is muted (×0.45 opacity, Founder gold, no flash, a seal glyph). A thin Verse is thinner and fainter.
+
+**Casting.** A readied Verse shows the hand glowing in its Voice's colour, the Cant's rune turning in it and the Voice's own glyph turning the other way inside, with motes curling off the fingers; the crosshair and preview take the same colour. Speaking bursts sparks from the fingers along the aim, flashes the Voice's glyph open, and sends a glowing head with a ribbon trail to the target.
+
+**How it is built** (`spellcore.js`, drawn by `cantvisual.js`). Everything comes from parts made once at start; a cast never makes a material, a light, a mesh or a texture, and nothing grows however much you cast:
+- **One sprite atlas**: 16 shapes drawn procedurally at start into one 1024 px canvas (spark, ember, mote, smoke, ring, rune, shard, the five Voice glyphs, scorch, crack, frost, glow). No image files.
+- **Glow particles**: 2,048 instanced quads, additive, one draw call, with the 48 flares (the hand, orbs, flying heads, blooms, the tear) in the same buffers. Each particle has a sprite, a size and a colour at birth and at death, a spin, a stretch along its motion and a flicker.
+- **Smoke particles**: 1,024 instanced quads, alpha-blended, one draw call (dust, smoke, mist, rock chips, the Unnamed's dark).
+- **Ground marks**: 48 glowing (rings, ripples, glyphs) and 24 dark (scorch, crack, frost), two draw calls, each fading in its own time (a crack stays 20 s, a star's crater 40 s).
+- **Trails**: 12 ribbons of 32 points, one draw call, for whatever flies and for lightning.
+- **Domes** (3), and three **light markers** (the impact flash, the newest witchlight, the readied hand) that the light pool (`lightpool.js`) copies into its fixed lights. No light is ever added or removed.
+- **The view tint** for storms, stars and the Unnamed is a page layer, not a draw.
+- **Shaders are compiled at load** (`renderer.compile`), and the atlas is uploaded then too, so the first cast does not stall.
+
+What it replaced (audit of the feel-pass version): one round soft dot for every particle (two `THREE.Points`), plus 47 separately pooled meshes and sprites, each with its own material (10 rings, 3 domes, 3 seals, 4 cracks, 3 tears, 4 blooms, 4 heads, 6 orbs of two sprites each, 2 lightning ribbons, the hand and its rune), each its own draw call while alive: 49 materials in all, now 13 (with the aim preview's five). Every impact allocated vectors, closures and list entries, each strike new arrays, and every frame filtered the orb list (an allocation and a search per frame). No shader was compiled before the first cast, and the shared light was made at the first flash, so the first cast hitched.
 
 ## The sound of each kind
 
-Each kind has a cast, travel and impact sound, synthesised on the soundscape's own WebAudio context with no files: thumps, filtered noise sweeps, tones, crackles, and struck-bell partials (1 : 2.76 : 5.40). Loudness follows the Verse's own loudness, its Audibility before the place's exposure, the number the body cost uses. A SOFT-sealed Verse is at ×0.35 and muffled. A **Vulgar** Verse sounds wrong: its tones go 38 cents flat, and a layer of detuned saws through a 37 Hz ring modulator slides down a fourth and cuts off instead of fading. The louder the Verse, the more of that layer you hear. Everything goes through the master gain, so U mutes it. The Voice chime (`playCantVoice`) still plays when you speak.
+Each cast has three layers, synthesised on the soundscape's own WebAudio context with no files: **cast** at the hand, **travel** following what flies, **impact** where it lands. The kind gives the body of the sound (thumps, filtered noise sweeps, crackles, struck-bell partials 1 : 2.76 : 5.40 : 8.93); the **Voice** adds its timbre:
+
+| Voice | Timbre |
+| :---- | :---- |
+| Ithrax | *glass*: two sines 4.5 Hz apart, the cold beating of a wet rim, high |
+| Oumbra | *growl*: a saw rising a fifth through a band-pass that opens like a throat, with ozone crackle |
+| Saal | *hum*: a sub-bass sine and its octave ("bone hum") under a low struck bell, with a deep room tail |
+| The Unnamed | *whisper*: noise through two sliding vocal formants (F1 500→800 Hz, F2 2400→1100 Hz), stuttering, and a reversed swell that stops dead |
+| Founder | *chime*: short, bright inharmonic metal partials, a struck bar |
+
+The readied Verse holds a quiet hum in its Voice's pitch (Ithrax a beating high tone, Oumbra a low filtered saw, Saal a 55 Hz sine, the Unnamed a shuddering one, Founder a soft triangle). Every sound is **placed in the world** with a panner in the listener's frame (updated each frame), so it comes from where the spell is, and fades with distance (inverse law from 4 m); a flight's sound moves with it. A shared synthetic room (one convolver, made at the first cast) gives each Voice its own amount of tail (Saal most). Loudness follows the Verse's own loudness, its Audibility before the place's exposure, the number the body cost uses. A SOFT-sealed Verse is at ×0.35 and muffled. A **Vulgar** Verse sounds wrong: its tones go 38 cents flat, and a layer of detuned saws through a 37 Hz ring modulator slides down a fourth and cuts off instead of fading. Everything goes through the master gain, so U mutes it. The Voice chime (`playCantVoice`) still plays when you speak.
 
 ## Feedback
 
@@ -469,6 +501,6 @@ Each kind has a cast, travel and impact sound, synthesised on the soundscape's o
 
 ## Cost
 
-Measured in node with the real modules, with no GPU. Aiming costs 0.04-0.11 ms a frame with the real height function. Six Star-Call-sized impacts alive at once (about 470 particles) cost about 0.12 ms a frame on average and 0.45 ms at worst. Stepping 2,300 particles takes well under 1 ms (`tests/cantfeel.test.mjs`). `window.__castFeel.hudLine()` gives the live cost in the browser.
+Measured in node with the real modules, with no GPU. Aiming costs 0.04-0.11 ms a frame with the real height function. The spell parts: three casts alive (about 350 parts) step in about 0.08 ms a frame; both particle pools full with every mark and trail alive (about 3,200 parts) in about 0.22 ms. One impact spawns 60-300 parts (a Vulgar Star-Call is the worst) in under 0.1 ms. Drawing is at most five draw calls for all spell effects (plus a dome while a ward or veil stands, and the aim preview while aiming); uploads cover only the live part of each buffer. `window.__castFeel.hudLine()` gives the live cost in the browser; it is counted in F3's *cant* line.
 
-**Not seen on screen yet**: all of this was built and tested without a browser. Colours, sizes, the hand's position, sound levels and the kick strength may want tuning by eye and ear. BOLT flights have gravity but no wind drift yet.
+**Not seen on screen yet**: all of this was built and tested without a browser or GPU. Colours, sizes, the atlas shapes, the hand's position, sound levels, the room's tail and the kick strength may want tuning by eye and ear. Heat haze is faked with pale shimmer puffs, not a real distortion. BOLT flights have gravity but no wind drift yet.
