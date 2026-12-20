@@ -231,6 +231,37 @@ The knife and the cloak are kit (`digrates.js HUNT_GEAR`, in `EQUIPMENT`, not in
 - main.js: one import and one install line, marked `CREATURES hook`; no frame line.
 - Debug: `__creatures` (`perf()`, `ledger`, `minds`).
 
+## 5b. The real ground (COMBAT, slice 1: `creatureground.js`)
+
+Creatures used to stand on the analytic height map, which ignores every dig,
+mound and building: they walked over dug holes as if the ground were still
+there. Now walkers (land animals, people, monsters, horrors; not birds or fish)
+stand on the same ground meshes the player walks on:
+
+- **The floor**: a ray straight down through the near ground chunks (the
+  player's bucketed raycaster, walkcast.js `WalkRay`, its own instance) from
+  just above the highest ledge the creature could step onto, plus placed
+  structures (worldobjects.js colliders: a walkable top within the step carries
+  it, anything else is a wall). Where no near chunk covers the spot it falls
+  back to the height map.
+- **Steps and pits**: each species has a step (combatmath.js `BODIES`: a wolf
+  0.6 m, people 0.55-0.6 m, an orc 0.8 m, a stag 0.9 m, a troll 1.2 m, horrors
+  up to 1.5 m). A ledge higher than its step, or a ground face steeper than the
+  player may walk (~56 deg), is a wall: it turns away. A creature walking off
+  an edge, or standing where a hole is dug, **falls** under the moon's gravity
+  (physics.js `gravityAt`) and lands; past 6 m/s at landing (~2.3 m of fall)
+  the fall hurts it (½ M (v² − 6²)). A pit deeper than its step holds it, so
+  pit traps work.
+- **Knockback** from blows and Verses: a skid across the ground, slowed by
+  friction (0.75 g) and stopped by walls; a shove with an upward part throws
+  it into the air.
+- **Giving way**: a creature stops at both bodies' radii from you and is pushed
+  out if you walk into it.
+- **Cost by rate**: within 45 m of you a creature looks at the ground every
+  5 cm it moves (and every 0.3 s standing, to notice a hole dug under it); out
+  to 100 m every 12 cm (every second standing); beyond, the height map. While
+  you fly high, creatures use the height map as before.
+
 ## 6. Cost
 
 Measured in node (`tests/creatures3.test.mjs`): all the minds for 30 creatures
@@ -248,3 +279,8 @@ measured in a browser; not seen on screen** (no browser here).
 - Meat in the pack does not spoil (carcasses do).
 - No stag alarm sound (no sample exists): the herd's flight is the signal.
 - People and monsters do no harm and cannot be harmed; factions are step 4 (now FACTIONS.md).
+  (Since step 4 and weapons they can; COMBAT slice 1 shows every hit, WEAPONS.md.)
+- The real ground (5b) is not seen on screen. A body that slips a few cm into a
+  wall between two looks may stand there a moment before it steps back out.
+  Creatures have no horizontal collision with rock walls beyond the floor test
+  (their bodies can brush into a cliff face by their radius).

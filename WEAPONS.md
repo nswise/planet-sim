@@ -139,62 +139,108 @@ The share of a creature's life one hit takes:
     harm = J x edge x sharpness x armour x land / killJ
 
 `land` is how squarely it lands: 0.6-1 for a melee blow, 0.7-1 for an arrow, 1
-for stones. A blow reaches the nearest creature whose body column (the hunting
-loop's heights and radii: people 1.8 m, wolves 0.85 m...; birds and fish around
-their centre) passes within 0.35 m of the line from your eye along your view,
-out to the weapon's reach plus the creature's radius. Look down to hit a wolf.
-An arrow tests its path each frame against every body, as stones do. Stones and
-boulders thrown or rolled (T, P) now go through the same scoring (blunt, their
-full energy), so the hunting loop's numbers are unchanged for animals and people
-can be hurt by stones too.
+for stones.
 
-## Creatures that fight
+### What a blow meets (COMBAT, slice 1: combatmath.js)
 
-Every creature now has health (`agent.hp`, 1 down to 0) from its species and size.
+Each species has a **hit volume**: one or two capsules laid out like its drawn
+model (a wolf is a 1 m trunk at shoulder height plus a head forward; a stag a
+trunk and a neck; people an upright capsule of their height; a spider a body
+and a leg span; a mi-go a body and its wings), sized from the GLB models
+themselves (`node tools/combat/measure-creatures.mjs` skins each model in its
+rest pose and prints its bounds: wolf 0.95 x 0.38 x 1.97 m, stag 1.89 m, troll
+2.68 m, star-spawn 3.44 m...). Capsules follow the creature's heading and scale.
 
-**Hit reactions** use the step-3 minds (awareness, threat, the forced moods):
+- **Melee**: the view from your eye is tested against those capsules. A body
+  counts if its skin is within the weapon's reach plus the creature's radius
+  (plus 0.2-0.35 m of slack: a swing sweeps an arc) along the view, or its
+  axis is within that across the ground (you stoop into a blow at a low
+  body). Nothing under the crosshair: a swing still catches a body within
+  28 deg of it (a fist 22, a thrust 10). The body under the crosshair **at the
+  click** is remembered, and if the target has moved on during the wind-up it
+  is still struck when the blow lands while within reach + 0.6 m and 55 deg of
+  your view. A blow that meets nothing makes a swish.
+- **Arrows and sling stones** are swept along their path each frame against
+  the capsules; thrown stones and boulders too (they used to be tested at one
+  point per frame, so a 30 m/s stone could pass through a wolf between frames).
 
-- **People** struck run (back off) and **cry out**: everyone within 60 m becomes
-  aware of you. In Survival the armed ones (wardens, scouts, dwarves, elves)
-  turn on you for 90 s, the one you struck too while it has more than a third of
-  its life; the unarmed flee (12-15 s). Badly hurt, even a warden runs. In
-  Creative they only flee.
-- **Monsters** fight back (Survival) for 60 s; goblins and spiders run when
-  below half their life. Unprovoked, in Survival, a monster that is threatening
-  you attacks once you come within 5 m, and goblins and spiders on the hunt at
-  night attack within 12 m.
-- **Wolves** fight back only when bold (a pack, the night: creaturemind.js
-  `wolfBoldness`) and above 40 % of their life; otherwise they run. They keep
-  their hit-and-run: after a bite, 4 s of retreat.
-- **Deer, ravens, fish** run, and limp below half their life (as before).
-- **Horrors**: see the horror rule. Struck, they stagger (1.2 s for a mundane
-  blow, 0.6 s for a bane one), then come on. In Survival a horror the Choir has
-  drawn to you (Heard stage 2 and up) attacks within 6 m. **The Choir Stalker still
-  freezes while you watch it**, even when hostile. Badly hurt by a bane weapon,
-  a horror flees.
+### Why hits missed before (the owner's "mobs can't be hit")
 
-Hostility lapses when you get more than 90 m away.
+Measured on the old code (old weaponmath.js against the measured models):
+1. **Timing**: the target was looked up when the blow landed, after the wind-up
+   (0.15-0.7 s). A wolf attacking comes in at 7.4 m/s, bites from 2.2 m and runs
+   at once (hit and run), so by the time the blow landed it was 2-4 m away.
+2. **Shapes**: every creature was a vertical column at its feet. Upright people
+   were fine, but a wolf or stag facing you (the attacking case) is a 2 m long
+   body: aimed at a head-on wolf's head 2.5 m away, the old test hit 0% (knife)
+   and 50% (fists) of aims on the drawn body; now 89% and 84% (the rest are aims
+   at its rump, beyond reach).
+3. **Stones** were tested at one point per frame (see above).
+4. **Nothing showed**: a hit only changed a small line of HUD text. The creature
+   did not flinch, bleed, stagger or move, so a hit looked like a miss.
+5. Creatures did not give way to you and could stand inside you (out of the
+   view's reach); they now stop at both bodies' radii.
 
-**Their blows** (Survival only; Creative: nothing hurts you): a creature in
-attack mode closes to bite range (2.2 m) and strikes every 2.5 s
-(creaturemind.js's wolf attack, now for every kind), taking Health:
+### What a hit shows (combat.js, combatfx.js, combatsound.js)
 
-| Attacker | Health | | Attacker | Health |
-| --- | --- | --- | --- | --- |
-| Wolf | 9-15 (unchanged) | | Warden | 10-16 |
-| Goblin | 5-9 | | Scout | 8-13 |
-| Orc | 12-20 | | Dwarf | 12-18 |
-| Troll | 22-32 | | Elf | 8-14 |
-| Wight | 10-16, +8 Fatigue (its cold) | | Wayfarer, homesteader, scribe, pathfinder | 3-9 |
-| Giant spider | 8-13, +6 Fatigue | | Choir Stalker | 14-22, +6 Fatigue |
-| Mi-Go | 12-18, +6 Fatigue | | Star-Spawn | 25-35, +10 Fatigue |
-| Shoggoth | 30-40, +12 Fatigue | | | |
+Every hurt (blows, arrows, stones, boulders, fire, falls and the Cant) goes
+through `strike()` and then `onCreatureHurt`, where combat.js shows it:
 
-**Blocking** (right mouse held, the attacker in front of you, within ~73° of
-your view) stops the weapon's block share of the blow: fists 15 %, knife 25 %,
-axes 35-45 %, club and spears 45-50 %, swords 60 %. Bows and slings cannot block.
-**Bracing**: a spear held braced when a creature strikes also drives into it
-with twice a thrust's energy.
+- **Knockback** by the blow's impulse: a blow of energy E from a moving mass m
+  (the weapon plus ~2.5 kg of arm, the "effective mass" of a strike) carries
+  p = sqrt(2 m E); the body moves dv = p / M, times 3 so it reads on screen
+  (`KNOCK.FEEL`), capped at 5 m/s. The same sword cut moves a 40 kg wolf ~2.6 m/s
+  and a 420 kg troll ~0.25 m/s. Arrows and stones give m v.
+- **Flinch**: the body leans away from the blow on a damped spring (bigger
+  harm, bigger lean; heavy bodies sway less), and shakes while it **staggers**
+  (a hit taking over 22% of its life, or a shove over 1.4 m/s: 0.6 s; over 40%:
+  1.1 s; it stands still meanwhile).
+- **Tint**: a 0.14 s flash (red for blood, violet-black for ichor, green for a
+  spider's hemolymph, grey for a wight's ash, brown for splinters).
+- **Burst**: up to 36 particles of the same, thrown along the blow, falling
+  under the moon's gravity and lying a moment where they land (one pooled
+  draw call of 512 particles).
+- **Sound**: a synthesized thump (flesh), a wet low slide (ichor), a dry crack
+  (splinters) or a hiss (ash), quieter with distance; for your own blows a
+  short "damage dealt" tick (two notes on a kill).
+- **HUD**: a hit marker on the crosshair (red on a kill), and the name and a
+  health bar above any hostile or lately struck creature within 32 m in front
+  of you (four at most; styles in world.html's COMBAT block).
+
+**Death**: the body topples away from the killing blow over ~0.6-1.1 s (a rod
+falling from its feet: 1.7 sqrt(h/g)); long bodies (wolves, stags, spiders)
+fall on their side. It lies on the real ground, lifted by its half-width, and
+E still searches it. A horror topples, sinks into the ground over 2.4 s leaking
+ichor, and is gone.
+
+### The Cant on creatures
+
+cantfx.js calls `onCreatures` (combat.js) once a Verse lands. Each clause that
+reaches a creature (combatmath `clauseOnCreatures`, areas: a cone from your
+hand, a spot at the aimed point, a wide area, or around you) acts through the
+same `strike()`:
+
+| Clause | On creatures |
+|---|---|
+| PUSH / WAKE WIND or FORCE | thrown along the aim (the props' law: 4,000 N s x power, dv = J / M, up to 16 m/s), stagger |
+| PULL WIND or FORCE | dragged toward you, no faster than reaches your feet |
+| PUSH / PULL STONE | 250 J blunt and the shove |
+| REND / SEVER STONE | 1,100 J where the ground tears; SHAPE STONE 1,400 J and a throw upward |
+| WAKE / PUSH / SHAPE EMBER | 200 J of fire and **burning**: ~350 J a second for 6 s, it panics and runs, creatures within 10 m flee, bodies pressed against it catch |
+| HUSH / PULL EMBER | puts burning creatures out |
+| STORM | 3,200 J of fire at the bolt, stagger, a short burn |
+| WAKE BELL | everything within 22 m staggers and flees |
+| WAKE / SHAPE LIGHT | horrors only: they stagger |
+| HUSH / SHAPE WATER | the ice plate takes their footing (stagger) |
+| REND / SEVER / PUSH FLESH | 1,300 J cut; HUSH FLESH a 2 s stagger |
+| HUSH BEAST, DREAD or HOLLOW | **hushed** for 8 s: it stands still for up to 4 s; a Heard cantor cannot cast |
+| PUSH / SEVER BEAST or DREAD | they flee (SEVER: 900 J to horrors) |
+| HOLLOW (REND...) | 1,600 J, double on horrors |
+| Idioms | Quarry Blast 1,200 J; Star Call 9,000 J of fire and a throw; Ash Quench puts them out; Glacier Step staggers |
+
+Harm falls to half at the area's edge and scales with the Verse's power. The
+Cant is a bane to horrors (it hurts them fully). Energies are game numbers set
+against the creatures' health (a wolf ~700 J, a person ~800, a troll 5,000).
 
 ## The horror rule
 
@@ -223,7 +269,8 @@ before (creaturehunt.js carcasses, meat and hide). Horrors leave nothing.
 
 `onCreatureHurt` event: `{ agent, id, kind, harm, hpLeft, ordinary (a horror
 struck with mundane stuff), source ('melee' | 'arrow' | 'brace' | 'thrown' |
-'boulder' | 'fire'), weapon (id or null), from {x,y,z}, reaction ('flee' |
+'boulder' | 'fire' | 'fall' | 'cant'), weapon (id or null), from {x,y,z}, blow (the strike's own
+fields: J, p, dv, dir, at), reaction ('flee' |
 'attack' | 'threaten' | 'drawn'), called (people who heard the cry) }`.
 
 `onCreatureKilled` event: `{ agent, id, kind, source, weapon, person (true for
@@ -244,13 +291,32 @@ Also on `window.__weapons` for the console: `strike(agent, {J, edge, mat})`,
   at 10 Hz. Not measured in a browser here (no browser in the build
   environment): please read `__weapons.perf()` on your PC.
 
+- **COMBAT (slice 1)**, measured in node on the game's own frame loop with the
+  real ground meshes (`tools/perf/smoke-combat.mjs`, 8 creatures within 15 m):
+  the creatures' real ground adds **~0.06 ms a frame** to the living world's
+  step (0.46 vs 0.40 ms with it off; 2-6 floor rays a frame); the combat
+  module's own frame (bursts, marker, three health bars) **~5 µs**. In the
+  browser, F3 shows `combat` (reactions, bursts, bars, statuses) and
+  `__combat.perf()` gives `{ ms, groundMs, rays, particles }`; the ground's
+  own share is counted under `creatures` in F3. A hit costs a burst (no
+  allocation), a few audio nodes and a strike.
+- The same smoke run checks, with the real meshes: creatures spawned near you
+  stand on the mesh ground; a 2.2 m pit dug under a wolf drops it 2.20 m and
+  it is still in after 6 s of wandering; a sword cut and a REND STONE show
+  their flinch, knockback and bursts; a killed villager topples and keeps its
+  loot; 0 frame errors.
+
 ## Not done / limits
 
 - Not seen on screen: built and bundled, never run in a browser. The view
   model's placement and the feel of timings need a look.
 - Arrows that miss are lost (no recovery); no feathers or fletching in the recipe.
-- The Cant counts as a bane in the maths (`mat: 'cant'`), but no spell calls
-  `strike()` yet.
+- COMBAT (slice 1) not seen on screen: the flinch, tint, bursts, topple, hit
+  marker, health bars and sounds are built and tested in node only. The tint
+  swaps materials for 0.14 s (twins made once per material): the first hit on
+  each species may cost a shader compile; please watch for a hitch.
+- No animation clips for hits or deaths exist in the models: the flinch is a
+  lean of the whole body, the death a topple of the frozen pose.
 - No line-of-sight test for a blow (a creature behind a thin wall within reach
   can be hit).
 - Every creature's attack reuses the wolf's bite range (2.2 m) and rhythm
