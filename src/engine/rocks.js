@@ -49,6 +49,7 @@ import smoothC from '../../assets/textures/rocks/smooth_c.jpg';
 import smoothN from '../../assets/textures/rocks/smooth_n.jpg';
 import mossC from '../../assets/textures/rocks/moss_c.jpg';
 import mossN from '../../assets/textures/rocks/moss_n.jpg';
+import { nearSig, rebuildDue } from './perfmath.js'; // PERF hook
 
 const ALB = [graniteC, basaltC, sandstoneC, limestoneC, smoothC, mossC];
 const NRM = [graniteN, basaltN, sandstoneN, limestoneN, smoothN, mossN];
@@ -871,8 +872,10 @@ export class Rocks {
     }
     this.time.value = (now / 1000) % 3600;
     const moved = this.anchor.distanceTo(cam);
-    if ((sig !== this.sig || moved > MOVE) && now - this.lastBuild > 120) {
-      this.sig = sig; this.lastBuild = now;
+    // PERF hook (perfmath.js rebuildDue): chunks changing far away wait up to 500 ms (one rebuild for many); near ones, moves and asked-for rebuilds (sig = -1) as before
+    const nsig = nearSig(show, cam, 'rocks', 160);
+    if (rebuildDue({ allChanged: sig !== this.sig, nearChanged: nsig !== this.nsig || this.sig === -1, moved: moved > MOVE, sinceMs: now - this.lastBuild, minMs: 120, farMs: 500 })) {
+      this.sig = sig; this.nsig = nsig; this.lastBuild = now;
       this.rebuild(show, cam);
     }
     this.group.position.set(this.anchor.x - cam.x, this.anchor.y - cam.y, this.anchor.z - cam.z);

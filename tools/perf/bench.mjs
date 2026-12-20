@@ -66,10 +66,40 @@ let meshes = 0, inst = 0, objs = 0;
 scene.traverse((o) => { objs++; if (o.isMesh) meshes++; if (o.isInstancedMesh && o.visible) inst += o.count; });
 console.log('scene objects', objs, 'meshes', meshes, 'instances', inst);
 
-// walk north at 5 m/s, 60 frames a second
+// walk north at 5 m/s, 60 frames a second. From here the engine sees a game clock
+// that advances 16.7 ms a frame (its own gates and speed estimates run in game
+// time); the measurements use the real clock.
+const realNow = performance.now.bind(performance);
+let simT = realNow();
+performance.now = () => simT;
 const N = new THREE.Vector3(0, 1, 0).addScaledVector(U, -U.y).normalize();
 const step = N.clone().multiplyScalar(5 / 60);
-const times = { terrain: 0, walkThree: 0, walkGrid: 0 };
+const times = { terrain: 0, plants: 0, rocks: 0, ribbons: 0, walkThree: 0, walkGrid: 0 };
+for (const k of ['plants', 'rocks', 'ribbons']) {
+  const obj = terrain[k], f = obj.update.bind(obj);
+  obj.update = (...a) => { if (k !== 'ribbons') oldRule(k, a[0], a[1]); const t = realNow(); const r = f(...a); times[k] += realNow() - t; return r; };
+}
+const spikes = {};
+for (const k of ['plants', 'rocks']) {
+  const obj = terrain[k];
+  if (!obj.rebuild) continue;
+  const f = obj.rebuild.bind(obj); spikes[k] = [];
+  obj.rebuild = (...a) => { const t = realNow(); const r = f(...a); spikes[k].push(realNow() - t); return r; };
+}
+const perFrame = [];
+// how often the old rule (any change of the shown chunks, at most every 60 ms for plants and
+// 120 ms for rocks, or a move of 4.5 / 6 m) would have rebuilt, for comparison
+const oldGate = { plants: { sig: -2, last: -1e9, ax: 0, ay: 0, az: 0, n: 0, gap: 60, move: 4.5 }, rocks: { sig: -2, last: -1e9, ax: 0, ay: 0, az: 0, n: 0, gap: 120, move: 6 } };
+function oldRule(k, show, cam) {
+  const G = oldGate[k];
+  let sig = 0, cnt = 0;
+  for (const n of show) if (n[k]) { sig = (sig * 31 + n[k].id) % 2147483647; cnt++; }
+  sig = sig * 4096 + cnt;
+  const moved = Math.hypot(cam.x - G.ax, cam.y - G.ay, cam.z - G.az);
+  if ((sig !== G.sig || moved > G.move) && simT - G.last > G.gap) { G.sig = sig; G.last = simT; G.ax = cam.x; G.ay = cam.y; G.az = cam.z; G.n++; }
+}
+const ARRIVE = +(process.env.ARRIVE || 0.5);   // chunks arriving per frame (6-8 workers at 100-300 ms a chunk: ~0.3-1)
+let arriveAcc = 0;
 const FR = +(process.env.FRAMES || 1000);
 const ray = new THREE.Raycaster(), wr = new WalkRay(), o = new THREE.Vector3(), d = new THREE.Vector3();
 let agree = 0, cmp = 0, worst = 0, gridFirst = 0;
@@ -86,10 +116,13 @@ const rays = (u, RC) => {
 for (let i = 0; i < FR; i++) {
   pos.add(step);
   const u = pos.clone().normalize();
-  let a = performance.now();
+  simT += 1000 / 60;
+  let a = realNow();
   terrain.update(pos, ++frame);
-  times.terrain += performance.now() - a;
+  times.terrain += realNow() - a; perFrame.push(realNow() - a);
+  a = realNow();
   scene.updateMatrixWorld();
+  times.matrices = (times.matrices || 0) + realNow() - a;
   near = [];
   for (const n of terrain.shown) {
     if (n.l > NEAR_LEVEL || !n.group || !n.group.visible) continue;
@@ -97,19 +130,22 @@ for (let i = 0; i < FR; i++) {
     if (g.x > 4 || g.x + s < -4 || g.y > 4 || g.y + s < -4 || g.z > 4 || g.z + s < -4) continue;
     for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) near.push(c);
   }
-  a = performance.now();
+  a = realNow();
   const A = rays(u, ray);
-  times.walkThree += performance.now() - a;
-  a = performance.now();
+  times.walkThree += realNow() - a;
+  a = realNow();
   const B = rays(u, wr);
-  const tg = performance.now() - a;
+  const tg = realNow() - a;
   times.walkGrid += tg;
   if (i < 3) gridFirst += tg;
   for (let k = 0; k < 4; k++) { cmp++; const e = Math.abs(A.out[k] - B.out[k]); if (e < 1e-3) agree++; else worst = Math.max(worst, e); }
   if (A.nrm && B.nrm && A.nrm.angleTo(B.nrm) > 1e-3) worst = Math.max(worst, 99);
-  pump(2);   // a few chunks arrive each frame, as from the workers
+  arriveAcc += ARRIVE; const nA = Math.floor(arriveAcc); arriveAcc -= nA; if (nA) pump(nA);   // chunks arrive as from the workers
 }
-for (const k in times) console.log(k.padEnd(10), (times[k] / FR).toFixed(3), 'ms/frame');
+for (const k in spikes) { const v = spikes[k].slice().sort((x, y) => x - y); if (v.length) console.log(k, 'rebuilds:', v.length, 'in', FR, 'frames (the old rule:', oldGate[k].n, '); median', v[v.length >> 1].toFixed(2), 'ms, worst', v[v.length - 1].toFixed(2), 'ms'); }
+{ const v = perFrame.slice().sort((x, y) => x - y); console.log('terrain.update per frame: median', v[v.length >> 1].toFixed(2), 'ms, 95th', v[Math.floor(v.length * 0.95)].toFixed(2), 'ms, worst', v[v.length - 1].toFixed(2), 'ms'); }
+console.log('octree walks', terrain.walks, 'frames without a walk', terrain.lazyFrames || 0, '; terrain root groups', terrain.root.children.length, 'shown', terrain.shown.length, 'nodes', terrain.nodes.size);
+for (const k in times) console.log(k.padEnd(10), (times[k] / FR).toFixed(3), 'ms/frame', ['plants', 'rocks', 'ribbons'].includes(k) ? '(part of terrain)' : '');
 console.log('rays agreeing (three vs grid)', agree, '/', cmp, 'worst difference', worst.toFixed(4), 'm; grid build in the first 3 frames', gridFirst.toFixed(1), 'ms');
 console.log('chunks taken in while walking', arrived, 'at', (arriveMs / Math.max(1, arrived)).toFixed(2), 'ms each; near walk meshes', near.length);
 process.exit(0);

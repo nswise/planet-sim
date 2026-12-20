@@ -187,3 +187,22 @@ test('#lights=, #fps= and #depth= read from the page address', async () => {
   assert.equal(depthModeFrom('#fps=60&depth=log'), 'log');
   assert.equal(fpsCapFrom('#depth=log&fps=72'), 72);
 });
+
+test('plants and rocks: a far chunk change waits, a near one or a move does not', async () => {
+  const { nearSig, rebuildDue } = await import('../src/engine/perfmath.js');
+  const cam = { x: 0, y: 0, z: 0 };
+  const mk = (ox, size, id) => ({ ox, oy: 0, oz: 0, size, plants: { id } });
+  const show = [mk(-8, 16, 1), mk(500, 64, 2), mk(5000, 1024, 3)];
+  const a = nearSig(show, cam, 'plants', 120);
+  show[2].plants.id = 9;                           // far chunk rebuilt: near signature unchanged
+  assert.equal(nearSig(show, cam, 'plants', 120), a);
+  show[0].plants.id = 7;                           // the chunk under the feet: changed
+  assert.notEqual(nearSig(show, cam, 'plants', 120), a);
+  const base = { allChanged: true, nearChanged: false, moved: false, minMs: 60, farMs: 450 };
+  assert.equal(rebuildDue({ ...base, sinceMs: 100 }), false);
+  assert.equal(rebuildDue({ ...base, sinceMs: 500 }), true);
+  assert.equal(rebuildDue({ ...base, nearChanged: true, sinceMs: 70 }), true);
+  assert.equal(rebuildDue({ ...base, moved: true, allChanged: false, sinceMs: 70 }), true);
+  assert.equal(rebuildDue({ ...base, nearChanged: true, sinceMs: 30 }), false);
+  assert.equal(rebuildDue({ ...base, allChanged: false, sinceMs: 5000 }), false);
+});

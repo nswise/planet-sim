@@ -149,3 +149,30 @@ export function pickLights(C, n, k, set) {
   PICK.length = 0;
   return set;
 }
+
+// Plants and rocks (plants.js, rocks.js) rebuild all their instance lists when
+// the shown chunks change. While chunks stream in that was up to 16 rebuilds a
+// second (9 ms each for plants, 7 ms for rocks in node). nearSig is the same
+// kind of signature over the chunks within `radius` m of the camera only, so a
+// change far away can wait a little (rebuildDue), and one nearby cannot.
+// field: 'plants' or 'rocks' (the per-chunk data that carries an id).
+export function nearSig(show, cam, field, radius) {
+  let sig = 0, cnt = 0;
+  for (let i = 0; i < show.length; i++) {
+    const n = show[i], d = n[field];
+    if (!d) continue;
+    const h = n.size * 0.5;
+    const dx = n.ox + h - cam.x, dy = n.oy + h - cam.y, dz = n.oz + h - cam.z;
+    if (Math.sqrt(dx * dx + dy * dy + dz * dz) - h * 1.7321 > radius) continue;
+    sig = (sig * 31 + d.id) % 2147483647; cnt++;
+  }
+  return sig * 4096 + cnt;
+}
+
+// Should the lists be rebuilt now? sinceMs: since the last rebuild.
+//   near change or a move: after minMs (as before); far change only: after farMs.
+export function rebuildDue({ allChanged, nearChanged, moved, sinceMs, minMs, farMs }) {
+  if (sinceMs <= minMs) return false;
+  if (moved || nearChanged) return true;
+  return allChanged && sinceMs > farMs;
+}
