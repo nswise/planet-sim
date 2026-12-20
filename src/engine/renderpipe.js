@@ -23,13 +23,7 @@
 // old way, drawn straight into the canvas.
 
 import * as THREE from 'three';
-
-// What the page asked for: #depth=log forces the old buffer; anything else
-// (default) uses the reversed float buffer when the browser supports it.
-export function depthModeFrom(hash) {
-  const m = /(?:^|[#&?])depth=([a-z]+)/.exec(hash || '');
-  return m && m[1] === 'log' ? 'log' : 'rev';
-}
+export { depthModeFrom, depthStep } from './perfmath.js';
 
 // Does this browser's WebGL2 have EXT_clip_control? (probed on a throwaway
 // canvas before the real renderer exists, so the canvas can skip its own MSAA)
@@ -45,37 +39,8 @@ export function probeClipControl() {
   } catch (e) { return false; }
 }
 
-// Where a "sky" shader that pins its vertices to the far plane should put z:
-// z = 0.9999 w with a normal buffer, z = 0 with a reversed one (far = 0).
-export const FAR_PLANE_GLSL = `
-#ifdef USE_REVERSED_DEPTH_BUFFER
-  gl_Position.z = 0.0;
-#else
-  gl_Position.z = gl_Position.w * 0.9999;
-#endif`;
-
-// Depth resolution (metres) at distance z for a depth buffer of the given kind,
-// for the tests and PERF.md: how far apart two surfaces must be to sort.
-//   'd24'    : standard 24-bit fixed point, near n, far f
-//   'log'    : three.js logarithmic buffer (24-bit, log2(z + 1) / log2(f + 1))
-//   'revf32' : reversed 32-bit float (depth ~ n / z, float spacing 2^-23 relative)
-export function depthStep(kind, z, n, f) {
-  if (kind === 'd24') {
-    // d = (1/n - 1/z) / (1/n - 1/f); dd/dz = (1/z^2) / (1/n - 1/f)
-    return (z * z * (1 / n - 1 / f)) / 16777216;
-  }
-  if (kind === 'log') {
-    // d = log2(z + 1) / log2(f + 1); dd/dz = 1 / ((z + 1) ln2 log2(f + 1))
-    return ((z + 1) * Math.LN2 * Math.log2(f + 1)) / 16777216;
-  }
-  if (kind === 'revf32') {
-    // d = n (f - z) / (z (f - n)) ~ n / z; a float holds d to 2^-23 of itself,
-    // so dz / z = 2^-23 (independent of z, until d meets the float's smallest normal)
-    const d = (n * (f - z)) / (z * (f - n));
-    return d > 1.2e-38 ? z / 8388608 : Infinity;
-  }
-  return NaN;
-}
+// The "sky" shaders that pin their vertices to the far plane and still test depth
+// (aurora.js, ringfall.js) put z = 0 there in reversed mode (far = 0), not 0.9999 w.
 
 const COPY_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.5, 1.0); }';
 const COPY_FS = 'uniform sampler2D tMap; varying vec2 vUv; void main() { gl_FragColor = texture2D(tMap, vUv); }';

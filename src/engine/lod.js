@@ -427,6 +427,7 @@ export class Terrain {
   // STREAM: of the next few (about the same priority), one next to a chunk this
   // worker built lately, so its height cache holds most of the nodes (field.js).
   dispatch(w) {
+    if (this.paused) return false; // PERF hook (pagecare.js): no new chunk while the tab is hidden
     const want = this.want || [];
     const look = Math.min(8, this.workers.length + 2);
     const ci = PICK_I, cn = PICK_N;

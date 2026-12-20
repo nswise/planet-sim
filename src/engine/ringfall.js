@@ -36,7 +36,12 @@ varying vec4 vCol;
 void main() {
   vTS = aTS; vCol = aCol;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // PERF hook (renderpipe.js): at the far plane, which is z = 0 in the reversed depth buffer
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  gl_Position.z = 0.0;
+#else
   gl_Position.z = gl_Position.w * 0.9999;
+#endif
 }`;
 const frag = /* glsl */`
 uniform vec4 apD;

@@ -17,29 +17,7 @@
 // when the sun has moved enough to move a shadow by part of a texel.
 
 import * as THREE from 'three';
-
-// m (16 numbers, column-major as three.js keeps them) times a translation by
-// (dx, dy, dz), written into out. Pure, for the tests.
-export function translateAfter(m, dx, dy, dz, out) {
-  if (out !== m) for (let i = 0; i < 16; i++) out[i] = m[i];
-  out[12] = m[0] * dx + m[4] * dy + m[8] * dz + m[12];
-  out[13] = m[1] * dx + m[5] * dy + m[9] * dz + m[13];
-  out[14] = m[2] * dx + m[6] * dy + m[10] * dz + m[14];
-  out[15] = m[3] * dx + m[7] * dy + m[11] * dz + m[15];
-  return out;
-}
-
-// Should the shadow map be redrawn this frame? Pure, for the tests.
-//   since: frames since the last redraw; every: the steady interval (frames)
-//   moved: metres the camera went since the last redraw; half: the box's half-width (m)
-//   sunTurn: radians the sun turned since the last redraw
-export function shadowDue({ since, every, moved, half, sunTurn, fresh }) {
-  if (fresh) return true;                       // first frames, a new box size, a cleared map
-  if (since >= every) return true;
-  if (moved > half * 0.12) return true;         // the box is centred 0.55 half-widths ahead; keep it ahead
-  if (sunTurn > 0.002) return true;             // 2 mrad: a 20 m tree's shadow tip moves < 0.1 m
-  return false;
-}
+import { translateAfter, shadowDue } from './perfmath.js';
 
 const _d = new THREE.Vector3();
 
@@ -74,6 +52,7 @@ export class ShadowCache {
       this.basePos.copy(pos); this.baseSun.copy(sunDir); this.baseHalf = half;
       return true;
     }
+    if (this.renderer.shadowMap.needsUpdate) return true;   // a redraw is still waiting (a skipped draw)
     // no redraw: shift the last matrix by the camera's step since then
     _d.subVectors(pos, this.basePos);
     translateAfter(this.base.elements, _d.x, _d.y, _d.z, this.light.shadow.matrix.elements);
