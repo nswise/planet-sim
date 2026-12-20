@@ -163,8 +163,9 @@ export const LEGACY = {
   stone_foundation: 'foundation', timber_wall: 'wall', stone_wall: 'wall', window_wall: 'window',
   doorway_wall: 'wall', stone_pillar: 'pillar',
 };
-// shelter boxes for the old pieces that have no sockets
-export const LEGACY_SHELTER = { pitched_roof: { box: [-2.2, 0, -2.3, 2.2, 1.6, 2.3], cover: true } };
+// shelter boxes for old pieces that have no sockets. The old roof is left out on
+// purpose: under it the old rule (any roof = full shelter) stays as it was.
+export const LEGACY_SHELTER = {};
 
 // prefab id of a piece in a tier, and back
 export const prefabId = (type, tier) => `mod_${type}_${tier}`;

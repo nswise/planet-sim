@@ -234,8 +234,8 @@ in dark stone (obsidian, basalt) and a little gloamstone for the runes.
 Free, as all building is in Creative. Support is not required (a piece that
 would not stand in Survival shows amber and can still be placed), nothing
 collapses, upgrades are free and keep whatever the piece paid before. Pieces
-placed unsupported in Creative stay up after switching to Survival until a
-removal near them asks again.
+placed unsupported in Creative stay up after switching to Survival: only pieces
+that lose their support because of a removal fall.
 
 ### Shelter
 Under a modular roof or floor, the body's shelter (`body.js`, wind, wetting,
@@ -244,7 +244,8 @@ level rays at chest height look for walls within 16 m, one ray up for cover.
 A roof alone gives 0.5 (dry: `bodymath.js` treats shelter ≥ 0.5 as out of the
 rain; half the wind), a closed room 1 (a doorway counts 0.75 of a wall, a window
 0.9, a half wall 0.5, a palisade 0.85, a fence 0.2). Walls alone, with no roof,
-leave the old rule in charge. The old roof keeps the old rule. The indoor
+leave the old rule in charge, and so does the old Slate Roof piece (any roof
+over you counts as full shelter, as before). The indoor
 darkening (main.js indoorShade) works for modular roofs as for old ones.
 
 ### Costs of a sample hut
