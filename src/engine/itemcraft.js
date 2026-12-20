@@ -18,6 +18,7 @@
 
 import { BASES, ARMOUR_MATS, CURRENCIES, ESSENCES, GAME } from './itemtables.js';
 import { makeItem, pickWeighted } from './itemmath.js';
+import { statGet } from './stats.js';   // RPG PROGRESSION hook (see progmath.js): crafting skill and feats
 
 const ids = (...want) => want.map((w) => (id) => id === w);
 const r1 = (x) => (x >= 1 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100);
@@ -121,12 +122,22 @@ export const hasForgePrefab = (prefabs) => Object.keys(prefabs || {}).some((id) 
 
 // A crafted item: its rarity and quality follow the station; its level, the
 // base's own plus the station's and craft_ilvl (progression, part B).
-export function craftedItem(baseId, tier, rnd = Math.random, craftIlvl = 0) {
+// craft: { quality, rarityPct } from progression (part B: Smithing, feats); read
+// from the stats registry unless given (RPG PROGRESSION hook, see progmath.js).
+export function craftedItem(baseId, tier, rnd = Math.random, craftIlvl = 0, craft = { quality: statGet('craft_quality'), rarityPct: statGet('craft_rarity_pct') }) {
   const S = GAME.STATION[Math.max(0, Math.min(3, tier | 0))];
-  const rarity = pickWeighted(Object.entries(S.w), rnd) || 'plain';
-  const q = S.q[0] + Math.floor(rnd() * (S.q[1] - S.q[0] + 1));
+  const rarity = pickWeighted(Object.entries(craftShift(S.w, craft && craft.rarityPct)), rnd) || 'plain';   // RPG PROGRESSION hook: craft_rarity_pct
+  const q = Math.max(0, Math.min(20, S.q[0] + Math.floor(rnd() * (S.q[1] - S.q[0] + 1)) + Math.round((craft && craft.quality) || 0)));   // RPG PROGRESSION hook: craft_quality
   const b = BASES.find((x) => x.id === baseId);
   if (!b) return null;
   return makeItem({ base: baseId, ilvl: b.ilvl + S.ilvl + Math.max(0, Math.round(craftIlvl || 0)), rarity, quality: q, rnd });
+}
+// A station's rarity weights shifted by p % of craft luck: plain x (1 - p/200),
+// marked x (1 + p/100), storied x (1 + p/50) (p = 30: by hand 85/15 -> 72/20; at a
+// forge 45/40/15 -> 38/52/24). Game numbers.
+export function craftShift(w, p = 0) {
+  const k = Math.max(-50, Math.min(100, +p || 0));
+  if (!k) return w;
+  return { ...w, plain: (w.plain || 0) * (1 - k / 200), marked: (w.marked || 0) * (1 + k / 100), storied: (w.storied || 0) * (1 + k / 50) };
 }
 export { ESSENCES };

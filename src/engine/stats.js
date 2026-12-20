@@ -48,6 +48,11 @@ export const STAT_DEFS = {
   block_pct: { name: 'Block', unit: '%', desc: 'percentage points added to the share of a blow a block stops' },
   shield_block: { name: 'Shield', unit: '%', desc: 'share of a blow a block with your shield stops (one-handed weapons only)' },
   craft_ilvl: { name: 'Craft level', unit: 'lvl', desc: 'item levels added to what you craft' },
+  // RPG PROGRESSION keys (see progmath.js, progression.js): applied where named
+  craft_quality: { name: 'Craft quality', unit: '%', desc: 'quality points added to what you craft (itemcraft.js craftedItem, at most 20 %)' },
+  craft_rarity_pct: { name: 'Craft luck', unit: '%', desc: 'shifts crafted rarity from plain towards marked and storied (itemcraft.js craftedItem)' },
+  forage_pct: { name: 'Foraging', unit: '%', desc: 'more from foraging and butchering (progression.js)' },
+  build_save_pct: { name: 'Building thrift', unit: '%', desc: 'share of a piece\'s materials saved when you build it in Survival (progression.js)' },
 };
 export const STAT_KEYS = Object.keys(STAT_DEFS);
 export const VOICE_KEYS = ['ITHRAX', 'OUMBRA', 'SAAL', 'UNNAMED'];
