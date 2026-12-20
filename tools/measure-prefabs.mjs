@@ -12,6 +12,7 @@
 //   BoxGeometry       w x h x d
 //   CylinderGeometry  a frustum of a regular n-gon (the segment count used),
 //                     V = h/3 (A1 + A2 + sqrt(A1 A2)), A = n/2 r^2 sin(2 pi / n)
+//   closed prisms     (modularpieces.js, userData.solid) their enclosed volume
 //   other geometry    (the roof's gable triangles) its area x 5 cm of boarding
 // times the mesh's world scale. Looks are told apart by their base colour.
 import { build } from 'esbuild';
@@ -53,8 +54,21 @@ function volume(geo) {
     const a1 = ngon(p.radiusTop, p.radialSegments), a2 = ngon(p.radiusBottom, p.radialSegments);
     return (p.height / 3) * (a1 + a2 + Math.sqrt(a1 * a2));
   }
-  // flat triangles: area x 5 cm
   const pos = geo.attributes.position, idx = geo.index;
+  // MODULAR BUILDING: closed prisms (modularpieces.js prismGeometry, userData.solid):
+  // the enclosed volume by the divergence theorem, sum of v0 . (v1 x v2) / 6
+  if (geo.userData && geo.userData.solid) {
+    const n = idx ? idx.count : pos.count;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let v = 0;
+    for (let i = 0; i < n; i += 3) {
+      const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+      v += a.dot(b.cross(c)) / 6;
+    }
+    return Math.abs(v);
+  }
+  // flat triangles: area x 5 cm
   const n = idx ? idx.count : pos.count;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   let area = 0;
