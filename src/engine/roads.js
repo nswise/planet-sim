@@ -654,6 +654,14 @@ export function installRoads(d) {
     S.dirty = true;
     drawJourney(true);
   }
+  // the carter's news: a crater fallen within a few hundred km, or where the host was seen
+  function tellNews(dir) {
+    const cs = craters().filter((c) => !S.seen.has(c.id) && arcKm(dir, c.dir) < 800);
+    if (cs.length) { const c = cs[cs.length - 1]; S.seen.add(c.id); S.dirty = true; return tx('rumour.crater', [kmWords(arcKm(dir, c.dir)), bearingFrom(dir, c.dir)]); }
+    const h = hostNow();
+    if (h && h.onRoad) { const ni = nearestNode(h.dir); if (ni >= 0) { S.hostKnown = true; S.dirty = true; return tx('rumour.host', [nodeName(RD.net.nodes[ni])]); } }
+    return tx('rumour.road');
+  }
   function tradeOffer() {
     if (!pack) return null;
     for (const kind of ['ore', 'hide', 'metal']) { let kg = 0; for (const it of Object.values(pack.items)) if (it && it.kind === kind) kg += it.kg; if (kg >= 1) return { kind, kg: 1, name: kind }; }
