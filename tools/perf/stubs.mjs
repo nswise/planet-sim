@@ -23,7 +23,10 @@ for (const k of ['fillRect', 'clearRect', 'strokeRect', 'beginPath', 'closePath'
 
 class FakeCanvas {
   constructor() { this.width = 300; this.height = 150; this.style = {}; }
-  getContext() { return this._c || (this._c = new FakeCtx(this)); }
+  getContext(kind) {
+    if (kind === 'webgl2') return process.env.CLIP === '0' ? null : { getExtension: (n) => (n === 'EXT_clip_control' || n === 'WEBGL_lose_context' ? { loseContext() {} } : null) };
+    return this._c || (this._c = new FakeCtx(this));
+  }
   addEventListener() {} removeEventListener() {}
   toDataURL() { return 'data:,'; }
 }
@@ -35,11 +38,27 @@ class FakeImage {
   get src() { return this._src; }
 }
 
-const el = () => ({ style: {}, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, appendChild() {}, addEventListener() {}, setAttribute() {}, textContent: '', innerHTML: '' });
+const classList = () => ({ toggle() {}, add() {}, remove() {}, contains() { return false; } });
+const el = () => {
+  const c = new FakeCanvas();
+  Object.assign(c, { classList: classList(), children: [], value: '', textContent: '', innerHTML: '', disabled: false, checked: false,
+    appendChild(x) { this.children.push(x); return x; }, removeChild() {}, setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, focus() {}, blur() {}, click() {},
+    insertBefore(x) { this.children.push(x); return x; }, prepend() {}, append() {}, remove() {}, replaceChildren() {}, insertAdjacentHTML() {}, insertAdjacentElement() {},
+    closest: () => null, contains: () => false, cloneNode() { return el(); }, scrollIntoView() {}, select() {}, setPointerCapture() {}, releasePointerCapture() {},
+    firstChild: null, lastChild: null, nextSibling: null, previousSibling: null, tagName: 'DIV', offsetWidth: 200, offsetHeight: 200, clientWidth: 200, clientHeight: 200,
+    querySelector: () => el(), querySelectorAll: () => [], getBoundingClientRect: () => ({ width: 200, height: 200, left: 0, top: 0, right: 200, bottom: 200 }),
+    parentElement: { classList: classList(), style: {} }, dataset: {} });
+  return c;
+};
+const byId = new Map();
+const listeners = new Map();
+globalThis.__listeners = listeners;
 globalThis.document = {
-  createElement: (t) => (t === 'canvas' ? new FakeCanvas() : t === 'img' ? new FakeImage() : el()),
-  createElementNS: (ns, t) => (t === 'canvas' ? new FakeCanvas() : t === 'img' ? new FakeImage() : el()),
-  getElementById: () => null, addEventListener() {}, body: el(), head: el(), hidden: false,
+  createElement: (t) => (t === 'img' ? new FakeImage() : el()),
+  createElementNS: (ns, t) => (t === 'img' ? new FakeImage() : el()),
+  getElementById: (id) => { if (!byId.has(id)) byId.set(id, el()); return byId.get(id); },
+  addEventListener(type, fn) { if (!listeners.has('doc:' + type)) listeners.set('doc:' + type, []); listeners.get('doc:' + type).push(fn); },
+  body: el(), head: el(), hidden: false, pointerLockElement: null, activeElement: null, exitPointerLock() {},
 };
 globalThis.Image = FakeImage;
 globalThis.HTMLCanvasElement = FakeCanvas;
@@ -48,7 +67,8 @@ globalThis.ImageBitmap = class {};
 globalThis.OffscreenCanvas = FakeCanvas;
 globalThis.window = globalThis;
 globalThis.self = globalThis;
-globalThis.addEventListener = () => {};
+globalThis.addEventListener = (type, fn) => { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); };
+globalThis.innerWidth = 1920; globalThis.innerHeight = 1080; globalThis.devicePixelRatio = 1;
 globalThis.location = { hash: '', search: '', href: 'http://localhost/' };
 try { Object.defineProperty(globalThis, 'navigator', { value: { hardwareConcurrency: 8, userAgent: 'node' }, configurable: true }); } catch {}
 globalThis.indexedDB = { open() { const rq = {}; setTimeout(() => rq.onerror && rq.onerror(new Error('no db')), 0); return rq; } };

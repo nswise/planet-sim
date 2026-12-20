@@ -152,21 +152,38 @@ export function pickLights(C, n, k, set) {
 
 // Plants and rocks (plants.js, rocks.js) rebuild all their instance lists when
 // the shown chunks change. While chunks stream in that was up to 16 rebuilds a
-// second (9 ms each for plants, 7 ms for rocks in node). nearSig is the same
-// kind of signature over the chunks within `radius` m of the camera only, so a
-// change far away can wait a little (rebuildDue), and one nearby cannot.
+// second (9 ms each for plants, 7 ms for rocks in node). ChunkChanges says
+// whether any chunk that came or went since the last rebuild lies within
+// `radius` m of the camera (then rebuild soon), or only farther away (then a
+// rebuild can wait and cover many). Walking past chunks is not a change.
 // field: 'plants' or 'rocks' (the per-chunk data that carries an id).
-export function nearSig(show, cam, field, radius) {
-  let sig = 0, cnt = 0;
-  for (let i = 0; i < show.length; i++) {
-    const n = show[i], d = n[field];
-    if (!d) continue;
-    const h = n.size * 0.5;
-    const dx = n.ox + h - cam.x, dy = n.oy + h - cam.y, dz = n.oz + h - cam.z;
-    if (Math.sqrt(dx * dx + dy * dy + dz * dz) - h * 1.7321 > radius) continue;
-    sig = (sig * 31 + d.id) % 2147483647; cnt++;
+export class ChunkChanges {
+  constructor(field) { this.field = field; this.base = new Map(); this.cur = new Map(); }
+  // nodes in `show` whose data is new since the last commit, or nodes gone since: any near?
+  nearChange(show, cam, radius) {
+    const f = this.field, cur = this.cur, base = this.base;
+    cur.clear();
+    let near = false;
+    for (let i = 0; i < show.length; i++) {
+      const n = show[i], d = n[f];
+      if (!d) continue;
+      cur.set(d.id, n);
+      if (!near && !base.has(d.id) && boxNear(n, cam, radius)) near = true;
+    }
+    if (!near) for (const [id, n] of base) if (!cur.has(id) && boxNear(n, cam, radius)) { near = true; break; }
+    return near;
   }
-  return sig * 4096 + cnt;
+  // the lists were rebuilt from `show`: it is the new base
+  commit(show) {
+    const f = this.field, base = this.base;
+    base.clear();
+    for (let i = 0; i < show.length; i++) { const n = show[i], d = n[f]; if (d) base.set(d.id, n); }
+  }
+}
+function boxNear(n, cam, radius) {
+  const h = n.size * 0.5;
+  const dx = n.ox + h - cam.x, dy = n.oy + h - cam.y, dz = n.oz + h - cam.z;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - h * 1.7321 <= radius;
 }
 
 // Should the lists be rebuilt now? sinceMs: since the last rebuild.

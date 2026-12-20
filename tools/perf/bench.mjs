@@ -15,6 +15,7 @@ import { R } from '../../src/engine/planet.js';
 import { riverSpawn } from '../../src/engine/riverribbons.js';
 import { WalkRay } from '../../src/engine/walkcast.js';
 
+const realNow = performance.now.bind(performance);   // the real clock (the engine gets a game clock in the walk)
 // ---- the workers: worker.js's handler on a queue
 const Q = [];
 let current = null;
@@ -32,9 +33,9 @@ function pump(maxJobs) {
     if (m.type === 'build') n++;
     const reps = w.replies.splice(0);
     for (const r of reps) {
-      const a = performance.now();
+      const a = realNow();
       w.onmessage({ data: r });               // Terrain.onDone -> finish (main thread) -> dispatch
-      if (r.type === 'done') { arriveMs += performance.now() - a; arrived++; }
+      if (r.type === 'done') { arriveMs += realNow() - a; arrived++; }
     }
   }
 }
@@ -69,7 +70,6 @@ console.log('scene objects', objs, 'meshes', meshes, 'instances', inst);
 // walk north at 5 m/s, 60 frames a second. From here the engine sees a game clock
 // that advances 16.7 ms a frame (its own gates and speed estimates run in game
 // time); the measurements use the real clock.
-const realNow = performance.now.bind(performance);
 let simT = realNow();
 performance.now = () => simT;
 const N = new THREE.Vector3(0, 1, 0).addScaledVector(U, -U.y).normalize();
