@@ -22,9 +22,10 @@
 // and butchering yield), fallingTrees.fellTree (woodcraft), worldObjects.place
 // (building, its thrift), the items store's add / takeGround (relics),
 // survival.pickup and body.extraPrompt (E: unlearning; foraging is counted while
-// E runs), body.update (the frame: play clock, held weapon, the Watched night,
-// rooms, the Heard's offers, the Wardens' binding), dig.renderDrawer (the
-// section). Stats: stats.js sources 'attr', 'skills', 'feats'.
+// E runs, butchering while creaturehunt.js's job runs), body.update (the frame:
+// play clock, held weapon, the Watched night, rooms, the Heard's offers, the
+// Wardens' binding), dig.renderDrawer (the section). Stats: stats.js sources
+// 'attr', 'skills', 'feats'.
 
 import { stats } from './stats.js';
 import {
@@ -207,14 +208,16 @@ export function installProgression(d) {
   }
 
   // ---------- foraging and butchering (yield and skill) ----------
-  let inPickup = false;
+  // butchering: creaturehunt.js's job (window.__creatures.job) ran within the last second
+  let inPickup = false, jobSeenT = -1e9;
+  const butchering = () => { const H = typeof window !== 'undefined' ? window.__creatures : null; return !!(H && H.job) || performance.now() - jobSeenT < 1000; };
   const add0 = pack._add.bind(pack);
   pack._add = (id, name, kind, kg, extra) => {
     let k = kg;
     try {
       if (isSurv() && kg > 0) {
         const forage = inPickup && kind === 'food' && FORAGE_IDS.has(id);
-        const butcher = !inPickup && (id === 'raw meat' || id === 'hide');
+        const butcher = !inPickup && (id === 'raw meat' || id === 'hide') && butchering();   // not salvaged rawhide
         if (forage || butcher) {
           k = kg * Math.max(0.1, 1 + stats.get('forage_pct') / 100);
           skill('foraging', forage ? SKILL_UNITS.FORAGE : SKILL_UNITS.BUTCHER_PER_KG * kg, 1, forage ? 'forage' : null);
@@ -392,6 +395,7 @@ export function installProgression(d) {
     const dt = Math.min(0.25, Math.max(0, io.dt || 0));
     const surv = isSurv();
     if (surv) P.sheet.playS += dt;
+    { const H = typeof window !== 'undefined' ? window.__creatures : null; if (H && H.job) jobSeenT = now; }
     fadeLine(now);
     // the Wardens' binding: Unbound Tongue's second chance (each new binding)
     const FX = factions();
