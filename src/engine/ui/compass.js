@@ -119,10 +119,11 @@ export class CompassBar {
       c.globalAlpha = (m.dim ? 0.45 : 1) * (edge ? 0.6 : 1);
       if (m.kind === 'eye') this._eye(px, mid + 8);
       else if (m.kind === 'way') this._diamond(px, mid + 8, C.founder);
+      else if (m.kind === 'quest') { this._diamond(px, mid + 8, C.gold, 5); this._diamond(px, mid + 8, '#1b1814', 2); }   // QUESTS hook: a task's place, gold
       else this._diamond(px, mid + 8, C.pin, 3.5);
       if (!edge && (m.label || m.dist)) {
         c.font = '10px "Segoe UI", system-ui, sans-serif';
-        c.fillStyle = m.kind === 'eye' ? C.gloam : m.kind === 'way' ? C.founder : C.pin;
+        c.fillStyle = m.kind === 'eye' ? C.gloam : m.kind === 'way' ? C.founder : m.kind === 'quest' ? C.gold : C.pin;   // QUESTS hook: gold label
         c.fillText(m.dist ? `${m.label ? m.label + ' ' : ''}${fmtDist(m.dist)}` : m.label, px, mid + 20);
       }
     }

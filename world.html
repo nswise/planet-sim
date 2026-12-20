@@ -390,6 +390,57 @@
     #callingPicker .cpPick.choir b { color: var(--gloam-hi); }
     #callingPicker .cpClose { flex: 0 0 auto; padding: 0 8px; }
     /* end FRONT END hook */
+    /* DUNGEONS hook (dungeons.js): what E would do in a dungeon, in the front end's tokens (UI.md) */
+    #dgPrompt { display: none; position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); padding: 6px 16px; background: rgba(14, 12, 9, 0.82); border: 1px solid var(--gold-rule); border-radius: var(--r-m); color: var(--parch); font-family: var(--font-text); font-size: var(--fs-m); letter-spacing: 0.03em; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); text-shadow: var(--shadow-text); pointer-events: none; z-index: 28; }
+    #dgPrompt.open { display: block; }
+    body.fe-menu #dgPrompt, #panel.hudHidden ~ #dgPrompt { display: none; }
+    /* end DUNGEONS hook */
+    /* QUESTS hook (quests.js, questui.js; QUESTS.md): the tracker under the compass, the conversation panel, the journal.
+       Uses the FRONT END tokens only. */
+    #qTracker { display: none; position: fixed; top: 54px; left: 50%; transform: translateX(-50%); min-width: 220px; max-width: min(520px, 70vw); padding: 4px 14px 5px; text-align: center; pointer-events: none; z-index: 8;
+      background: linear-gradient(180deg, rgba(12, 11, 9, 0.66), rgba(12, 11, 9, 0)); border-top: var(--line); text-shadow: var(--shadow-text); zoom: var(--ui-scale); }
+    #qTracker.open { display: block; }
+    #qTracker .qtTitle { font-family: var(--font-display); font-size: var(--fs-xs); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); }
+    #qTracker .qtLine { font-size: var(--fs-m); color: var(--parch); line-height: 1.35; }
+    .qtDist { font-size: var(--fs-xs); color: var(--gold-hi); letter-spacing: 0.04em; margin-left: 4px; }
+    #qDialog { display: none; position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); width: min(640px, 92vw); max-height: 62vh; overflow-y: auto; z-index: 58; zoom: var(--ui-scale);
+      background: var(--panel-bg); border: var(--line); border-top: 2px solid var(--qcol, var(--gold)); border-radius: var(--r-m); box-shadow: var(--shadow-panel); padding: var(--sp-4) var(--sp-5) var(--sp-3); color: var(--parch); }
+    #qDialog.open { display: block; animation: feToastIn 220ms var(--ease); }
+    .qdHead { display: flex; align-items: baseline; gap: var(--sp-3); border-bottom: var(--line); padding-bottom: var(--sp-2); margin-bottom: var(--sp-2); }
+    .qdName { font-family: var(--font-display); font-size: var(--fs-xl); color: var(--qcol, var(--gold-hi)); letter-spacing: 0.04em; }
+    .qdRole { font-size: var(--fs-s); color: var(--parch-mute); font-style: italic; }
+    .qdLines p { margin: 0 0 var(--sp-2); font-family: var(--font-display); font-size: 15.5px; line-height: 1.55; color: var(--parch); }
+    .qdReplies { display: flex; flex-direction: column; gap: 4px; margin-top: var(--sp-3); }
+    .qdReply { text-align: left; padding: 7px 12px; font-size: var(--fs-m); background: rgba(20, 17, 13, 0.85); border: 1px solid var(--gold-faint); border-radius: var(--r-s); color: var(--parch); }
+    .qdReply:hover { border-color: var(--gold-rule); color: var(--gold-hi); background: rgba(46, 38, 26, 0.9); }
+    .qdNum { display: inline-block; width: 18px; margin-right: 8px; text-align: center; font-family: var(--font-display); color: var(--gold); border-right: var(--line); }
+    .qdHint { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--parch-mute); text-align: right; letter-spacing: 0.06em; }
+    #qJournal { display: none; position: fixed; inset: 0; z-index: 70; align-items: center; justify-content: center; background: rgba(4, 3, 2, 0.6); backdrop-filter: blur(2px); }
+    #qJournal.open { display: flex; }
+    .qjPanel { width: min(880px, 94vw); height: min(620px, 86vh); display: flex; flex-direction: column; background: var(--panel-bg); border: var(--line); border-top: var(--line-strong); border-radius: var(--r-m); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75); padding: var(--sp-4) var(--sp-5); color: var(--parch); zoom: var(--ui-scale); }
+    .qjPanel h2 { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 400; font-size: 22px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold-hi); }
+    .qjTabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+    .qjTabs button { font-family: var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; font-size: var(--fs-s); padding: 5px 14px; }
+    .qjTabs button.on { border-color: var(--gold); color: var(--gold-hi); }
+    .qjTabs .qjClose { margin-left: auto; }
+    .qjBody { flex: 1; display: grid; grid-template-columns: 250px 1fr; gap: var(--sp-4); min-height: 0; }
+    .qjList, .qjDetail { overflow-y: auto; min-height: 0; }
+    .qjList h4, .qjDetail h4 { margin: var(--sp-3) 0 var(--sp-1); font-family: var(--font-display); font-weight: 400; font-size: var(--fs-s); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); border-bottom: var(--line); padding-bottom: 3px; }
+    .qjRow { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 6px 9px; font-size: var(--fs-m); background: transparent; border: 1px solid transparent; border-radius: var(--r-s); }
+    .qjRow.on { border-color: var(--gold-rule); background: rgba(46, 38, 26, 0.7); color: var(--gold-hi); }
+    .qjRow.done, .qjRow.failed { color: var(--parch-mute); } .qjRow i { font-size: var(--fs-xs); } .qjRow b { color: var(--founder); font-size: 9px; }
+    .qjK { display: inline-block; width: 6px; height: 6px; margin-right: 7px; transform: rotate(45deg) translateY(-1px); background: var(--parch-mute); } .qjK.main { background: var(--founder); }
+    .qjDetail h3 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: var(--fs-xl); color: var(--gold-hi); }
+    .qjKind { font-size: var(--fs-xs); letter-spacing: 0.16em; text-transform: uppercase; color: var(--parch-mute); margin: 2px 0 var(--sp-2); }
+    .qjSum, .qjCodex { line-height: 1.6; color: var(--parch-dim); font-family: var(--font-display); font-size: 14.5px; }
+    .qjStage { line-height: 1.5; color: var(--parch); margin: var(--sp-2) 0; }
+    .qjObj { list-style: none; padding: 0; margin: 0 0 var(--sp-2); } .qjObj li { padding: 3px 0 3px 18px; position: relative; font-size: var(--fs-m); }
+    .qjObj li::before { content: '\25C7'; position: absolute; left: 0; color: var(--gold); } .qjObj li.done { color: var(--parch-mute); text-decoration: line-through; } .qjObj li.done::before { content: '\25C6'; }
+    .qjTrack { font-size: var(--fs-s); padding: 4px 12px; } .qjTracked { font-size: var(--fs-s); color: var(--founder-hi); letter-spacing: 0.06em; }
+    .qjState { color: var(--parch-mute); font-style: italic; }
+    .qjLog p { margin: 0 0 6px; font-size: var(--fs-s); line-height: 1.5; color: var(--parch-dim); border-left: 2px solid var(--gold-faint); padding-left: 8px; }
+    body.fe-menu #qTracker, body.fe-menu #qDialog, body.fe-hide-tracker #qTracker, #panel.hudHidden ~ #qTracker { display: none !important; }
+    /* end QUESTS hook */
   </style>
 </head>
 <body>

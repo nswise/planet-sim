@@ -45,7 +45,9 @@ import { installItems } from './items.js'; import { statMul } from './stats.js';
 import { installModular } from './modularbuild.js'; // MODULAR BUILDING hook (see modularbuild.js, modular.js, BUILDING.md): snap-together pieces in five tiers, support, upgrades
 import { installProgression } from './progression.js'; // RPG PROGRESSION hook (see progression.js, progmath.js, RPG.md): level, attributes, skills, feats
 import { installCallings } from './callingsui.js'; // CALLINGS hook (see callingsui.js, callings.js, RPG.md "Callings"): a starting weapon for every calling, chosen once per Survival run
+import { installQuests } from './quests.js'; // QUESTS hook (see quests.js, QUESTS.md): quests, journal, dialogue, markers, Stillwater Hold and act 1
 import { installFrontEnd } from './ui/frontend.js'; // FRONT END hook (see ui/frontend.js): title screen, menus, intro, pause, settings, the HUD
+import { installDungeons } from './dungeons.js'; // DUNGEONS hook (see dungeons.js, dungeonmath.js, DUNGEONS.md): barrows and the first Keystone, carved into the voxel ground
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -324,6 +326,7 @@ const firstHour = installFirstHour({ $, terrain, worldObjects, PREFABS, survival
 installCreatureHunt({ livingWorld, props, survival, body, dig, worldObjects, fire, terrain, $ }); // CREATURES hook (see creaturehunt.js): wraps livingWorld.update, body.update and E, no frame line needed
 installWeapons({ scene, camera, livingWorld, props, survival, body, dig, fire, $, buildMode: () => buildMode, digMode: () => digMode }); // WEAPONS hook (see weapons.js): key 1 and the mouse, wraps livingWorld.update and the minds, no frame line needed
 installCombat({ scene, camera, livingWorld, terrain, worldObjects, cant, soundscape, perf, PS }); // COMBAT hook (see combat.js): wraps livingWorld.update and the weapons' hooks, no frame line needed
+installDungeons({ $, terrain, scene, livingWorld, survival, body, cant, dig, firstHour, worldObjects, props, soundscape, gloamFx }); // DUNGEONS hook (see dungeons.js): wraps body.update, E (before talking), the Cant (seals) and the kill hooks; window.__dungeons; no frame line, no key
 installFactions({ livingWorld, cant, survival, body, dig, fire, firstHour, terrain, $, boost: (dir, spd) => cantCtx().applyBoost(dir, spd) }); // FACTIONS hook (see factions.js): standing, witnesses, the cult, talking (E, last); wraps livingWorld.update, cant.castActive and E, no frame line needed
 installItems({ scene, camera, livingWorld, survival, body, dig, worldObjects, PREFABS, gloamFx, firstHour, terrain, $ }); // RPG ITEMS hook (see items.js): the gear in the pack drawer (I), loot on the dead and the ground (E first), stats; wraps body.update, E and the crafter, no frame line needed
 installModular({ scene, $, worldObjects, PREFABS, survival, body, props, terrain, dig, pos, F }); // MODULAR BUILDING hook (see modularbuild.js): wraps worldObjects (snap, ghost, place, remove, update), props.update and body.update, no frame line needed
@@ -1059,6 +1062,7 @@ const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, s
   setWalking: (w) => { walking = !!w; vUp = 0; $('walk').textContent = walking ? 'Fly (G)' : 'Walk (G)'; },
   setView: (b, p) => { yaw = b; pitch = p; headingSet = false; } });
 // end FRONT END hook
+installQuests({ $, terrain, worldObjects, PREFABS, livingWorld, survival, body, cant, dig, firstHour, worldMap, renderer }); // QUESTS hook (see quests.js): wraps body.update, E talk (factions.js talkHook), the crafter, the pack drawer and the map; no frame line, no key
 
 function step() {
   if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world
