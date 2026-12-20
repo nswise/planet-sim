@@ -291,9 +291,31 @@ class CastFeel {
     const m = this.meshDist;
     // the height field misses dug pits, overhangs, caves and buildings: the meshes win
     // where they disagree; where they agree the smooth per-frame march is used
-    if (march === -2) { this.aim.fromMesh = m >= 0; return m; }
-    if (m >= 0 && (march < 0 || Math.abs(m - march) > 1.0)) { this.aim.fromMesh = true; return m; }
-    return march >= 0 ? march : m;
+    let t;
+    if (march === -2) { this.aim.fromMesh = m >= 0; t = m; }
+    else if (m >= 0 && (march < 0 || Math.abs(m - march) > 1.0)) { this.aim.fromMesh = true; t = m; }
+    else t = march >= 0 ? march : m;
+    // loose boulders and stones (bodies.js): a ray against each one's sphere, every frame (<= 128 of them)
+    const tb = this._bodyRay(pos, F, t >= 0 ? t : far);
+    if (tb >= 0 && (t < 0 || tb < t)) { this.aim.fromMesh = true; t = tb; }
+    return t;
+  }
+
+  _bodyRay(pos, F, far) {
+    const W = this.d.props && this.d.props.world;
+    if (!W || !W.bodies || !W.bodies.length) return -1;
+    let best = -1;
+    for (const b of W.bodies) {
+      if (b.r < 0.1) continue;                         // sling stones and pebbles are too small to aim at
+      const ox = b.x - pos.x, oy = b.y - pos.y, oz = b.z - pos.z;
+      const tc = ox * F.x + oy * F.y + oz * F.z;
+      if (tc < 0 || tc - b.r > far) continue;
+      const d2 = ox * ox + oy * oy + oz * oz - tc * tc, r2 = b.r * b.r;
+      if (d2 > r2) continue;
+      const th = tc - Math.sqrt(r2 - d2);
+      if (th > 0.3 && (best < 0 || th < best)) best = th;
+    }
+    return best;
   }
 
   // The real chunk meshes near you and the placed buildings (eye-relative ray from the origin).

@@ -389,3 +389,86 @@ At cast time (no per-frame scans), every creature and person in the living world
 - carrying a mined mythical ore (star-iron, orichalcum, gloamstone, blood amber, drowned silver): **VEIN**.
 
 **Hook for hand-made sources (step 2)**: `cant.discoverWord(word, source)` learns a word (returns true if it was new, toasts it with the source, saves it, and calls `cant.onWordDiscovered(word, source)` if set). Founder monoliths, ruins and hermits should call it.
+
+# **10\. How casting feels now (aim, look, sound)**
+
+Code: `src/engine/cantcast.js` (aim and the casting flow), `cantaim.js` (pure aim maths and the look/sound tables, `tests/cantfeel.test.mjs`), `cantvisual.js` (pooled three.js effects), `cantsound.js` (WebAudio synthesis), `cantparticles.js` (the particle pool). `cantfx.js` still decides what a Verse does; costs, the Heard meter, Audibility and strength are unchanged.
+
+## The casting flow (no new key)
+
+| Input | What it does |
+| :---- | :---- |
+| **X** | Readies the active Verse: a centre crosshair in its Voice's colour, the line *Verse ready: \<name\>* with where it will land, a glowing hand with the Cant's rune turning in it, a held hum. |
+| **X** again, or **left click** | Speaks it where the preview shows. While a Verse is readied, left click does not dig, build or strike. |
+| **Right click** (or Escape) | Lets it go unspoken. It costs nothing. |
+| Grimoire (C) **Speak Verse** button | Closes the grimoire and readies the Verse (it no longer fires blind). |
+
+Opening the grimoire or build mode lets a readied Verse go. If the aim can't be used (out of range, or no ground under the crosshair), the release is refused with the reason and the Verse stays readied. Move closer and speak again. Refused releases cost nothing.
+
+## Why it was hard to aim
+
+Every Verse used to land on a fixed point 6 m along the view (18 m for BOLT). That point dropped to the ground only if it was already below it. Looking level, the effect landed in mid-air 6 m ahead. There was no preview, so nothing showed where the Verse would go.
+
+## The aim
+
+The view ray is tested against the ground every frame with a ray-march of the height function (`marchHeight`: about 20-30 height samples, with bisection at the crossing). Every second frame it is also tested against the real chunk meshes and placed buildings (dug pits, overhangs, caves, walls), the same way digging aims, and against loose boulders as spheres. Where the meshes disagree with the height field, the meshes win. Each Verse gets one of five aim shapes:
+
+| Shape | Verses | Preview | Range |
+| :---- | :---- | :---- | :---- |
+| Self | SELF vector, SEE, WAKE BELL, Gale-Sled, Dead-Air, Blind the Pupil, Founder's Span/Ear, Cold-Forge, Borrowed Eyes | ring at your feet at the effect's radius (an arrow for SELF pushes, which throw you) | — |
+| Area | everything aimed at a place: REND/SHAPE STONE, HUSH EMBER, WATER, LIGHT (not SELF), the Unnamed, STORM, wards, most idioms | ring on the ground at the **real radius**, following the ground; red when out of range | TOUCH 6.5 m (lexicon), RING 18 m, FIELD 24 m, ANCHOR 10 m, Star-Call 40 m |
+| Cone | PUSH/PULL FORCE, WIND, STONE (not SELF), Quarry Blast | flat cone from the hand, 18° half-angle (WIDE 30°) | TOUCH 8 m, RING 12, FIELD 14 (WIDE ×1.4) |
+| Line | WAKE EMBER, WAKE WEIGHT, Root-Fell | line from the hand to the point; snaps to the tree trunk you look at | TOUCH 6.5 m, felling 12-14 m |
+| Arc | BOLT vector | the bolt's real ballistic arc and a ring where it comes down | flights under 4 s |
+
+The ring's radius is the radius the effect actually uses. These are the very numbers `cantfx.js` passes to the terrain, fire and creatures, via `verseRadius`/`effectRadius`, including the Verse's present strength. A thin Gloam well shrinks the ring before you speak, and the ready line says *thin Gloam 60 %* or *the Gloam well is dry: 20 %*.
+
+**Effects land where the preview showed.** Area and line Verses send a streak from the hand to the point (at 55 m/s, at most 0.45 s). A BOLT flies the arc it showed: 38 m/s, a strong sling cast (sling stones leave at about 30-45 m/s), doubled by SWIFT, falling under the moon's 7.8 m/s² (`physics.js gravityAt`). It changes the world where it comes down. Pushes run down the cone at once. Star-Call's star falls out of the sky for 0.9 s. The Verse is paid when spoken and the world changes when it arrives.
+
+## What changed in what Verses do (aim and bugs, not rules)
+
+- **Pushes and pulls hit what is in the cone.** Boulders and stones (bodies.js) get an impulse of 4,000 N s × power. A strong human shove is about 300 N s, so the Cant hits like a dozen people: a 0.8 m granite boulder (~720 kg) leaves at about 5.5 m/s, and light stones are capped at 14 m/s. Creatures in the cone are knocked back up to 2.5 m and flee. A **SELF** push or pull still throws you. Before this, every PUSH FORCE/WIND threw *you*, whatever its Vector.
+- **PUSH STONE with nothing loose in the cone** tears a boulder out of the aimed ground and hurls it. The **Quarry Blast** boulders leave the carved face along your aim. Both used to call `props.dropBoulder(position, velocity)`, but that call takes a radius, so no proper boulder ever appeared.
+- **HUSH EMBER and Ash-Quench put fires out.** They called `fire.extinguishNear`, which does not exist, so they did nothing. Now burning cells within the radius are soaked, the way rain does it in `fire.js`. If they had only just caught, they are left scorched instead of burnt. Fire on its way into the radius is stopped.
+- **WAKE EMBER** lights the exact point or trunk you aim at, through the fire system's own `ignite`. **WAKE LIGHT** (not SELF) hangs its witchlight where you aimed. **STORM** brings its bolt down at the aimed point, using the fire system's own strike: it hits the tallest fuel near the point, and only now and then starts a fire.
+
+## The look of each kind
+
+Every kind has its own visual language in the Voices' palette (section 1). It is built from two pooled particle systems (additive glow, and dust that blends normally), pooled rings, domes, seal glyphs, ground cracks and the Choir's tear. There is one shared flash light. It is created at the first cast that needs it and never removed, so materials recompile once, not at every cast. The old orbs added a light each.
+
+| Kind | Look |
+| :---- | :---- |
+| Push | hard shock ring, sparks thrown out along the aim, dust kicked up along the cone |
+| Pull | violet streaks converging on the pull's centre (on you, for a cone) |
+| Fire | embers rising, a pale heat shimmer, smoke; the real fire starts |
+| Quench | cold mist spreading low, steam rising |
+| Light | soft bloom and slow sparkles round the witchlight orb |
+| Veil / Hush | dark motes swirling inward, a translucent dome |
+| Stone | rock chips thrown, dust boiling up, a crack decal left on the ground |
+| Water / Ice | pale shards and a frost ring |
+| Wind | pale streaks spiralling up round you |
+| Bell | rings rolling out through the ground, dust jumping |
+| Sight | one wide violet sweep, motes rising where it passes |
+| Storm | a lightning ribbon from the sky, flash, shock ring |
+| Ward (Founder) | red-gold sparks, a turning Founder seal on the ground, a dome |
+| The Unnamed | magenta threads and smoke drawn into the centre, the Choir's tear |
+| Star-Call | a falling star, a double shock ring, a crater crack, a big flash |
+| **Any Vulgar Verse** | adds the Choir's violet tear (a flickering rip in the air) leaking violet sparks |
+
+The Marks scale it. WIDE is larger (ring ×1.6, ×1.3 particles). SWIFT is faster (×1.7 speed, ×0.7 life). DEEP is denser (+45 % particles per extra tier). SOFT is muted (×0.45 opacity, colours pulled to Founder gold, no flash, a seal glyph). A thin Verse is thinner. Speaking shows a glowing hand and rune while the Verse is readied, and a burst from the hand on release.
+
+## The sound of each kind
+
+Each kind has a cast, travel and impact sound, synthesised on the soundscape's own WebAudio context with no files: thumps, filtered noise sweeps, tones, crackles, and struck-bell partials (1 : 2.76 : 5.40). Loudness follows the Verse's own loudness, its Audibility before the place's exposure, the number the body cost uses. A SOFT-sealed Verse is at ×0.35 and muffled. A **Vulgar** Verse sounds wrong: its tones go 38 cents flat, and a layer of detuned saws through a 37 Hz ring modulator slides down a fourth and cuts off instead of fading. The louder the Verse, the more of that layer you hear. Everything goes through the master gain, so U mutes it. The Voice chime (`playCantVoice`) still plays when you speak.
+
+## Feedback
+
+- **HUD**: when the Verse arrives, the toast says what it did, for example *a 2.7 m hollow is torn open*, *a boulder, a creature thrown back (3.8 m/s)*, *fire takes* or *2 burning patches go out*. A pushed boulder is followed until it stops: *Push: the boulder rolls 6.2 m*. When it does nothing, the toast says so: *the air shoves, but nothing loose is in reach*, *the Verse rings out, but nothing here answers it*.
+- **Fizzles**: *Out of range: that ground is 33 m away, this Verse reaches 6.5 m*, *Aim at the ground*, *the bolt would not come down*, *The Verse falls apart: \<reason\>* (an invalid Verse), *the Gloam well here is dry: the Verse comes out at 20 %*.
+- **Camera kick**: a short jolt on pushes (stronger for WIDE and Quarry Blast), the Bell's quake, storms and Star-Call. It is softened by distance and halved for SOFT.
+
+## Cost
+
+Measured in node with the real modules, with no GPU. Aiming costs 0.04-0.11 ms a frame with the real height function. Six Star-Call-sized impacts alive at once (about 470 particles) cost about 0.12 ms a frame on average and 0.45 ms at worst. Stepping 2,300 particles takes well under 1 ms (`tests/cantfeel.test.mjs`). `window.__castFeel.hudLine()` gives the live cost in the browser.
+
+**Not seen on screen yet**: all of this was built and tested without a browser. Colours, sizes, the hand's position, sound levels and the kick strength may want tuning by eye and ear. BOLT flights have gravity but no wind drift yet.
