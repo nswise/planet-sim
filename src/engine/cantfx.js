@@ -16,7 +16,8 @@ import { planGloamDraw, verseGloamNeed, ambientGloam, GloamStore, whoHears, appl
   wordsFound, CAST_WORD_SOURCES, WORLD_WORD_SOURCES } from './cantcost.js';
 import { heardMeter } from './heard.js';
 // CAST FEEL (cantaim.js, cantcast.js): shared radius/duration maths, push cones, boulders
-import { verseRadius, verseDuration, inCone, pushDeltaV, PUSH } from './cantaim.js';
+import { verseRadius, verseDuration, inCone, pushDeltaV, PUSH, quenchFire } from './cantaim.js';
+export { quenchFire };
 import { DENSITY } from './bodies.js';
 
 const VOICE_HEX = {
@@ -464,8 +465,8 @@ export class CantSystem {
               }
             }
           }
-          if (v === 'HUSH') say(c ? `${c} creature${c > 1 ? 's' : ''} go still` : 'no creature within reach');
-          else if (v === 'PUSH' || v === 'SEVER') say(c ? `${c} creature${c > 1 ? 's' : ''} flee` : 'no creature within reach');
+          if (v === 'HUSH') say(c ? (c > 1 ? `${c} creatures go still` : 'a creature goes still') : 'no creature within reach');
+          else if (v === 'PUSH' || v === 'SEVER') say(c ? (c > 1 ? `${c} creatures flee` : 'a creature flees') : 'no creature within reach');
         } else if (n === 'STORM') {
           triggerQuake(4.2);
           if (soundscape) soundscape.playThunder(0.95);
@@ -534,7 +535,7 @@ export class CantSystem {
     const parts = [];
     const name = (k, c) => (k === 'boulder' ? (c > 1 ? `${c} boulders` : 'a boulder') : k === 'sling' ? (c > 1 ? `${c} sling stones` : 'a sling stone') : (c > 1 ? `${c} stones` : 'a stone'));
     for (const [kk, c] of Object.entries(res.kinds)) parts.push(name(kk, c));
-    if (res.creatures) parts.push(`${res.creatures} creature${res.creatures > 1 ? 's' : ''}`);
+    if (res.creatures) parts.push(res.creatures > 1 ? `${res.creatures} creatures` : 'a creature');
     say(`${parts.join(', ')} ${word}${res.best ? ` (${res.bestDv.toFixed(1)} m/s)` : ''}`);
     if (res.best) out.track = { body: res.best, start: { x: res.best.x, y: res.best.y, z: res.best.z }, label: `the ${res.best.kind === 'boulder' ? 'boulder' : 'stone'}`, verb: verb === 'PULL' ? 'comes' : 'rolls' };
   }
@@ -696,34 +697,6 @@ CantSystem.prototype._costsFrame = function (dt) {
     }
   }
 };
-
-// ---- CAST FEEL: putting a fire out (HUSH EMBER, Ash-Quench) ----
-// fire.js has no quench call of its own (the old Verses called a missing
-// fire.extinguishNear and did nothing), so this does what rain does in fire.js:
-// burning cells within r are soaked (rainOut) and end now (an early end leaves them
-// only scorched), and fire on its way into cells within r is stopped. Returns the
-// number of burning cells put out.
-export function quenchFire(fire, p, r) {
-  if (!fire || !Array.isArray(fire.burning) || !p) return 0;
-  const r2 = r * r;
-  let n = 0;
-  for (const c of fire.burning) {
-    const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
-    if (dx * dx + dy * dy + dz * dz > r2) continue;
-    c.rainOut = true;
-    const te = fire.clock + 0.01;
-    if (te < c.tEnd) { c.tEnd = te; if (fire.ends && typeof fire.ends.push === 'function') fire.ends.push(te, c); }
-    n++;
-  }
-  if (fire.cells && typeof fire.cells.values === 'function') {
-    for (const c of fire.cells.values()) {
-      if (c.state !== 0 || !Number.isFinite(c.tPend)) continue;
-      const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
-      if (dx * dx + dy * dy + dz * dz <= r2) c.tPend = Infinity;
-    }
-  }
-  return n;
-}
 
 // CAST FEEL: how strong the active Verse would come out here, without spending
 // anything (the Gloam plan only; the body's share is known when it is paid).

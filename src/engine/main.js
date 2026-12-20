@@ -23,6 +23,7 @@ import { Soundscape } from './audio.js';
 import { LivingWorld } from './creatures.js';
 import { LEXICON, FOCUSES, compileVerse } from './cant.js';
 import { CantSystem } from './cantfx.js';
+import { installCastFeel } from './cantcast.js'; // CAST FEEL hook (see cantcast.js)
 import { GloamFx } from './gloamfx.js'; // GLOAM hook (see gloam.js, gloamfx.js, GLOAM.md): the winds of magic
 import { groundMaterial, waterMaterial, installAtmosphere, atmosphere, skyDome } from './materials.js';
 import { sampleMap } from './tectonics.js';
@@ -300,6 +301,8 @@ cant.onToast = (msg) => {
   if ($('cantToast')) { $('cantToast').textContent = msg; $('cantToast').classList.add('open'); }
   cantToastTimer = 4.5;
 };
+// CAST FEEL hook (see cantcast.js): X readies the Verse with an aim preview, X or left click speaks it, right click lets it go; own looks and sounds per kind. Wraps cant.update: no frame line.
+const castFeel = installCastFeel({ scene, camera, renderer, cant, terrain, worldObjects, props, fallingTrees, fire, soundscape, getCtx: () => cantCtx(), isBlocked: () => buildMode || cantOpen });
 function cantCtx() {
   const rNow = pos.length();
   terrain.groundWater(U.x, U.y, U.z, GW);
@@ -648,7 +651,7 @@ if ($('mapBtn')) $('mapBtn').onclick = () => toggleMinimap();
 if ($('muteBtn')) $('muteBtn').onclick = () => soundscape.toggleMute();
 if ($('cantBtn')) $('cantBtn').onclick = () => toggleCantModal();
 if ($('cantCloseBtn')) $('cantCloseBtn').onclick = () => toggleCantModal(false);
-if ($('cantCastBtn')) $('cantCastBtn').onclick = () => { toggleCantModal(false); cant.castActive(cantCtx()); };
+if ($('cantCastBtn')) $('cantCastBtn').onclick = () => { toggleCantModal(false); castFeel.ready(); }; // CAST FEEL hook: readies the Verse to aim
 if ($('cantModal')) $('cantModal').addEventListener('click', (e) => { if (e.target === $('cantModal')) toggleCantModal(false); });
 if ($('cantModeBtn')) $('cantModeBtn').onclick = () => { cant.sandboxAllWords = !cant.sandboxAllWords; cant.save(); renderCantComposer(); };
 if ($('cantNewBtn')) $('cantNewBtn').onclick = () => {
@@ -795,7 +798,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && worldMap.open) { toggleWorldMap(false); return; }
   if (e.code === 'Escape' && cantOpen) { toggleCantModal(false); return; }
   if (e.code === 'KeyC' && walking) { toggleCantModal(); return; }
-  if (e.code === 'KeyX' && !buildMode && !cantOpen) { cant.castActive(cantCtx()); return; }
+  if (e.code === 'KeyX' && !buildMode && !cantOpen) { castFeel.pressX(e); return; } // CAST FEEL hook: ready / release (see cantcast.js)
   if (e.code === 'KeyG') toggleWalk();
   if (e.code === 'KeyK') fire.igniteAimed(pos, F);   // FIRE hook (see fire.js)
   if (e.code === 'KeyB') toggleBuild();

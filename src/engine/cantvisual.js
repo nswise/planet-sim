@@ -210,9 +210,10 @@ export class CantVisuals {
       core.scale.setScalar(0.35); s.add(core); return s;
     });
     this.bolts = this._pool(2, () => new Ribbon(14, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })).mesh);
-    // the one light: flashes, else follows the newest orb
-    this.light = new THREE.PointLight(0xffffff, 0, 30, 1.6);
-    this.root.add(this.light);
+    // the one light: flashes, else follows the newest orb. Made at the first cast that
+    // needs it and then kept (intensity 0 when idle), so the light count, and with it
+    // every material's shader, changes once, not at every cast.
+    this.light = null;
     this.flashT = 0; this.flashDur = 0; this.flashI = 0; this.flashPos = new THREE.Vector3();
     // live effects: { obj, pool?, age, life, pos (world), upd(e, k, dt) }
     this.live = [];
@@ -588,17 +589,24 @@ export class CantVisuals {
     r.max = 14; r.attr = mesh.geometry.getAttribute('position'); r.mesh = mesh;
     return r;
   }
+  _light() {
+    if (!this.light) { this.light = new THREE.PointLight(0xffffff, 0, 30, 1.6); this.root.add(this.light); }
+    return this.light;
+  }
   flash(at, hex, intensity, dur) {
+    this._light();
     this.flashPos.copy(at); this.flashT = 0; this.flashDur = dur; this.flashI = intensity * 20;
     this.light.color.setHex(hex);
   }
   // A witchlight orb (replaces cantfx's light-per-orb; the one shared light follows the newest).
   orb(at, hex, life) {
+    this._light();
     const o = this._take(this.orbs);
     o.material.color.setHex(hex);
     o.scale.setScalar(1.3);
     const e = this._live(o, at, life, (e, k) => {
       o.material.opacity = 0.85 * (k > 1 - 3 / life ? (1 - k) * life / 3 : Math.min(1, k * life * 2));
+      o.children[0].material.opacity = o.material.opacity;
       e.bob = Math.sin(e.age * 2.6) * 0.14;
     });
     e.hex = hex; e.isOrb = true;
@@ -631,7 +639,8 @@ export class CantVisuals {
     const n1 = this.glow.pool.step(dt, this.g, eye), n2 = this.dust.pool.step(dt, this.g, eye);
     this._upload(this.glow, n1); this._upload(this.dust, n2);
     // the one light: a flash, else the newest orb
-    if (this.flashT < this.flashDur) {
+    if (!this.light) { /* no cast has needed it yet */ }
+    else if (this.flashT < this.flashDur) {
       this.flashT += dt;
       const k = Math.min(1, this.flashT / this.flashDur);
       this.light.position.set(this.flashPos.x - eye.x, this.flashPos.y - eye.y, this.flashPos.z - eye.z);

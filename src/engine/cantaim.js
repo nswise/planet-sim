@@ -381,3 +381,32 @@ export function kickFor(kind, comp, strength = 1, dist = 0) {
   const k = base * (id === 'quarry_blast' ? 1.8 : 1) * (hasMark(comp, 'WIDE') ? 1.3 : 1) * (0.5 + 0.5 * clamp(strength, 0.2, 1.5)) * (comp && comp.hasSoft ? 0.5 : 1);
   return k / (1 + Math.max(0, dist) / 25);
 }
+
+// ---------------------------------------------------------------- putting a fire out (HUSH EMBER, Ash-Quench)
+// fire.js has no quench call of its own (the old Verses called a missing
+// fire.extinguishNear and did nothing), so this does what rain does in fire.js:
+// burning cells within r are soaked (rainOut) and end now (an early end leaves them
+// only scorched), and fire on its way into cells within r is stopped. Returns the
+// number of burning cells put out.
+export function quenchFire(fire, p, r) {
+  if (!fire || !Array.isArray(fire.burning) || !p) return 0;
+  const r2 = r * r;
+  let n = 0;
+  for (const c of fire.burning) {
+    const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
+    if (dx * dx + dy * dy + dz * dz > r2) continue;
+    c.rainOut = true;
+    const te = fire.clock + 0.01;
+    if (te < c.tEnd) { c.tEnd = te; if (fire.ends && typeof fire.ends.push === 'function') fire.ends.push(te, c); }
+    n++;
+  }
+  if (fire.cells && typeof fire.cells.values === 'function') {
+    for (const c of fire.cells.values()) {
+      if (c.state !== 0 || !Number.isFinite(c.tPend)) continue;
+      const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z;
+      if (dx * dx + dy * dy + dz * dz <= r2) c.tPend = Infinity;
+    }
+  }
+  return n;
+}
+
