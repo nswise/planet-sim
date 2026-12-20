@@ -1,0 +1,61 @@
+# Publishes the game to GitHub Pages on every push to main, so the latest
+# build can be played from a web address. The site is the same files
+# Play World.bat builds: world.html, style.css and build/ (code, flora, rocks,
+# props, creatures, audio; about 260 MB). The site's front page is the full-size
+# moon (world.html); the old scale-model simulator is at old.html.
+#
+# One-time setup in the repository: Settings > Pages > Build and deployment >
+# Source: GitHub Actions.
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Build the full-size moon and the old simulator
+        run: npm run build
+      - name: Put the site together
+        run: |
+          mkdir -p _site
+          cp -r build style.css _site/
+          cp index.html _site/old.html
+          sed 's|href="index.html"|href="old.html"|' world.html > _site/index.html
+          cp _site/index.html _site/world.html
+          touch _site/.nojekyll
+          du -sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
