@@ -397,6 +397,8 @@ export function transfer(s, flow, tier) {
 // pos, yaw, prefab and a frame); graph: a ModGraph of them (for occupancy).
 // userYaw: the yaw the player asks for. Returns null (nothing to snap to) or
 // { pos {x,y,z}, yaw, F, target (node id), occupied (node or null) }.
+// o.eye: the player's eye; a floor or roof laid on a wall top (which faces both ways)
+// goes to the side the player stands on unless the asked yaw clearly says otherwise.
 export function findSnap(type, tier, aim, userYaw, graph, o = {}) {
   const P = PIECES[type];
   if (!P || !graph) return null;
@@ -410,6 +412,7 @@ export function findSnap(type, tier, aim, userYaw, graph, o = {}) {
     const Q = PIECES[node.type];
     // the aim in the target's frame, and the asked yaw relative to it
     toLocal(node.pos, node.F, aim.x, aim.y, aim.z, loc);
+    const eyeL = o.eye ? toLocal(node.pos, node.F, o.eye.x, o.eye.y, o.eye.z) : null;
     const dUser = wrapPi(userYaw - node.yaw);
     for (const ts of Q.sockets) {
       const tl = ts.p;
@@ -424,8 +427,15 @@ export function findSnap(type, tier, aim, userYaw, graph, o = {}) {
             const [gx, gz] = rot2(P.grab[0], P.grab[2], d);
             const dist = Math.hypot(ox + gx - loc[0], oy + P.grab[1] - loc[1], oz + gz - loc[2]);
             if (dist > reach) continue;
-            const yawPen = Math.abs(wrapPi(d - dUser)) / (Math.PI / 2) * 0.6;
-            cands.push({ score: dist + yawPen, node, ox, oy, oz, d });
+            let pen = Math.abs(wrapPi(d - dUser)) / (Math.PI / 2) * 0.6;
+            if (eyeL && pr.rule === 'align' && (ts.bi || cs.bi) && ts.n) {
+              // which side of the socket's plane the piece's middle and the eye are on
+              const [sx, sz] = rot2(P.slot[1], P.slot[3], d);
+              const side = (ox + sx - tl[0]) * ts.n[0] + (oz + sz - tl[2]) * ts.n[1];
+              const eyeSide = (eyeL[0] - tl[0]) * ts.n[0] + (eyeL[2] - tl[2]) * ts.n[1];
+              if (Math.abs(side) > 0.5 && Math.abs(eyeSide) > 0.3 && side * eyeSide < 0) pen += 1.3;
+            }
+            cands.push({ score: dist + pen, node, ox, oy, oz, d });
           }
         }
       }

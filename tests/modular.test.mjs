@@ -186,6 +186,26 @@ test('snap: roofs sit on wall tops and meet at the ridge; gables sit on the end 
   assert.ok(close(W.loc(end, gb)[1], STOREY) && W.s(gb) > 0);
 });
 
+test('snap: a floor or roof on a wall top goes to the side the player stands on', () => {
+  const W = world();
+  const f0 = W.add(prefabId('foundation', 'timber'), BASE, 0);
+  const w = W.put('wall', 'timber', f0, [1.8, FH, 0]);
+  const top = toWorldPt(f0, [2, FH + STOREY, 0]);
+  for (const [eyeX, want] of [[0, -1], [5, 1]]) {
+    for (const yaw of [0, Math.PI / 2, Math.PI]) {
+      const eye = toWorldPt(f0, [eyeX, FH + 1.7, 0.5]);
+      for (const type of ['floor', 'roof_slope']) {
+        const s = findSnap(type, 'timber', top, yaw, W.g, { eye });
+        const P = PIECES[type];
+        const F = s.F, mid = toWorld(s.pos, F, P.slot[1], P.slot[2], P.slot[3]);
+        const lm = toLocal(f0.pos, f0.frame, ...mid);
+        assert.ok(Math.sign(lm[0] - 2) === want, `${type}, eye at x=${eyeX}, yaw ${yaw}: middle at x=${lm[0].toFixed(2)}`);
+      }
+    }
+  }
+  assert.ok(w);
+});
+
 // ---------- support ----------
 test('support: flows up and sideways, weakens with distance and tier; timber spans less than stone', () => {
   const reach = (tier) => {

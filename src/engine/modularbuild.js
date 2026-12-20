@@ -212,7 +212,7 @@ export function installModular(d) {
     const t0 = performance.now();
     const g = ensureGraph();
     const { type, tier } = def.mod;
-    const s = snapEnabled ? findSnap(type, tier, aimPos, userYaw, g) : null;
+    const s = snapEnabled ? findSnap(type, tier, aimPos, userYaw, g, { eye: d.pos }) : null;
     let yaw = userYaw, snapped = false;
     if (s) {
       snapPos.set(s.pos.x, s.pos.y, s.pos.z); yaw = s.yaw; snapped = true;
@@ -410,7 +410,7 @@ export function installModular(d) {
         t += io.dt || 0;
         if (t >= 0.25) {
           t = 0;
-          const near = wo.near(io.pos, 24);
+          const near = wo.near(io.pos, 20);
           last = near.length ? roomShelter(near, io.pos) : { value: 0, cover: false };
           M.shelter = last;
         }
