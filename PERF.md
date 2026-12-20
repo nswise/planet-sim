@@ -62,9 +62,10 @@ Ordered by expected gain. "Visible difference" is what the owner might notice.
 | 3 | Walking raycasts (main.js `slideAgainstCliffWalls`, `meshFloorAndCeil`) | 4 to 6 rays a frame through `THREE.Raycaster`, which tests every triangle of every near ground chunk (a few thousand each) through several Vector3 calls per triangle. | `walkcast.js` `WalkRay`: same interface and answers, but each chunk's triangles are bucketed once (the `TriGrid` the thrown stones already use, meshcontact.js, ~0.4 ms per chunk once) and a ray only tests the buckets along its path, nearest first. main.js only swaps `new THREE.Raycaster()` for `new WalkRay()`. | **Measured** (node, 1500 frames walking at 5 m/s over real chunks): 1.4 to 1.9 ms/frame -> 0.04 to 0.07 ms/frame; 6000 of 6000 rays gave the same distance (to 1 mm) and normal as three.js. | None. |
 | 4 | Minimap terrain bake (minimap.js) | Each time you moved 14% of its range (25 m at the default 180 m zoom: every 5 s at a walk, constantly in flight) and on every dig hit, it sampled ~6,000 ground heights in one go. | The bake now runs a few rows at a time in `bakeStep()`, ~1 ms a frame (main.js calls it every frame); the old picture stays until the new one is complete (about a second at a walk). | **Measured**: a 58 ms average stall (worst 194 ms) -> about 1.0 ms a frame while a bake runs (99th percentile 3 ms); finishing a bake (colours, vents, upload) 0.8 ms. | The minimap's picture refreshes about a second after the trigger instead of at once (it slides smoothly meanwhile, as before). |
 | 5 | Point lights (lantern, fire, built lanterns and fire pits, Cant witchlights) | Every point light in the scene is computed for every lit pixel, near or not, on or off (the lantern at intensity 0, the two wildfire lights after the first fire). And three.js compiles a new version of every lit shader (the ground, rocks, plants, creatures, buildings) for each new number of lights: placing a lantern or casting a witchlight at a new count froze the game while Chrome turned the shaders into Direct3D ones (slow on Windows). | `lightpool.js`: every PointLight the game makes becomes a hidden marker (found by watching `Object3D.add`, so no module had to change), and a fixed pool of 4 point lights takes the place of the nearest lit markers each frame (same colour, intensity, range and decay), fading over 0.35 s when the nearest set changes. The light count never changes, so nothing is recompiled. `#lights=N` sets the pool. | **Reasoned**: no more shader-compile freezes from lights (they can be hundreds of ms on Windows), and a bounded per-pixel cost in a lit town at night. In an empty world before the first fire it is 3 more (unused, zero-intensity) lights than before: a few percent of the ground shader's cost. | Only when more than 4 lights are lit near you: the farther ones stop lighting the ground (their flames still glow). Raise `#lights=` if a town at night needs more. |
-| 6 | Plants and rocks rebuilding their instance lists (plants.js, rocks.js) | Each change of the shown chunks rebuilt all plant lists (at most every 60 ms) and all rock lists (every 120 ms). While chunks stream in (all the time when you move) that was up to 16 + 8 rebuilds a second. | `perfmath.js` `nearSig` / `rebuildDue`: a change among chunks within 120 m (plants) / 160 m (rocks) of you, a move of 4.5 / 6 m, or an asked-for rebuild still rebuilds as before; a change only farther away waits up to 450 / 500 ms, so one rebuild covers many arrivals. | **Measured**: one rebuild costs 9 ms (plants, worst 30) and 7 ms (rocks, worst 24). See the bench line below for how many fewer happen. | Trees' far cards and boulders on a newly arrived far chunk appear up to half a second later. Near plants and rocks: unchanged. |
-| 7 | The octree walk in terrain streaming (lod.js `update`) | The whole chunk octree was walked every frame (strings for keys, sets, distance tests: ~2.5 ms a frame in node), even standing still. | The walk is skipped on frames where nothing it depends on changed: no chunk built, dropped or dug since the last walk, the camera within 0.25 m of the last walk, the same finest level, and never more than 3 frames in a row. Those frames only move the shown chunks with the camera (and run plants, rocks, ribbons and the worker queue). The walk counts its own steps for its "used" and "forced split" marks, so those keep their meaning. | **Measured** walking at 5 m/s while chunks stream in: 52% of frames skip the walk; terrain streaming median 4.6 -> 3.5 ms/frame. Standing still in a settled area: about 3 frames in 4 skip it. Flying: no change (the camera moves more than 0.25 m a frame). | None (a new chunk can show one frame later). |
+| 6 | Plants and rocks rebuilding their instance lists (plants.js, rocks.js) | Each change of the shown chunks rebuilt all plant lists (at most every 60 ms) and all rock lists (every 120 ms). While chunks stream in (all the time when you move) that was up to 16 + 8 rebuilds a second. | `perfmath.js` `nearSig` / `rebuildDue`: a change among chunks within 120 m (plants) / 160 m (rocks) of you, a move of 4.5 / 6 m, or an asked-for rebuild still rebuilds as before; a change only farther away waits up to 450 / 500 ms, so one rebuild covers many arrivals. | **Measured** (25 s walking at 5 m/s on a 60 frames/s game clock): one rebuild costs 9 ms (plants, worst 35) and 7 ms (rocks, worst 29); plants rebuilt 48 times instead of 66, rocks 56 instead of 61 (the old rule counted on the same walk). Most of what is left comes from walking itself (every 4.5 / 6 m, for the near/far model swap) and from the fine chunks that keep arriving round you. | Trees' far cards and boulders on a newly arrived far chunk appear up to half a second later. Near plants and rocks: unchanged. |
+| 7 | The octree walk in terrain streaming (lod.js `update`) | The whole chunk octree was walked every frame (strings for keys, sets, distance tests: ~2.5 ms a frame in node), even standing still. | The walk is skipped on frames where nothing it depends on changed: no chunk built, dropped or dug since the last walk, the camera within 0.25 m of the last walk, the same finest level, and never more than 3 frames in a row. Those frames only move the shown chunks with the camera (and run plants, rocks, ribbons and the worker queue). The walk counts its own steps for its "used" and "forced split" marks, so those keep their meaning. | **Measured** walking at 5 m/s while chunks stream in: 52% of frames skip the walk; terrain streaming median 4.6 -> 3.5 ms/frame (same run otherwise). Standing still in a settled area: 3 frames in 4 skip it (reasoned from the rule). Flying: no change (the camera moves more than 0.25 m a frame). | None (a new chunk can show one frame later). |
 | 8 | Hidden tab | requestAnimationFrame already stops in a hidden tab, and is held to the display's refresh, so the game never drew at an unbounded rate. But each finished chunk at once started the next in the workers' queue, so up to 8 cores kept building ground nobody could see. | `pagecare.js`: the terrain is told when the page is hidden (lod.js starts no new chunk) and when it is back. `#fps=N` adds an optional cap. | **Reasoned**: no CPU use from chunk building in a hidden tab once the chunks in flight finish. | None. |
+| 9 | three.js's per-frame matrix pass (inside `renderer.render`) | Every object's matrix is recomputed every frame, hidden ones included; 785 of the 1886 chunk groups are cached but hidden, and each chunk mesh recomposed an identity matrix of its own. | lod.js: the chunk root skips hidden groups (they are updated again when shown, which is when lod.js sets their place); chunk meshes have `matrixAutoUpdate = false` (their group carries the place). Nothing reads a hidden chunk's matrix (all raycasts take shown chunks only). | **Measured**: `scene.updateMatrixWorld` 3.3-3.5 -> 1.9 ms/frame (node, 4076 objects). | None. |
 
 ### Bench numbers (node, this sandbox, `tools/perf/bench.mjs`)
 
@@ -76,13 +77,26 @@ from the workers (0.5 a frame).
 
 | Per frame, page thread | Before | After |
 |---|---|---|
-| terrain streaming (`terrain.update`) median | 4.6 ms | 3.5 ms |
-| of which river ribbons, first ~28 s after a map loads | 1.5-2.1 ms | same (see "not changed") |
+| terrain streaming (`terrain.update`), median | 4.6 ms (1.5 of it ribbons still building) | 3.5 ms (same conditions); 2.8 ms with the ribbons finished, 95th percentile 11.8 -> 7.9 ms |
+| river ribbons, first ~28 s after a map loads | 1.5-2.1 ms | same (see "not changed"), then 0.13 ms |
 | walking raycasts | 1.4-1.9 ms | 0.04-0.07 ms |
-| minimap, a frame that rebakes | 58 ms (worst 194) | ~1 ms (spread) |
-| plants rebuilds while walking | BENCH_PLANTS | |
+| minimap, a frame that rebakes | 58 ms (worst 194) | ~1 ms a frame for ~1 s |
+| plants / rocks rebuilds in a 25 s walk | 66 / 61 (9 / 7 ms each) | 48 / 56 |
+| `scene.updateMatrixWorld` (three.js, inside render) | 3.3-3.5 ms | 1.9 ms |
 | taking in a finished chunk (geometry, plants, rocks) | 0.16 ms each | same |
-| `scene.updateMatrixWorld` (three.js, inside render) | 3.3-3.5 ms | same (see "not changed") |
+
+The figures marked "game clock" ran the engine on a simulated 60 frames/s clock
+(`performance.now` advancing 16.7 ms a frame) so that its own time-based gates
+behave as in the game, while the measurements used the real clock. (Under that
+clock the ribbons' 1.5 ms budget never runs out, so they all build in one long
+first frame: that frame is the "worst" in the raw output and is not a real stall.)
+
+`tools/perf/smoke-main.mjs` runs main.js's own frame loop in node (stand-in
+renderer, in-process workers) through loading, walking with the lantern lit and
+flying up, in both depth modes: no errors, 2 draws a frame in `rev` mode (scene +
+copy) and 1 in `log`, the shadow map redrawn ~30 times a second walking and
+flying (15 at `#fps=30`), the lantern taken by the light pool, and the F3 lines
+present. It cannot show the picture.
 
 Chunk building in the workers (`/home/claude/scripts/worker-smoke.mjs`): 100 to
 1200 ms per chunk of ~2000 vertices; the first chunk at a new place is the
@@ -98,11 +112,13 @@ slowest. 6 workers on this 4-core sandbox, `min(8, cores - 2)` on the owner's PC
   system in the profiler may well be the biggest JavaScript cost. If it is, the
   next lever is merging far chunks (e.g. `BatchedMesh` per level) or fewer, larger
   far chunks. This changes the streaming code (VOXEL/STREAM owners).
-- **Scene graph size** (measured 3.3-3.5 ms in node, probably less in Chrome):
-  three.js recomputes the matrix of every object every frame, hidden ones
-  included; 785 of the 1886 chunk groups are cached but hidden. Taking hidden
-  chunk groups out of the scene graph (instead of `visible = false`) would cut
-  this nearly in half. Left alone because it touches lod.js's caching.
+- **Plants and rocks rebuilds** (measured 9 and 7 ms each, worst 35 and 29):
+  still a hitch about twice a second while walking. Each rebuild walks every plant
+  and rock of every shown chunk, far ones included, though only the near ones'
+  model/card choice changes with a few metres of walking. Keeping the far chunks'
+  part of the lists between rebuilds (or rebuilding over several frames into a
+  second set of buffers) would remove most of it. A larger change in plants.js
+  and rocks.js than this round allowed.
 - **River ribbons** (measured): build the far ribbons for the whole moon at
   1.5 ms a frame for the first ~28 s after a map loads (162 tiles), then cost
   0.13 ms. A smaller budget would spread it over longer.
@@ -125,7 +141,11 @@ New: `src/engine/perf.js` (profiler), `src/engine/perfmath.js` (pure maths, test
 `stubs.mjs`; build and run lines at the top of each).
 
 Changed outside them, each in a marked `PERF hook` line or block: main.js
-(imports; renderer options; profiler laps after each system; the shadow redraw;
-the render call; the F3 panel line; `__moon.perf`), lod.js (`paused`, the lazy
-walk), minimap.js (progressive bake), plants.js and rocks.js (rebuild timing),
-aurora.js and ringfall.js (far-plane z in reversed mode).
+(imports; renderer options; light pool; shadow cache; `WalkRay`; profiler laps
+after each system; the light pool and shadow redraw before the draw; the render
+call; the minimap's bake step; the F3 panel line; `__moon.perf`), lod.js
+(`paused`, the lazy walk, the chunk root's matrix pass, chunk meshes'
+`matrixAutoUpdate`), minimap.js (progressive bake), plants.js and rocks.js
+(rebuild timing), aurora.js and ringfall.js (far-plane z in reversed mode).
+`tools/perf/` also holds `three-shim.mjs` and `smoke-main.mjs` (the node run of
+main.js).

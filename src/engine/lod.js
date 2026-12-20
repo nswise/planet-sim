@@ -579,7 +579,7 @@ export class Terrain {
   }
 
   dispose(n) {
-    this.changed = true; // PERF hook (fix 7)
+    if (n.group && n.group.visible) this.changed = true; // PERF hook (fix 7): only a shown chunk's going needs a new walk
     this.plants.drop(n);
     this.rocks.drop(n);                // ROCKS hook
     if (n.group) {
