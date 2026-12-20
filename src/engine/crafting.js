@@ -36,6 +36,7 @@
 //     ~15-25 % of the wood's mass into charcoal).
 
 import { SOURCES } from './buildcost.js';
+import { WEAPON_RECIPES, WEAPON_NAMES } from './weaponmath.js';   // WEAPONS: the weapon recipes (WEAPONS.md)
 
 export const HEAT_RANGE = 6;          // m from a fire pit or hearth
 export const HEAT_PREFAB = /fire_?pit|hearth|forge|furnace/i;
@@ -110,6 +111,8 @@ export const RECIPES = [
   { id: 'focus_gloamstone', name: 'Gloamstone Focus', out: { focus: 'gloamstone', kg: 0.4 }, in: [['gloamstone', 0.5]], needs: ['gauntlets'], min: 60 },
   { id: 'focus_blood_amber', name: 'Blood Amber Focus', out: { focus: 'blood_amber', kg: 0.25 }, in: [['amber', 0.3]], min: 25 },
   { id: 'focus_drowned_silver', name: 'Drowned Silver Focus', out: { focus: 'drowned_silver', kg: 0.35 }, in: [['dsilver', 0.8]], fuel: 1, heat: true, min: 40 },
+  // ---- WEAPONS (weaponmath.js WEAPON_RECIPES, WEAPONS.md) ----
+  ...WEAPON_RECIPES,
 ];
 export const recipeById = (id) => RECIPES.find((r) => r.id === id) || null;
 export const FOCUS_NAMES = { orichalcum: 'Orichalcum', star_iron: 'Star-Iron', gloamstone: 'Gloamstone', blood_amber: 'Blood Amber', drowned_silver: 'Drowned Silver' };
@@ -182,7 +185,7 @@ export class Crafter {
     if (!r) return 'unknown recipe';
     if (ctx.creative) return '';
     if (this.job) return 'busy with another job';
-    for (const g of r.needs || []) if (!this.pack.owns(g)) return `needs ${g === 'gauntlets' ? 'Warded Gauntlets' : g === 'stone_knife' ? 'a Stone Knife' : g}`;
+    for (const g of r.needs || []) if (!this.pack.owns(g)) return `needs ${g === 'gauntlets' ? 'Warded Gauntlets' : g === 'stone_knife' ? 'a Stone Knife' : WEAPON_NAMES[g] || g}`;
     const plan = planCraft(this.pack.items, r);
     if (!plan.ok) return 'short ' + Object.entries(plan.short).map(([m, kg]) => `${kg < 1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg'} ${m === 'fuel' ? 'fuel (charcoal)' : MAT_LABEL[m] || m}`).join(', ');
     return '';
