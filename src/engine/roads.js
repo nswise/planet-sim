@@ -27,11 +27,20 @@
 //     at waystations), each naming a place and a reward; a taken notice becomes a
 //     quest (window.__quests.registerQuest) with markers; folk tell rumours.
 //
+// The atlas (window.__atlas, another module; read guarded, never required): its
+// waystations are the road's nodes, its provinces give danger, its settlements'
+// boards carry the notices. Where it offers them, hearth(id) and respawnAt(id) say
+// where its ward-hearth and wake spot stand, setHearthLit(id) shows the hearth lit,
+// and its board is found through boardAt(id) (or its built items); E on that board is
+// ours (we wrap E again if the atlas wrapped it after us) and boardFor(id) gives its
+// own read-only panel the notes. With no atlas: a fallback lattice of waystations.
+//
 // Hooks: wraps body.update (its frame runs right after the body's), body.timeSkip
 // (the journey's game hours), body.hurt (nothing hurts you on the journey screen),
-// survival.pickup (E, first), worldMap.draw, the quests' modalOpen and takeEscape,
-// factions' talkHook (rumours, after the named people). main.js: one import and one
-// install line (ROADS hook). No new key.
+// survival.pickup (E, first), worldMap.draw and setOpen, the quests' modalOpen and
+// takeEscape, placeHooks / labelHooks / loadHooks (quests.js ROADS hook), factions'
+// talkHook (rumours, after the named people). main.js: one import and one install
+// line (ROADS hook). world.html: one CSS block (ROADS hook). No new key.
 
 import * as THREE from 'three';
 import { R } from './planet.js';
@@ -48,7 +57,7 @@ import { HEARTH_FUEL_KG } from './firsthourmath.js';
 import { FOODS, isFood, REST_SCALE } from './bodymath.js';
 import { factionOf } from './factionmath.js';
 import { heardMeter, watchedShare } from './heard.js';
-import { MineralId } from './minerals.js';
+import { MineralId, MINERALS } from './minerals.js';
 import { OUTCROP } from './outcrops.js';
 import { groundOverlay, ROAD_N, ROAD_CELL } from './groundoverlay.js';
 import { WORKER_OPS } from './edits.js';
@@ -858,7 +867,7 @@ export function installRoads(d) {
   }
   function takeLump(l) {
     if (!isSurv()) { toast(tx('crater.creative')); return true; }
-    if (pack && pack.addMineral) pack.addMineral(MineralId.STAR_IRON, l.kg / 7000);   // star-iron ~7,000 kg/m3 (minerals.js)
+    if (pack && pack.addMineral) pack.addMineral(MineralId.STAR_IRON, l.kg / MINERALS[MineralId.STAR_IRON].density);   // the pack takes a volume (star-iron 7,000 kg/m3)
     S.looted[l.crater] = (S.looted[l.crater] || 0) + l.kg; S.dirty = true;
     toast(tx('crater.took', [fmtKm(l.kg)]));
     if (dig.renderDrawer) dig.renderDrawer();
