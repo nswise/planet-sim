@@ -390,6 +390,11 @@
     #callingPicker .cpPick.choir b { color: var(--gloam-hi); }
     #callingPicker .cpClose { flex: 0 0 auto; padding: 0 8px; }
     /* end FRONT END hook */
+    /* DUNGEONS hook (dungeons.js): what E would do in a dungeon, in the front end's tokens (UI.md) */
+    #dgPrompt { display: none; position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); padding: 6px 16px; background: rgba(14, 12, 9, 0.82); border: 1px solid var(--gold-rule); border-radius: var(--r-m); color: var(--parch); font-family: var(--font-text); font-size: var(--fs-m); letter-spacing: 0.03em; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); text-shadow: var(--shadow-text); pointer-events: none; z-index: 28; }
+    #dgPrompt.open { display: block; }
+    body.fe-menu #dgPrompt, #panel.hudHidden ~ #dgPrompt { display: none; }
+    /* end DUNGEONS hook */
   </style>
 </head>
 <body>
