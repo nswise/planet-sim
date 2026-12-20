@@ -170,12 +170,12 @@ export const PIECE_VOLUMES = {
     plaster: 1.2376
   },
   mod_wall_timber: {
-    timber: 0.5884,
-    plank: 0.9901
+    timber: 0.5676,
+    plank: 0.442
   },
   mod_wall_ironbound: {
     timber: 0.612,
-    plank: 1.1138,
+    plank: 0.442,
     iron: 0.0028
   },
   mod_wall_stone: {
@@ -193,11 +193,11 @@ export const PIECE_VOLUMES = {
   },
   mod_half_wall_timber: {
     timber: 0.352,
-    plank: 0.4435
+    plank: 0.198
   },
   mod_half_wall_ironbound: {
     timber: 0.396,
-    plank: 0.499,
+    plank: 0.198,
     iron: 0.0028
   },
   mod_half_wall_stone: {
@@ -215,11 +215,11 @@ export const PIECE_VOLUMES = {
   },
   mod_doorway_timber: {
     timber: 0.6218,
-    plank: 0.5999
+    plank: 0.2678
   },
   mod_doorway_ironbound: {
     timber: 0.6995,
-    plank: 0.6749,
+    plank: 0.2678,
     iron: 0.0016
   },
   mod_doorway_stone: {
@@ -238,12 +238,12 @@ export const PIECE_VOLUMES = {
   },
   mod_window_timber: {
     timber: 0.7317,
-    plank: 0.7105,
+    plank: 0.3172,
     windowGlass: 0.0624
   },
   mod_window_ironbound: {
     timber: 0.8194,
-    plank: 0.7993,
+    plank: 0.3172,
     iron: 0.0016,
     windowGlass: 0.0624
   },
@@ -455,11 +455,11 @@ export const PIECE_VOLUMES = {
     timber: 0.3566
   },
   mod_gable_timber: {
-    plank: 0.672,
+    plank: 0.3,
     timber: 0.2853
   },
   mod_gable_ironbound: {
-    plank: 0.756,
+    plank: 0.3,
     timber: 0.321,
     iron: 0.0026
   },
@@ -475,11 +475,11 @@ export const PIECE_VOLUMES = {
     timber: 0.2672
   },
   mod_gable_peak_timber: {
-    plank: 0.336,
+    plank: 0.15,
     timber: 0.2137
   },
   mod_gable_peak_ironbound: {
-    plank: 0.378,
+    plank: 0.15,
     timber: 0.2405,
     iron: 0.0025
   },

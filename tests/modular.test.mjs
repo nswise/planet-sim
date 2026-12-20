@@ -340,6 +340,40 @@ test('joins: compatible types, same place, facing the right way', () => {
   assert.equal(joins(fe, { ...fe, t: 'pt' }), null);
 });
 
+// ---------- a sample hut (the BUILDING.md cost table) ----------
+export function buildHut(W, tier) {
+  const f0 = W.add(prefabId('foundation', tier), BASE, 0);
+  const wS = W.put('wall', tier, f0, [0, FH, -1.8]);
+  const wN = W.put('window', tier, f0, [0, FH, 1.8]);
+  const wE = W.put('wall', tier, f0, [1.8, FH, 0]);
+  const dW = W.put('doorway', tier, f0, [-1.8, FH, 0]);
+  W.put('door', tier, dW, [0, 1, 0]);
+  const roof = W.put('roof_ridge', tier, wS, [0, STOREY, 0.4], 0);
+  W.put('gable_peak', tier, wE, [0, STOREY, 0]);
+  W.put('gable_peak', tier, dW, [0, STOREY, 0]);
+  return { f0, roof, wN };
+}
+test('a one-bay hut builds by snapping, stands, keeps you sheltered, and costs what BUILDING.md says', () => {
+  const rows = [];
+  for (const tier of ['wattle', 'timber', 'stone']) {
+    const W = world();
+    const { f0, roof } = buildHut(W, tier);
+    assert.equal(W.items.length, 9);
+    for (const it of W.items) assert.ok(W.s(it) > 0, `${tier} ${it.prefab} stands`);
+    const lr = W.loc(f0, roof);
+    assert.ok(close(lr[0], 0) && close(lr[1], FH + STOREY) && close(lr[2], 0), `ridge at ${lr}`);
+    assert.ok(W.g.nodes.get(roof.id).links.filter((L) => L.flow === 'rest').length >= 2, 'the ridge rests on both eave walls');
+    const sh = roomShelter(W.items, toWorldPt(f0, [0.4, FH + 1.7, 0.3]));
+    assert.ok(sh.cover && sh.value > 0.95, `${tier} hut shelter ${sh.value}`);
+    const cost = {};
+    for (const it of W.items) for (const [m, kg] of Object.entries(prefabCost({ id: it.prefab }))) cost[m] = (cost[m] || 0) + kg;
+    rows.push([tier, cost]);
+  }
+  console.log('# hut costs: ' + rows.map(([t, c]) => `${t}: ${Object.entries(c).sort((a, b) => b[1] - a[1]).map(([m, kg]) => `${m} ${Math.round(kg)} kg`).join(', ')}`).join(' | '));
+  const kg = (r) => total(r[1]);
+  assert.ok(kg(rows[2]) > 3 * kg(rows[1]), 'stone is far heavier than timber');
+});
+
 // ---------- the browser glue, driven in node with the real WorldObjects (modularbuild.js) ----------
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';

@@ -13,7 +13,8 @@
 // Doors, shutters and gates have a hinged leaf (userData.isDoorPivot, opened with
 // E by worldobjects.js) and are drawn as their own meshes.
 //
-// Figures: wattle-and-daub panels 100-150 mm; boarded timber walls ~150 mm;
+// Figures: wattle-and-daub panels 100-150 mm; boarded timber walls: ~50 mm boards on a
+// ~160 mm frame;
 // ashlar walls 0.45-0.6 m; floor boards 25-50 mm on joists ~150 x 200 mm;
 // slate roofs 25-50 kg/m2 (drawn as 18 cm slate-and-batten panels, buildcost.js
 // counts a tenth of that as slate), timber shingle roofs ~15-25 kg/m2 (drawn
@@ -114,6 +115,8 @@ function bands(g, mat, x0, x1, ys, zf, h = 0.05) {
 // Each builder: (g, T, M) with T the tier (modular.js TIERS) and M the materials.
 const L = (M, T, key) => M[T[key]] || M.timber;
 const wood = (T) => T.style === 'wood';
+// infill thickness of a framed wall: boards ~50 mm (two inches), wattle-and-daub ~140 mm
+const fillT = (T) => (T.fill === 'plank' ? 0.05 : T.t * 0.7);
 
 function foundation(g, T, M) {
   if (wood(T)) {
@@ -166,7 +169,7 @@ function wallPlain(g, T, M, h) {
     for (const x of posts) box(g, M.timber, x - 0.1, 0, -t / 2, x + 0.1, h, t / 2);
     box(g, M.timber, -2, 0, -t / 2, 2, 0.2, t / 2);
     box(g, M.timber, -2, h - 0.2, -t / 2, 2, h, t / 2);
-    const ft = t * 0.7;
+    const ft = fillT(T);
     if (posts.length === 3) { box(g, L(M, T, 'fill'), -1.8, 0.2, -ft / 2, -0.1, h - 0.2, ft / 2); box(g, L(M, T, 'fill'), 0.1, 0.2, -ft / 2, 1.8, h - 0.2, ft / 2); }
     else box(g, L(M, T, 'fill'), -1.8, 0.2, -ft / 2, 1.8, h - 0.2, ft / 2);
     if (T.id === 'timber' && h > 2) beamAB(g, M.timber, 0.12, ft + 0.02, [-1.7, 0.3, 0], [-0.25, h - 0.3, 0]);
@@ -181,7 +184,7 @@ function wallPlain(g, T, M, h) {
 function wallOpening(g, T, M, y0, y1, glass) {
   const t = T.t, h = STOREY, ox = 0.65;
   if (wood(T)) {
-    const ft = t * 0.7;
+    const ft = fillT(T);
     for (const x of [-1.9, 1.9]) box(g, M.timber, x - 0.1, 0, -t / 2, x + 0.1, h, t / 2);
     for (const x of [-0.75, 0.75]) box(g, M.timber, x - 0.1, y0 > 0 ? 0.2 : 0, -t / 2, x + 0.1, h - 0.2, t / 2);
     if (y0 > 0) box(g, M.timber, -2, 0, -t / 2, 2, 0.2, t / 2);
@@ -313,7 +316,7 @@ function roofRidge(g, T, M) {
   if (T.trim === 'iron') box(g, M.iron, -2, STOREY / 2 + 0.33, -0.05, 2, STOREY / 2 + 0.35, 0.05);
 }
 function gable(g, T, M, peak) {
-  const t = wood(T) ? T.t * 0.7 : T.t;
+  const t = wood(T) ? fillT(T) : T.t;
   const verts = peak ? [[-2, 0, -t / 2], [2, 0, -t / 2], [0, STOREY / 2, -t / 2]] : [[-2, 0, -t / 2], [2, 0, -t / 2], [2, STOREY, -t / 2]];
   prism(g, wood(T) ? L(M, T, 'fill') : L(M, T, 'fill'), verts, [0, 0, t]);
   if (wood(T)) {
