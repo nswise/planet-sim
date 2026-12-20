@@ -37,6 +37,7 @@
 
 import { SOURCES } from './buildcost.js';
 import { WEAPON_RECIPES, WEAPON_NAMES } from './weaponmath.js';   // WEAPONS: the weapon recipes (WEAPONS.md)
+import { ITEM_RECIPES, ITEM_SOURCES, ITEM_LABELS } from './itemcraft.js';   // RPG ITEMS hook (see itemcraft.js, RPG.md): armour, leather, currencies
 
 export const HEAT_RANGE = 6;          // m from a fire pit or hearth
 export const HEAT_PREFAB = /fire_?pit|hearth|forge|furnace/i;
@@ -60,6 +61,7 @@ export const CRAFT_SOURCES = {
   mushrooms: ids('mushrooms'),        // BODY: food (bodymath.js FOODS)
   hide: ids('hide'),                  // CREATURES: from a butchered stag or wolf (creaturehunt.js)
   meat: ids('raw meat'),
+  ...ITEM_SOURCES,                    // RPG ITEMS hook (itemcraft.js): leather, linen, bark, salt, ward-ash, choir-gall
 };
 // fuel, as kg of charcoal per kg of each
 export const FUEL = [['coal', 1], ['peat', 0.45], ['timber', 0.2]];
@@ -68,6 +70,7 @@ export const MAT_LABEL = {
   orichalcum: 'orichalcum', gloamstone: 'gloamstone', amber: 'blood amber', dsilver: 'drowned silver',
   sand: 'sand', tidal: 'tidal crystal', glass: 'glass', mushrooms: 'mushrooms',
   hide: 'hide', meat: 'raw meat',
+  ...ITEM_LABELS,                     // RPG ITEMS hook (itemcraft.js)
 };
 
 // out: { gear: id } | { item: { id, name, kind, kg } } | { focus: id, kg }
@@ -113,6 +116,8 @@ export const RECIPES = [
   { id: 'focus_drowned_silver', name: 'Drowned Silver Focus', out: { focus: 'drowned_silver', kg: 0.35 }, in: [['dsilver', 0.8]], fuel: 1, heat: true, min: 40 },
   // ---- WEAPONS (weaponmath.js WEAPON_RECIPES, WEAPONS.md) ----
   ...WEAPON_RECIPES,
+  // ---- RPG ITEMS (itemcraft.js ITEM_RECIPES, RPG.md): tanning, currencies; the armoury ('group') is listed by items.js ----
+  ...ITEM_RECIPES,
 ];
 export const recipeById = (id) => RECIPES.find((r) => r.id === id) || null;
 export const FOCUS_NAMES = { orichalcum: 'Orichalcum', star_iron: 'Star-Iron', gloamstone: 'Gloamstone', blood_amber: 'Blood Amber', drowned_silver: 'Drowned Silver' };
