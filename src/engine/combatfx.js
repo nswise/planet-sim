@@ -181,10 +181,17 @@ export class CombatFx {
   // Returns 'gone' when a horror has come apart (take it out of the world).
   drawDead(a, pos, dist, dt, ground) {
     let cd = a.cdie;
-    if (!cd) cd = a.cdie = { t: 5, lx: 1, lz: 0, init: false, dissolve: false };   // dead when it came into the world: lying
+    if (!cd) cd = a.cdie = { t: 5, lx: 1, lz: 0, init: false, dissolve: false, spawnedDead: true };   // dead when it came into the world: lying
+    if (!cd.posed && a.loaded) {
+      // freeze the pose: a body killed in motion keeps its last frame; one that came
+      // into the world dead takes a frame of its first clip. The mixer is simply not
+      // updated again (creatures.js skips the dead); stopping its actions would snap
+      // the skeleton back to its bind pose (three.js restores the original state).
+      cd.posed = true;
+      if (a.mixer && cd.spawnedDead) a.mixer.update(0.4);
+    }
     if (!cd.init) {
       cd.init = true;
-      if (a.mixer) a.mixer.stopAllAction();
       if (a.cfx) { this._tintOff(a); a.cfx = null; }
       if (fallsOnSide(a.id)) { cd.lx = cd.lx >= 0 ? 1 : -1; cd.lz = 0; }
       const l = Math.hypot(cd.lx, cd.lz) || 1; cd.lx /= l; cd.lz /= l;
