@@ -207,7 +207,7 @@ export function installDungeons(d) {
   function loadPlanet(fp) {
     if (save.dirty) save.save();
     for (const S of D.list) { unbuild(S); despawnAll(S, true); if (S.spire) { scene.remove(S.spire); S.spire = null; } }
-    D.fp = fp; D.gen = terrain.gen; D.list = []; D.byId.clear(); D.inside = null; D.target = null;
+    D.fp = fp; D.gen = terrain.gen; D.list = []; D.byId.clear(); D.inside = null; D.target = null; spireTold = false;
     save.loadForPlanet(fp);
     D.sites = save.sites;
     if (D.sites) prepareAll();
@@ -1148,7 +1148,6 @@ export function installDungeons(d) {
     DM.toLocal(S.o, S.f, [pos.x, pos.y, pos.z], loc);
     return Math.hypot(Math.max(b.x0 - loc[0], 0, loc[0] - b.x1), Math.max(b.y0 - loc[1], 0, loc[1] - b.y1), Math.max(b.z0 - loc[2], 0, loc[2] - b.z1));
   }
-  const quat = new Map();
   D.frame = (io) => {
     const t0 = now();
     try {
@@ -1171,9 +1170,8 @@ export function installDungeons(d) {
         else if (S.group && dd > UNBUILD_M) { despawnAll(S); unbuild(S); }
         if (S.group) {
           S.group.position.set(S.o[0] - pos.x, S.o[1] - pos.y, S.o[2] - pos.z);
-          let q = quat.get(S.id);
-          if (!q) { q = quatOf(S); quat.set(S.id, q); }
-          S.group.quaternion.copy(q);
+          if (!S.q) S.q = quatOf(S);
+          S.group.quaternion.copy(S.q);
           // doors sinking, the Keystone turning
           for (const dr of S.doors.values()) {
             if (!dr.open || !dr.slab.visible) continue;

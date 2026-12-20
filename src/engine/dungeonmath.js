@@ -652,7 +652,7 @@ export const SPAWN_COUNT = {
 };
 // The boss: a named creature with more life and its own pattern (dungeons.js).
 export const BOSSES = {
-  keystone: { creature: 'heard_cantor', scale: 1.22, hpMul: 1.6, name: 'turnedWarden', summon: 'wight', summonS: [15, 9], summonCap: 3, castCdMax: [8, 3.2] },
+  keystone: { creature: 'heard_cantor', scale: 1.22, hpMul: 2.4, name: 'turnedWarden', summon: 'wight', summonS: [15, 9], summonCap: 3, castCdMax: [8, 3.2] },
   barrow: { creature: 'wight', scale: 1.15, hpMul: 1.4, name: 'barrowLord', summon: null },
 };
 export function rollSpawns(L) {
