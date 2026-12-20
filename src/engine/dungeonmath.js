@@ -657,10 +657,10 @@ export const BOSSES = {
 };
 export function rollSpawns(L) {
   const rnd = rng(hashStr(`spawns|${L.kind}|${L.seed}`)), out = [];
-  const tabs = SPAWNS[L.kind] || SPAWNS.barrow;
+  const tabs = spawnTable(L);   // ATLAS: by the province's tier and region when the site has them (else SPAWNS)
   for (const r of L.rooms) {
     const t = TEMPLATES[r.tpl], range = SPAWN_COUNT[r.tpl] || [0, 1];
-    const n = rint(rnd, range) + (L.kind === 'keystone' && r.level > 0 && rnd() < 0.3 ? 1 : 0);
+    const n = rint(rnd, range) + (L.kind === 'keystone' && r.level > 0 && rnd() < 0.3 ? 1 : 0) + (L.tier > 1 && rnd() < tierExtraP(L.tier) ? 1 : 0);   // ATLAS: tierExtraP
     const pool = tabs[Math.min(r.level, tabs.length - 1)];
     const bossRoom = t.role === 'boss';
     for (let k = 0; k < (bossRoom ? range[0] : n); k++) {
@@ -704,13 +704,117 @@ export function rollChests(L) {
   }
   return out;
 }
+// ---------- ATLAS kinds (slice 3: atlasmath.js places these over the whole moon; ATLAS.md) ----------
+// Founder vaults (two levels behind a seal of BIND), Heard catacombs under the
+// cult's shrines (a nave for the Cantor who keeps it, a seal of SEVER now and
+// then), ringfall pits, lava tubes and tidal rifts (natural caves: bare rock,
+// `bare` tells dungeons.js to leave out the barrows' timber and the Founders'
+// pillar casings). Barrows keep their own kind. Who lives in them follows the
+// province's danger tier and region (spawnTable), what they hold its item
+// level (chestIlvl's tier term). Cave rooms keep the barrow's door size (2 x 2.4 m:
+// a natural passage a person walks upright) and a 3.5 m roof of rock.
+Object.assign(TEMPLATES, {
+  nave:         { w: 10, d: 10, h: 5.4, pillars: [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]], pr: 0.45, role: 'boss', style: 'founder' },
+  cave_mouth:   { w: 7, d: 8, h: 3.4, role: 'entry', style: 'barrow' },
+  cave_passage: { w: 3, d: 3, h: 2.8, spine: true, style: 'barrow' },
+  cave_gallery: { w: 8, d: 9, h: 3.6, style: 'barrow' },
+  cave_hall:    { w: 10, d: 10, h: 5, pillars: [[-2.4, 1.8], [2.8, -2.2]], pr: 0.8, style: 'barrow' },
+  cave_den:     { w: 9, d: 10, h: 4.4, role: 'boss', style: 'barrow' },
+});
+const CAVE_MAIN = [['cave_passage', 3], ['cave_gallery', 2], ['cave_hall', 1]];
+const CAVE_SIDE = [['cave_gallery', 2], ['cave_passage', 1]];
+Object.assign(KINDS, {
+  founder_vault: {
+    style: 'founder', levels: 2, rooms: [7, 14], entry: 'entry',
+    main: [[2, 3], [1, 2]], beforeStair: ['seal'], end: ['boss', 'treasury'],
+    mainPool: [[['corridor', 3], ['crossing', 2], ['pillared', 2], ['crypt', 1]], [['crossing', 2], ['cistern', 2], ['corridor', 2]]],
+    sidePool: [['crypt', 3], ['treasury', 1], ['pillared', 1], ['corridor', 1]],
+    branches: [1, 3], branchDepth: 1, loopP: 0.3, maxLoops: 1,
+    keyLocks: [0, 1], keyLockP: 0.5, seal: { p: 1, word: 'BIND' }, ilvl: 22, levelIlvl: 3,
+  },
+  heard_catacomb: {
+    style: 'founder', levels: 1, rooms: [5, 9], entry: 'entry',
+    main: [[2, 3]], end: ['nave'],
+    mainPool: [[['corridor', 2], ['crypt', 3], ['crossing', 1]]],
+    sidePool: [['crypt', 3], ['treasury', 1]],
+    branches: [1, 3], branchDepth: 1, loopP: 0.25, maxLoops: 1,
+    keyLocks: [0, 1], keyLockP: 0.4, seal: { p: 0.5, word: 'SEVER' }, ilvl: 20, levelIlvl: 0,
+  },
+  ringfall_pit: {
+    style: 'barrow', bare: true, levels: 2, rooms: [5, 10], entry: 'cave_mouth',
+    main: [[1, 2], [1, 2]], end: ['cave_den'],
+    mainPool: [[['cave_passage', 2], ['cave_gallery', 2]], [['cave_hall', 2], ['cave_gallery', 1], ['cave_passage', 1]]],
+    sidePool: CAVE_SIDE, branches: [1, 2], branchDepth: 1, loopP: 0, maxLoops: 0,
+    keyLocks: [0, 0], keyLockP: 0, seal: null, ilvl: 30, levelIlvl: 3,
+  },
+  lava_tube: {
+    style: 'barrow', bare: true, levels: 1, rooms: [4, 8], entry: 'cave_mouth',
+    main: [[2, 4]], end: ['cave_den'], mainPool: [CAVE_MAIN], sidePool: CAVE_SIDE,
+    branches: [0, 2], branchDepth: 1, loopP: 0, maxLoops: 0, keyLocks: [0, 0], keyLockP: 0, seal: null, ilvl: 16, levelIlvl: 0,
+  },
+  tidal_rift: {
+    style: 'barrow', bare: true, levels: 2, rooms: [5, 10], entry: 'cave_mouth',
+    main: [[1, 2], [1, 2]], end: ['cave_den'],
+    mainPool: [[['cave_passage', 2], ['cave_gallery', 1]], [['cave_hall', 2], ['cave_gallery', 1]]],
+    sidePool: CAVE_SIDE, branches: [1, 2], branchDepth: 1, loopP: 0, maxLoops: 0,
+    keyLocks: [0, 0], keyLockP: 0, seal: null, ilvl: 18, levelIlvl: 3,
+  },
+});
+// who lives there, per level, at low / middle / high danger (tiers 1-3, 4-6, 7-10), and per region
+export const ATLAS_SPAWNS = {
+  barrow: [[[['wight', 4], ['giant_spider', 1]]], [[['wight', 4], ['giant_spider', 2], ['troll', 0.3]]], [[['wight', 3], ['troll', 1], ['choir_stalker', 1]]]],
+  founder_vault: [
+    [[['wight', 3], ['heard_cantor', 1]], [['wight', 2], ['choir_stalker', 1]]],
+    [[['wight', 3], ['heard_cantor', 2]], [['choir_stalker', 3], ['mi_go', 1]]],
+    [[['heard_cantor', 2], ['choir_stalker', 2]], [['choir_stalker', 2], ['mi_go', 2], ['star_spawn', 0.5]]],
+  ],
+  heard_catacomb: [[[['heard_cantor', 2], ['wight', 3]]], [[['heard_cantor', 3], ['wight', 2], ['choir_stalker', 0.5]]], [[['heard_cantor', 3], ['choir_stalker', 2], ['mi_go', 0.5]]]],
+  ringfall_pit: [
+    [[['giant_spider', 2], ['wolf', 1]], [['giant_spider', 2], ['choir_stalker', 0.5]]],
+    [[['giant_spider', 2], ['choir_stalker', 1]], [['choir_stalker', 2], ['mi_go', 1]]],
+    [[['choir_stalker', 2], ['mi_go', 1]], [['mi_go', 2], ['star_spawn', 0.6], ['shoggoth', 0.2]]],
+  ],
+  lava_tube: [[[['giant_spider', 2], ['troll', 0.3]]], [[['giant_spider', 2], ['troll', 1]]], [[['troll', 2], ['choir_stalker', 1]]]],
+  tidal_rift: [
+    [[['giant_spider', 2], ['wight', 1]], [['giant_spider', 1], ['troll', 0.5]]],
+    [[['giant_spider', 1], ['troll', 1]], [['troll', 1], ['choir_stalker', 1]]],
+    [[['troll', 1], ['choir_stalker', 2]], [['choir_stalker', 2], ['mi_go', 1], ['star_spawn', 0.4]]],
+  ],
+};
+// the Far Side and the poles lean to the Choir's things (GAME.md 3: the far side is endgame)
+const REGION_EXTRA = { far: ['choir_stalker', 1.2], pole: ['mi_go', 0.6] };
+export const tierBandOf = (tier) => (!(tier > 0) ? 0 : tier <= 3 ? 0 : tier <= 6 ? 1 : 2);
+// The table rollSpawns reads for layout L (L.tier and L.region are set by dungeons.js from the site)
+export function spawnTable(L) {
+  const T = ATLAS_SPAWNS[L.kind];
+  if (!T || !(L.tier > 0)) return SPAWNS[L.kind] || SPAWNS.barrow;
+  const band = T[tierBandOf(L.tier)];
+  const extra = REGION_EXTRA[L.region];
+  return extra && L.tier >= 4 ? band.map((pool) => [...pool, extra]) : band;
+}
+// one more creature in a room now and then as the danger rises
+export const tierExtraP = (tier) => (tier > 0 ? Math.min(0.5, (tier - 1) * 0.06) : 0);
+Object.assign(BOSSES, {
+  founder_vault: { creature: 'heard_cantor', scale: 1.18, hpMul: 2.0, name: 'vaultWarden', summon: 'wight', summonS: [18, 11], summonCap: 2, castCdMax: [9, 4] },
+  heard_catacomb: { creature: 'heard_cantor', scale: 1.15, hpMul: 1.8, name: 'catacombCantor', summon: 'wight', summonS: [20, 12], summonCap: 2, castCdMax: [9, 4.5] },
+  ringfall_pit: { creature: 'choir_stalker', scale: 1.2, hpMul: 1.8, name: 'pitBrood', summon: null },
+  lava_tube: { creature: 'troll', scale: 1.12, hpMul: 1.5, name: 'tubeTroll', summon: null },
+  tidal_rift: { creature: 'troll', scale: 1.15, hpMul: 1.6, name: 'riftTroll', summon: null },
+});
+Object.assign(CHESTS, { nave: [1, 1], cave_den: [1, 1], cave_gallery: [0, 1], cave_hall: [0, 1] });
+Object.assign(SPAWN_COUNT, { nave: [2, 2], cave_mouth: [0, 1], cave_passage: [0, 1], cave_gallery: [1, 2], cave_hall: [2, 3], cave_den: [1, 1] });
+TRAP_TABLE.founder.nave = [['vent', 1]];
+// the item level a province's danger adds (+2 a tier above the first: tier 10 = +18)
+export const tierIlvl = (tier) => (tier > 1 ? Math.round((tier - 1) * 2) : 0);
+// ---------- end ATLAS kinds ----------
+
 // The item level of what a room holds: the kind's base, its level, the distance
 // from the waystation and the Gloam (lootmath.js gives the same km/Gloam rule to kills).
-export function chestIlvl(kind, level, kmFromWaystation = 0, gloam = 0) {
+export function chestIlvl(kind, level, kmFromWaystation = 0, gloam = 0, tier = 0) {   // ATLAS: tier (the province's danger, 0 = none)
   const K = KINDS[kind] || KINDS.barrow;
   const km = Math.min(8, Math.floor(Math.max(0, kmFromWaystation) / 2));
   const g = clamp((gloam - 0.4) / 0.6, 0, 1) * 8;
-  return clamp(Math.round(K.ilvl + level * K.levelIlvl + km + g), 1, 60);
+  return clamp(Math.round(K.ilvl + level * K.levelIlvl + km + g + tierIlvl(tier)), 1, 60);   // ATLAS: + tierIlvl
 }
 
 // ---------- the route a player walks (smoke runs, tests) ----------

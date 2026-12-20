@@ -146,6 +146,7 @@ export function installDungeons(d) {
   const D = {
     save, fp: null, gen: -1, sites: null, list: [], byId: new Map(), listeners: [], perfMs: 0, errors: 0, lastError: null,
     inside: null, target: null, pos: null, teleport: null, plates: [], marks: [], lang: 'en',
+    extra: new Map(),   // ATLAS hook: dungeons registered by atlas.js (id -> site), prepared while near
   };
   const isSurv = () => !!(survival && survival.isSurvival && survival.isSurvival());
   const say = (m) => { if (!m) return; if (body && body.toast) body.toast(m); else if (dig && dig.toast) dig.toast(m); };
@@ -208,6 +209,7 @@ export function installDungeons(d) {
     if (save.dirty) save.save();
     for (const S of D.list) { unbuild(S); despawnAll(S, true); if (S.spire) { scene.remove(S.spire); S.spire = null; } }
     D.fp = fp; D.gen = terrain.gen; D.list = []; D.byId.clear(); D.inside = null; D.target = null; spireTold = false;
+    if (D.extra) D.extra.clear();   // ATLAS hook: another planet, other dungeons (atlas.js registers them again)
     save.loadForPlanet(fp);
     D.sites = save.sites;
     if (D.sites) prepareAll();
@@ -226,11 +228,13 @@ export function installDungeons(d) {
   function prepareAll() {
     D.list = [];
     D.sites.forEach((s, i) => { try { D.list.push(prepare(s, i)); } catch (e) { D.errors++; D.lastError = e; } });
+    for (const s of D.extra.values()) { try { D.list.push(prepare(s, s.dIdx)); } catch (e) { D.errors++; D.lastError = e; } }   // ATLAS hook: the atlas's dungeons near you
     for (const S of D.list) D.byId.set(S.id, S);
   }
   // everything about a dungeon that needs no carving: layout, frame, depth, the way in
   function prepare(site, idx) {
     const L = DM.generateLayout(site.kind, site.seed);
+    if (site.tier) { L.tier = site.tier; L.region = site.region; }   // ATLAS hook (see atlas.js): creatures by the province's danger and region
     const f = DM.frameOf(site.dir);
     const h0 = heightAt(site.dir);
     const o = [site.dir[0] * (R + h0), site.dir[1] * (R + h0), site.dir[2] * (R + h0)];
@@ -258,6 +262,7 @@ export function installDungeons(d) {
     return S;
   }
   function nameOf(S) {
+    if (S.site.names) return S.site.names[D.lang] || S.site.names.en;   // ATLAS hook: the atlas names its dungeons
     const t = T();
     return dungeonName(t, S.site, DM.barrowNameParts(S.site.seed, t.names.barrowFirst.length, t.names.barrowPlace.length));
   }
@@ -362,6 +367,7 @@ export function installDungeons(d) {
   function build(S) {
     const b0 = Date.now();
     const M = mats(), L = S.L, st = DM.STYLE[L.style], founder = L.style === 'founder';
+    const bare = !!(DM.KINDS[S.kind] && DM.KINDS[S.kind].bare);   // ATLAS hook: natural caves (lava tubes, rifts, ringfall pits) stay bare rock
     const g = new THREE.Group(); g.name = `dungeon-${S.id}`;
     g.matrixAutoUpdate = true;
     const bins = new Bins();
@@ -432,7 +438,7 @@ export function installDungeons(d) {
             else { bins.box('obsidian', Math.min(j0, j1), fy + st.doorH, c - half - 0.2, Math.max(j0, j1), fy + st.doorH + 0.35, c + half + 0.2); bins.box('rune', Math.min(j1, j1 + inward * 0.03), fy + st.doorH + 0.05, c - 0.18, Math.max(j1, j1 + inward * 0.03), fy + st.doorH + 0.3, c + 0.18); }
           }
         } else {
-          for (const c of cuts) {   // timber door frames
+          for (const c of bare ? [] : cuts) {   // timber door frames (ATLAS hook: none in bare caves)
             const j0 = wpos + inward * 0.02, j1 = wpos + inward * 0.26;
             for (const s of [-1, 1]) {
               if (alongX) bins.box('timber', c + s * half - 0.13, fy, Math.min(j0, j1), c + s * half + 0.13, fy + st.doorH, Math.max(j0, j1));
@@ -443,7 +449,7 @@ export function installDungeons(d) {
           }
         }
       }
-      if (!founder) {   // corner posts and ceiling beams
+      if (!founder && !bare) {   // corner posts and ceiling beams (ATLAS hook: not in bare caves)
         for (const [x, z] of [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]]) {
           const sx = x === b.x0 ? 1 : -1, sz = z === b.z0 ? 1 : -1;
           bins.box('timber', Math.min(x, x + sx * 0.25), fy, Math.min(z, z + sz * 0.25), Math.max(x, x + sx * 0.25), b.y1, Math.max(z, z + sz * 0.25));
@@ -451,7 +457,7 @@ export function installDungeons(d) {
         for (let x = b.x0 + 1.2; x < b.x1 - 0.6; x += 1.6) bins.box('timber', x - 0.11, b.y1 - 0.24, b.z0, x + 0.11, b.y1 + 0.05, b.z1);
       }
       // pillars over the stone left standing
-      for (const [px, pz] of t.pillars || []) {
+      for (const [px, pz] of bare ? [] : t.pillars || []) {   // ATLAS hook: bare caves keep their rock pillars as they are
         const q = t.pr + 0.05, cx = r.x + px, cz = r.z + pz;
         bins.box('dark', cx - q, fy, cz - q, cx + q, b.y1, cz + q);
         bins.box('obsidian', cx - q - 0.12, fy, cz - q - 0.12, cx + q + 0.12, fy + 0.4, cz + q + 0.12);
@@ -837,7 +843,7 @@ export function installDungeons(d) {
     if (!isSurv()) { say(t.toast.chestCreative); return true; }
     const I = typeof window !== 'undefined' ? window.__items : null;
     const r = S.L.rooms[it.room];
-    const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere());
+    const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere(), S.site.tier || 0);
     const n = it.tier === 'reliquary' ? 3 : it.tier === 'founder' ? 2 : 1 + (Math.random() < 0.4 ? 1 : 0);
     const src = S.kind === 'keystone' ? (r.level === 0 ? 'heard_cantor' : 'choir_stalker') : 'wight';
     let got = 0;
@@ -1029,7 +1035,7 @@ export function installDungeons(d) {
         // the boss carries better things (Survival: items.js adds its own roll too)
         if (isSurv()) {
           const r = S.L.rooms[a.dg.room];
-          const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere()) + 4;
+          const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere(), S.site.tier || 0) + 4;
           const I = typeof window !== 'undefined' ? window.__items : null;
           for (let k = 0; k < (S.kind === 'keystone' ? 2 : 1); k++) {
             const it = rollGear(a.id, ilvl, Math.random, true);
@@ -1299,6 +1305,23 @@ export function installDungeons(d) {
     _open: (id, e) => { const S = D.byId.get(id); return S ? openDoor(S, e, 'key') : false; },
     _interact: (id, kind) => { const S = D.byId.get(id); const it = S && S.items.find((x) => x.kind === kind); return it ? interact(S, it) : false; },
     goTo: (id) => { const S = D.byId.get(id); if (!S || !D.pos) return false; const p = S.w(S.ramp.mouth[0], S.ramp.mouth[1] + DM.EYE + 0.3, S.ramp.mouth[2]); D.pos.set(p[0], p[1], p[2]); return true; },
+    // ATLAS hook (see atlas.js, ATLAS.md): the atlas registers the dungeons of the provinces near you
+    // (site: { id, kind, dir, seed, dIdx (op index, >= 200), tier, region, names }) and drops them when
+    // far; a dungeon once carved stays (its ops are in the edits), so unregister keeps it.
+    register: (site) => {
+      if (!site || typeof site.id !== 'string' || !DM.KINDS[site.kind] || !Array.isArray(site.dir) || D.byId.has(site.id)) return false;
+      D.extra.set(site.id, site);
+      if (!D.sites) return true;   // prepared with the others once the waystation's dungeons are placed
+      try { const S = prepare(site, site.dIdx); D.list.push(S); D.byId.set(S.id, S); return true; } catch (e) { D.errors++; D.lastError = e; return false; }
+    },
+    unregister: (id) => {
+      const S = D.byId.get(id);
+      if (!D.extra.has(id) || (S && (S.carved || D.inside === S))) return false;
+      D.extra.delete(id);
+      if (S) { despawnAll(S, true); unbuild(S); D.list = D.list.filter((x) => x !== S); D.byId.delete(id); }
+      return true;
+    },
+    registered: () => [...D.extra.keys()],
     resetPlanet: () => { for (const S of D.list) { despawnAll(S, true); unbuild(S); if (S.spire) scene.remove(S.spire); } save.reset(); save.save(); D.fp = null; },
   };
   if (typeof window !== 'undefined') window.__dungeons = D.api;

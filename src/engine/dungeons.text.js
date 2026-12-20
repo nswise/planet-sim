@@ -16,6 +16,8 @@ const EN = {
   bosses: {
     turnedWarden: 'Warden-Captain Ysolde Marr, the Turned Lamp',
     barrowLord: 'the Barrow-Lord',
+    // ATLAS bosses (atlasmath.js dungeons)
+    vaultWarden: 'the Vault-Keeper', catacombCantor: 'the Cantor of the Nave', pitBrood: 'the Brood-Mother of the Pit', tubeTroll: 'the Old Troll of the Tube', riftTroll: 'the Rift Troll',
   },
   toast: {
     discovered: (name) => `You have found ${name}.`,
@@ -87,6 +89,8 @@ const FR = {
   bosses: {
     turnedWarden: 'Ysolde Marr, capitaine des Gardiens, la Lampe retournée',
     barrowLord: 'le Seigneur du Tertre',
+    // ATLAS bosses (atlasmath.js dungeons)
+    vaultWarden: 'le Gardien du Caveau', catacombCantor: 'le Chantre de la Nef', pitBrood: 'la Mère-Couvée de la Fosse', tubeTroll: 'le Vieux Troll du Tunnel', riftTroll: 'le Troll de la Faille',
   },
   toast: {
     discovered: (name) => `Vous avez trouvé ${name}.`,
