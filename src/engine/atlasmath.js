@@ -190,6 +190,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
   const start = opts.start || START_DIR;
   const N = ATLAS.PROVINCES;
 
+  const TM = opts.timing || null, tmark = (k) => { if (TM) TM[k] = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0; };
   // 1. candidate seed points: a jittered Fibonacci sphere under a random rotation
   const C = ATLAS.CANDIDATES, gold = Math.PI * (3 - Math.sqrt(5));
   const ra = rnd() * TAU, rb = Math.acos(rnd() * 2 - 1), rc = rnd() * TAU;
@@ -212,6 +213,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
   nLand = Math.min(nLand, Math.floor(nLandCand / 3), N);
   const nSea = Math.min(N - nLand, C - nLandCand);
 
+  tmark('seedsCand');
   // 2. farthest-point sampling: land seeds first (the first at the start), then the sea
   const minD = new Float64Array(C).fill(Infinity), chosen = new Uint8Array(C);
   const seeds = [];
@@ -236,6 +238,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
   while (seeds.length < nLand) { const i = farthest(true); if (i < 0) break; take(i); }
   for (let k = 0; k < nSea; k++) { const i = farthest(false); if (i < 0) break; take(i); }
 
+  tmark('fps');
   // 3. the warp and provinceAt
   const nx = makeNoise3(rnd), ny = makeNoise3(rnd), nz = makeNoise3(rnd);
   const [W1, W2] = ATLAS.WARP;
@@ -249,16 +252,20 @@ export function generateAtlas(seed, sampler, opts = {}) {
   function provinceIndexAt(u, landKnown) {
     const w = warp(u);
     const land = landKnown !== undefined ? landKnown : sampler.height(u) > 0;
-    let best = 0, bs = Infinity;
+    // the nearest seed of the same kind (land or sea) and the nearest of the other kind by the dot
+    // product (no acos in the loop); then one comparison with the coast penalty on the other one
+    let bSame = -1, dSame = -2, bOther = -1, dOther = -2;
     for (let i = 0; i < NS; i++) {
-      const s = SU[i];
-      let a = Math.acos(clamp(w[0] * s[0] + w[1] * s[1] + w[2] * s[2], -1, 1));
-      if (SL[i] !== land) a += PEN;
-      if (a < bs) { bs = a; best = i; }
+      const s = SU[i], dd = w[0] * s[0] + w[1] * s[1] + w[2] * s[2];
+      if (SL[i] === land) { if (dd > dSame) { dSame = dd; bSame = i; } }
+      else if (dd > dOther) { dOther = dd; bOther = i; }
     }
-    return best;
+    if (bSame < 0) return bOther < 0 ? 0 : bOther;
+    if (bOther < 0) return bSame;
+    return Math.acos(clamp(dSame, -1, 1)) <= Math.acos(clamp(dOther, -1, 1)) + PEN ? bSame : bOther;
   }
 
+  tmark('warp');
   // 4. the provinces: samples, biome, region, tier, names, description
   const usedRoots = new Set(), usedNames = new Set();
   const gStart = sampler.gloam(start);
@@ -310,6 +317,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
     };
   });
 
+  tmark('provinces');
   // 5. the places
   const places = [], byId = new Map();
   const placeGrid = new SphereGrid(ATLAS.PLACE_MIN_KM / R_KM), settleGrid = new SphereGrid(ATLAS.SETTLE_MIN_KM / R_KM);
@@ -376,6 +384,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
     return best;
   };
 
+  tmark('cands');
   // 5a. waystations: provinces in order of distance from the start. Each candidate keeps its
   // distance to the nearest node (filled once per province, kept up as nodes are added).
   const waystations = [places[0]];
@@ -386,9 +395,10 @@ export function generateAtlas(seed, sampler, opts = {}) {
     let cx = 0, cy = 0, cz = 0;
     for (const c of cs) {
       cx += c.u[0]; cy += c.u[1]; cz += c.u[2];
-      let m = Infinity;
-      for (const w of waystations) { const d = kmBetween(w.dir, c.u); if (d < m) m = d; }
-      c.ws = m;
+      let m = -2;   // the nearest node by the dot product (one acos after the loop)
+      const u = c.u;
+      for (let k = 0; k < waystations.length; k++) { const v = waystations[k].dir, dd = u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; if (dd > m) m = dd; }
+      c.ws = Math.acos(clamp(m, -1, 1)) * R_KM;
     }
     const cen = norm([cx, cy, cz]);
     let n = p.idx === startIdx ? 1 : 0;
@@ -411,6 +421,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
     wsCount.set(p.id, n);
   }
 
+  tmark('waystations');
   // 5b. everything else, province by province
   let dIdx = ATLAS.DUNGEON_IDX0;
   const nailKm = (u) => kmBetween(u, NAILHEAD_DIR);
@@ -512,6 +523,7 @@ export function generateAtlas(seed, sampler, opts = {}) {
     }
   }
 
+  tmark('places');
   const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
   return makeAtlas({ seed: S, provinces, places, byId, provinceIndexAt, startIdx, start, ms, landShare, sampler, wsCount });
 }
