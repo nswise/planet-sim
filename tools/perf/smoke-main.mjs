@@ -89,6 +89,23 @@ console.log('light pool:', M.lightPool.active, 'in use of', M.lightPool.size, ';
 console.log('renders', M.renderer.renders, 'shadow redraws', M.renderer.shadowRedraws, 'render targets used', M.renderer.targets.length, 'frames', frames, 'errors', errors);
 const hud = globalThis.document.getElementById('hud').innerHTML;
 console.log('F3 panel has the perf lines:', /perf: frame/.test(hud) && /js ms:/.test(hud) && /shaders/.test(hud));
+// QUESTS (see quests.js): the Hold placed and its people there after a walk in, the module's own cost, 0 errors
+{
+  const Qs = globalThis.__quests;
+  if (!Qs) { console.log('QUESTS: not installed'); errors++; }
+  else {
+    step(120, 1);
+    const si = Qs.siteInfo();
+    const ws = globalThis.__firstHour && globalThis.__firstHour.siteCentre;
+    if (si && si.holdPos) { const u = si.holdPos.clone().normalize(); M.pos.copy(si.holdPos).addScaledVector(u, 3); step(300, 4); }
+    const people = (M.livingWorld.agents || []).filter((a) => a.questNpc).map((a) => a.questNpc);
+    const tq = realNow(); let tMax = 0;
+    for (let i = 0; i < 1200; i++) { const t1 = realNow(); Qs._frame({ pos: M.pos, dt: 1 / 60, eclRed: 0 }); tMax = Math.max(tMax, realNow() - t1); }
+    console.log('quests frame (real clock, node):', ((realNow() - tq) / 1200).toFixed(4), 'ms average,', tMax.toFixed(3), 'ms at most (its 4 Hz tick)');
+    console.log('quests:', JSON.stringify(Qs.perf()), '; hold', si && si.holdPos && ws ? `${(si.holdPos.distanceTo(ws) / 1000).toFixed(2)} km from the waystation` : 'not placed', '; people', people.join(','), '; stillwater', Qs.state('stillwater'), Qs.stage('stillwater') || '');
+    if (Qs.perf().errors) { console.log('quests error:', Qs.lastError && Qs.lastError.stack); errors++; }
+  }
+}
 // FRONT END: the menus around the game
 {
   const FE = globalThis.__frontEnd;

@@ -296,6 +296,31 @@ test('quests: the pilgrim at the cairn, three ways and a failure', () => {
     assert.equal(b.state('stillwater'), 'failed'); }
 });
 
+test('quests: the Keystone still ends when the Hold\'s people die', () => {
+  const b = new QuestBook(QUESTS, CODEX), w = world();
+  b.tick(w.ctx, 0.25); b.start('keystone');
+  b.npcDied('scribe');
+  assert.deepEqual(b.current('keystone').map((o) => o.id), ['notes'], 'Hale dead: his notes instead');
+  w.dist['npc:scribe'] = 2; b.tick(w.ctx, 0.25);
+  assert.equal(b.stage('keystone'), 'find');
+  assert.ok(b.drainOut().some((o) => o.type === 'word' && o.v === 'ANCHOR'));
+  for (const ev of ['discovered', 'entered', 'boss_killed', 'keystone_relit']) b.event({ type: 'dungeon', ev, id: 'keystone_1' });
+  assert.equal(b.stage('keystone'), 'relit');
+  b.npcDied('captain');
+  assert.deepEqual(b.current('keystone').map((o) => o.id), ['alone']);
+  w.dist.hold = 10; b.tick(w.ctx, 0.25);
+  assert.equal(b.state('keystone'), 'done');
+  // the heart taken, nobody left: it fails, and says why
+  const c = new QuestBook(QUESTS, CODEX), wc = world();
+  c.tick(wc.ctx, 0.25); c.start('keystone'); c.event({ type: 'talk', npc: 'scribe', topic: 'keystone' });
+  for (const ev of ['discovered', 'entered', 'boss_killed', 'relic_taken']) c.event({ type: 'dungeon', ev, id: 'keystone_1' });
+  c.npcDied('captain');
+  assert.equal(c.stage('keystone'), 'taken', 'Hale can still take it');
+  c.npcDied('scribe');
+  assert.equal(c.state('keystone'), 'failed');
+  assert.ok(c.log.some((l) => l.k === 'keystone.log.nobody'));
+});
+
 test('quests: the hunt and the barrow', () => {
   const b = new QuestBook(QUESTS, CODEX), w = world();
   b.tick(w.ctx, 0.25);
@@ -701,6 +726,20 @@ test('quests.js: a named person killed stays dead, and the journal and tracker r
   assert.equal(Q.state('stillwater'), 'failed');
   c.frames(5);
   assert.ok(!lw.agents.some((a) => a.questNpc === 'captain' && !a.dead), 'not spawned again');
+  // undo takes the player's own piece, never the Hold's
+  c.survival.mode = 'creative';
+  const mine = c.worldObjects.place('wooden_crate', Q.siteInfo().holdPos.clone(), 0);
+  assert.ok(mine);
+  const nHold = c.worldObjects.items.filter((it) => it.questAuthored).length;
+  assert.equal(c.worldObjects.undo(), true);
+  assert.ok(!c.worldObjects.items.includes(mine));
+  assert.equal(c.worldObjects.undo(), false, 'nothing of yours left to undo');
+  assert.equal(c.worldObjects.items.filter((it) => it.questAuthored).length, nHold);
+  // Clear all sweeps it away; it comes back
+  c.worldObjects.clearAll();
+  c.frames(40);
+  assert.equal(c.worldObjects.items.filter((it) => it.questAuthored).length, nHold, 'the Hold is put back');
+  c.survival.mode = 'survival';
   globalThis.__frontEnd = { settings: { lang: 'fr' } };
   assert.equal(Q.tx('q.keystone.title'), 'La Clef brisée');
   delete globalThis.__frontEnd;

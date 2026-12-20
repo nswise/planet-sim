@@ -75,8 +75,12 @@ export const QUESTS = {
     start: 'ask',
     stages: {
       ask: {
-        text: 'q.keystone.ask',
-        objectives: [talk('scribe', 'scribe', 'q.keystone.ask.scribe', { topic: 'keystone' })],
+        text: 'q.keystone.ask', need: 'any',
+        objectives: [
+          talk('scribe', 'scribe', 'q.keystone.ask.scribe', { topic: 'keystone', when: { npcAlive: 'scribe' } }),
+          // if Hale is dead, his notes are still in the archive
+          { id: 'notes', type: 'go', place: 'npc:scribe', r: 4, text: 'q.keystone.ask.notes', when: { npcDead: 'scribe' }, onDone: [{ word: 'ANCHOR' }, { log: 'keystone.log.haleNotes' }, { codex: 'keystones' }] },
+        ],
         next: 'find',
       },
       find: {
@@ -108,14 +112,19 @@ export const QUESTS = {
       },
       relit: {
         text: 'q.keystone.relit', log: 'keystone.log.relit',
-        objectives: [talk('report', 'captain', 'q.keystone.relit.report', { topic: 'relit' })],
+        need: 'any',
+        objectives: [
+          talk('report', 'captain', 'q.keystone.relit.report', { topic: 'relit', when: { npcAlive: 'captain' } }),
+          talk('reportHale', 'scribe', 'q.keystone.relit.reportScribe', { topic: 'relit', when: { all: [{ npcDead: 'captain' }, { npcAlive: 'scribe' }] } }),
+          { id: 'alone', type: 'go', place: 'hold', r: 30, text: 'q.keystone.relit.alone', when: { all: [{ npcDead: 'captain' }, { npcDead: 'scribe' }] } },
+        ],
         next: 'end_relit',
       },
       taken: {
         text: 'q.keystone.taken', log: 'keystone.log.taken', need: 'any',
         objectives: [
-          talk('captain', 'captain', 'q.keystone.taken.captain', { topic: 'heart_captain' }),
-          talk('scribe', 'scribe', 'q.keystone.taken.scribe', { topic: 'heart_scribe' }),
+          talk('captain', 'captain', 'q.keystone.taken.captain', { topic: 'heart_captain', when: { npcAlive: 'captain' } }),
+          talk('scribe', 'scribe', 'q.keystone.taken.scribe', { topic: 'heart_scribe', when: { npcAlive: 'scribe' } }),
         ],
         next: { captain: 'end_captain', scribe: 'end_scribe' },
       },
@@ -124,7 +133,8 @@ export const QUESTS = {
       end_scribe: { end: 'done', rewards: [{ standing: { scribes: 15, wardens: -10 } }, { word: 'DEEP' }, { gear: { base: 'tuning_bar', ilvl: 14 } }, { flag: 'heart_to_scribes' }, { log: 'keystone.log.endScribe' }] },
     },
     rewards: [{ xp: XP_ACT1.KEYSTONE }, { flag: 'act1_done' }, { codex: 'nail' }, { start: 'longroad' }],
-    failIf: [],
+    // the heart taken, and nobody left at the Hold to bring it to
+    failIf: [{ when: { all: [{ quest: 'keystone', stage: 'taken' }, { npcDead: 'captain' }, { npcDead: 'scribe' }] }, log: 'keystone.log.nobody' }],
   },
 
   longroad: {
@@ -216,6 +226,7 @@ export const QUESTS = {
       done: { end: 'done' },
     },
     rewards: [{ xp: XP_ACT1.BARROW }, { standing: { wardens: 3, folk: 4 } }, { gear: { rarity: 'marked', ilvl: 10 } }],
+    failIf: [{ npcDead: 'quartermaster', log: 'barrow.log.maudDead' }],
   },
 
   hunt: {
@@ -238,6 +249,7 @@ export const QUESTS = {
       done: { end: 'done' },
     },
     rewards: [{ xp: XP_ACT1.HUNT }, { standing: { folk: 5, wardens: 2 } }, { gear: { base: 'leather_cape', ilvl: 8 } }],
+    failIf: [{ npcDead: 'quartermaster', log: 'hunt.log.maudDead' }],
   },
 };
 
@@ -355,6 +367,7 @@ export const DIALOGUES = {
       { when: { quest: 'keystone', stage: 'ask' }, node: 'keystone' },
       { when: { quest: 'keystone', stage: 'taken' }, node: 'heart' },
       { when: { quest: 'longroad', stage: 'ask' }, node: 'longroad' },
+      { when: { all: [{ quest: 'keystone', stage: 'relit' }, { npcDead: 'captain' }] }, node: 'relitNoCaptain' },
       { node: 'hello' },
     ],
     nodes: {
@@ -409,6 +422,10 @@ export const DIALOGUES = {
         ],
       },
       heartKept: { lines: ['d.scribe.heartKept.1', 'd.scribe.heartKept.2'], replies: [{ text: END }] },
+      relitNoCaptain: {
+        lines: ['d.scribe.relitNoCaptain.1'],
+        replies: [{ text: 'd.scribe.relitNoCaptain.r1', effects: [{ event: { type: 'talk', npc: 'scribe', topic: 'relit' } }] }],
+      },
       longroad: {
         lines: ['d.scribe.longroad.1', 'd.scribe.longroad.2', 'd.scribe.longroad.3'],
         replies: [{ text: 'd.scribe.longroad.r1', effects: [{ event: { type: 'talk', npc: 'scribe', topic: 'longroad' } }] }],

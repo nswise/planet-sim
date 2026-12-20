@@ -121,6 +121,7 @@ export const TEXT = {
   'q.keystone.ask': T('The Scribe at the Hold reads Founder stones. Ask what a Keystone is before you walk into one.',
     'Le Scribe du fort lit les pierres des Fondateurs. Demandez ce qu\'est une Clef avant d\'y entrer.'),
   'q.keystone.ask.scribe': T('Ask Scribe Hale about the Keystone', 'Interroger le Scribe Hale sur la Clef'),
+  'q.keystone.ask.notes': T('Search Hale\'s archive for his notes on the Keystone', 'Chercher dans l\'archive de Hale ses notes sur la Clef'),
   'q.keystone.find': T('Find the first Keystone, out on the road towards the Far Side.', 'Trouvez la première Clef, sur la route vers la Face cachée.'),
   'q.keystone.find.found': T('Find the first Keystone', 'Trouver la première Clef'),
   'q.keystone.enter': T('Its doors stand open. They should not.', 'Ses portes sont ouvertes. Elles ne devraient pas l\'être.'),
@@ -132,6 +133,8 @@ export const TEXT = {
   'q.keystone.heart.take': T('Or take its heart', 'Ou prendre son cœur'),
   'q.keystone.relit': T('The Keystone burns again. Captain Venn should hear it from you.', 'La Clef brûle de nouveau. La capitaine Venn doit l\'apprendre de vous.'),
   'q.keystone.relit.report': T('Tell Captain Venn the Keystone is lit', 'Dire à la capitaine Venn que la Clef est rallumée'),
+  'q.keystone.relit.reportScribe': T('Tell Scribe Hale the Keystone is lit', 'Dire au Scribe Hale que la Clef est rallumée'),
+  'q.keystone.relit.alone': T('Return to Stillwater Hold', 'Retourner à Fort-Calme'),
   'q.keystone.taken': T('You carry the Keystone\'s heart. The Wardens will want it back in the stone; the Scribes will want to read it.',
     'Vous portez le cœur de la Clef. Les Gardiens le voudront dans la pierre ; les Scribes voudront le lire.'),
   'q.keystone.taken.captain': T('Bring the heart to Captain Venn', 'Apporter le cœur à la capitaine Venn'),
@@ -148,6 +151,9 @@ export const TEXT = {
     'Le cœur est sous la garde des Gardiens. Venn compte le remettre dans la pierre quand la route sera sûre.'),
   'keystone.log.endScribe': T('Hale has the heart under glass and has not slept. The Wardens at the gate no longer look at me.',
     'Hale garde le cœur sous verre et n\'a pas dormi. Les Gardiens de la porte ne me regardent plus.'),
+  'keystone.log.haleNotes': T('Hale\'s notes were where he left them, the ink still bright. One word was underlined three times: ANCHOR.',
+    'Les notes de Hale étaient là où il les avait laissées, l\'encre encore vive. Un mot était souligné trois fois : ANCRE.'),
+  'keystone.log.nobody': T('There is no one left at Stillwater to take the heart.', 'Il n\'y a plus personne à Fort-Calme pour recevoir le cœur.'),
   'keystone.log.done': T('The first Keystone is settled, one way or another. There are four more, and the road to them is long.',
     'La première Clef est réglée, d\'une manière ou d\'une autre. Il en reste quatre, et la route est longue.'),
   'keystone.log.fail': T('The Keystone is lost to me.', 'La Clef est perdue pour moi.'),
@@ -203,6 +209,7 @@ export const TEXT = {
   'q.barrow.tell.maud': T('Tell Maud Callow what you found', 'Raconter à Maud Callow ce que vous avez trouvé'),
   'barrow.log.start': T('Lights in a barrow near the Hold. The quartermaster pays for the truth of it.', 'Des lueurs dans un tertre près du fort. L\'intendante paie pour en connaître la vérité.'),
   'barrow.log.done': T('The barrow is quiet again. Maud paid, and wrote it all down in her ledger.', 'Le tertre est de nouveau calme. Maud a payé, et a tout noté dans son registre.'),
+  'barrow.log.maudDead': T('Maud Callow is dead. Nobody is left to pay for the barrow\'s story.', 'Maud Callow est morte. Plus personne ne paiera l\'histoire du tertre.'),
   'barrow.log.fail': T('I left the barrow to its dead.', 'J\'ai laissé le tertre à ses morts.'),
 
   // ---------------------------------------------------------------- Hides Before the Long Night
@@ -216,6 +223,7 @@ export const TEXT = {
   'q.hunt.hides.maud': T('Bring the hides to Maud Callow', 'Apporter les peaux à Maud Callow'),
   'hunt.log.start': T('The Hold is losing goats to something in the hills. Maud wants hides.', 'Le fort perd des chèvres à cause de quelque chose dans les collines. Maud veut des peaux.'),
   'hunt.log.done': T('The goats are safe for now. Maud gave me an oiled cape from the stores.', 'Les chèvres sont tranquilles pour l\'instant. Maud m\'a donné une cape huilée des réserves.'),
+  'hunt.log.maudDead': T('Maud Callow is dead. The hides can rot.', 'Maud Callow est morte. Les peaux peuvent bien pourrir.'),
   'hunt.log.fail': T('The hunt went cold.', 'La chasse a tourné court.'),
 
   // ---------------------------------------------------------------- conversations
@@ -327,6 +335,9 @@ export const TEXT = {
     '« Il y a des mots dessus. Dedans. Des mots que je n\'ai jamais vus sur aucun estampage. » Ses mains tremblent. « Les Fondateurs nous ont laissé plus qu\'ils ne nous ont dit. »'),
   'd.scribe.heartKept.2': T('"The Wardens won\'t forgive you this. I will owe you for the rest of my life. Here: a word from the margin of my oldest book. Use it carefully."',
     '« Les Gardiens ne vous le pardonneront pas. Moi, je vous serai redevable toute ma vie. Tenez : un mot pris dans la marge de mon plus vieux livre. Servez-vous-en avec prudence. »'),
+  'd.scribe.relitNoCaptain.1': T('Hale has been at the lookout all night. "I saw it come back. She would have wanted to see it." He does not say anything else for a while.',
+    'Hale a passé la nuit sur la tour. « Je l\'ai vue revenir. Elle aurait voulu la voir. » Il ne dit plus rien pendant un moment.'),
+  'd.scribe.relitNoCaptain.r1': T('[Tell him what you found below.]', '[Lui raconter ce que vous avez trouvé en bas.]'),
   'd.scribe.longroad.1': T('Hale spreads a chart so old it has been mended with thread. "The Founder Roads. Waystation to waystation, every few hundred kilometres, around the whole of the world."',
     'Hale étale une carte si vieille qu\'elle a été reprisée au fil. « Les Routes des Fondateurs. De relais en relais, toutes les quelques centaines de kilomètres, tout autour du monde. »'),
   'd.scribe.longroad.2': T('"Two of the Keystones lie along the tidal corridors, where the ground shakes and the red-gold runs close to the surface. One is at a pole, under the aurora. One I have only a rumour of."',
