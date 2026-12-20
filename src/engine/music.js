@@ -170,7 +170,8 @@ class Music {
     const from = g.value;
     if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(t); else g.cancelScheduledValues(t);
     try {
-      g.setValueCurveAtTime(fadeCurve(from, to, this._curve.length, this._curve), t, Math.max(0.05, seconds));
+      // the curve starts just after the held point: a curve may not overlap another automation event
+      g.setValueCurveAtTime(fadeCurve(from, to, this._curve.length, this._curve), t + 0.003, Math.max(0.05, seconds));
     } catch (e) {
       g.setValueAtTime(from, t);
       g.linearRampToValueAtTime(to, t + Math.max(0.05, seconds));

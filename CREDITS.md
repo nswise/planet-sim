@@ -149,3 +149,8 @@ All models, photographic skins, garments, weapons, and rigs are **CC0 1.0 Univer
 - **Dark-Fantasy Races & Monsters** (`elf`, `dwarf`, `orc`, `goblin`, `troll`, `wight`) — built on **MPFB2 / MakeHuman CC0** adult base anatomy + official CC0 anatomical ear/jaw morph targets, CC0 garments/helmets/weapons (`culturalibre_warrior_helmet`, `culturalibre_skull_helmet`, `culturalibre_war_hammer`, `joepal_crude_sword`, `o4saken_dagger`, `culturalibre_wooden_bow`), and procedural sculpted dwarven beards & orc tusks in Blender 5.3 (`tools/blender/build_fantasy_races.py`).
 - **Woodland Stag & Timber Wolf** (`stag.glb`, `wolf.glb`) — animated animal models from **Quaternius** (https://quaternius.com, CC0), grounded and dark-fantasy shaded in Blender 5.3.
 - **HP Lovecraft Gas-Giant Horrors ("Minions of Ithrax")** (`star_spawn.glb`, `mi_go.glb`, `shoggoth.glb`) + **River Trout & Choir Stalker** (`trout.glb`, `choir_stalker.glb`) — original voxel-remeshed, organically displaced, skeletal-rigged sculptures authored directly in Blender 5.3 (`tools/blender/build_lovecraft_horrors.py`, `tools/blender/build_creatures.py`).
+
+## Music
+
+<!-- MUSIC (see MUSIC.md) -->
+- **Original score, generated in the browser.** Every note of the music is composed for this game and synthesised live in WebAudio (`src/engine/music*.js`): no recordings, samples or third-party music, so there is nothing to licence. Methods credited in the code: Karplus-Strong plucked string (Karplus & Strong, 1983), bell partials (Rossing, *The Science of Sound*), vowel formants (Peterson & Barney, 1952), look-ahead scheduling ("A Tale of Two Clocks", C. Wilson, 2013).
