@@ -28,6 +28,7 @@
 
 import * as THREE from 'three';
 import { NEAR_LEVEL } from './lod.js';
+import { WalkRay } from './walkcast.js'; // PERF hook (walkcast.js): bucketed ground raycasts
 import { MINERALS, MineralId } from './minerals.js';
 import {
   TOOLS, toolById, digRateM3h, packRateM3h, cannotDigReason, fellSeconds, trunkDiameter, timberFromTree,
@@ -62,7 +63,7 @@ export class DigController {
     this.lastSave = 0;
     this.felling = new Map();  // tree key -> fraction done
     this.aim = { t: -1e9, tree: null, ground: null, mode: -1 };
-    this.ray = new THREE.Raycaster();
+    this.ray = new WalkRay(); // PERF hook: same answers as THREE.Raycaster on the ground chunks, much faster
     this.hitPos = new THREE.Vector3();
     this.mnCache = { key: '', mn: 1 };
     // the buffs hook, for spells, potions and better tools later

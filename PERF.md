@@ -145,7 +145,7 @@ Changed outside them, each in a marked `PERF hook` line or block: main.js
 after each system; the light pool and shadow redraw before the draw; the render
 call; the minimap's bake step; the F3 panel line; `__moon.perf`), lod.js
 (`paused`, the lazy walk, the chunk root's matrix pass, chunk meshes'
-`matrixAutoUpdate`), minimap.js (progressive bake), plants.js and rocks.js
+`matrixAutoUpdate`), digging2.js (its ground aim uses `WalkRay`), minimap.js (progressive bake), plants.js and rocks.js
 (rebuild timing), aurora.js and ringfall.js (far-plane z in reversed mode).
 `tools/perf/` also holds `three-shim.mjs` and `smoke-main.mjs` (the node run of
 main.js).

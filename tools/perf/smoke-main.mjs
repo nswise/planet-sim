@@ -63,6 +63,23 @@ fire('keydown', { code: 'Space', preventDefault() {} });
 step(180, 1);
 fire('keyup', { code: 'Space' }); fire('keyup', { code: 'KeyW' });
 const p2 = M.perf();
+// back to walking, dig mode (V) aimed at the ground for 1 s
+fire('keydown', { code: 'KeyG', preventDefault() {} }); fire('keyup', { code: 'KeyG' });
+step(120, 1);
+fire('keydown', { code: 'KeyV', preventDefault() {} }); fire('keyup', { code: 'KeyV' });
+step(60, 1);
+{
+  const P = M.pos, l = Math.hypot(P.x, P.y, P.z), down = { x: -P.x / l, y: -P.y / l, z: -P.z / l };
+  const g = M.dig.aimGround(P, new (M.camera.position.constructor)(down.x, down.y, down.z));
+  console.log('dig aim straight down finds the ground at', g ? g.dist.toFixed(2) + ' m' : 'nothing', '(eye 1.7 m up)');
+  const near = [];
+  for (const n of M.terrain.shown) { if (n.l > 3 || !n.group || !n.group.visible) continue; const gp = n.group.position, sz = n.size; if (gp.x > 8 || gp.x + sz < -8 || gp.y > 8 || gp.y + sz < -8 || gp.z > 8 || gp.z + sz < -8) continue; for (const c of n.group.children) if (c.geometry && c.geometry.attributes.aMat) near.push(c); }
+  const THREEm = await import('three');
+  const rc = new THREEm.Raycaster(); rc.set(new THREEm.Vector3(), new THREEm.Vector3(down.x, down.y, down.z)); rc.near = 0.5; rc.far = 30;
+  const h3 = rc.intersectObjects(near, false);
+  const levels = M.terrain.shown.filter((n) => n.group && n.group.visible && n.l <= 3).length;
+  console.log('near ground meshes under the eye', near.length, '; shown fine chunks', levels, '; three.js Raycaster:', h3.length ? h3[0].distance.toFixed(2) + ' m' : 'nothing', '; ground height check: eye', (Math.hypot(P.x, P.y, P.z) - 3390000).toFixed(1), 'm, ground', M.terrain.groundHeight(-down.x, -down.y, -down.z).toFixed(1), 'm');
+}
 console.log('walking:', JSON.stringify({ fps: p1.fps, shadowRedrawsPerS: p1.shadowRedrawsPerS, depth: p1.depth, systems: Object.fromEntries(Object.entries(p1.systems).map(([k, v]) => [k, v.ms])) }));
 console.log('flying :', JSON.stringify({ fps: p2.fps, shadowRedrawsPerS: p2.shadowRedrawsPerS }));
 console.log('light pool:', M.lightPool.active, 'in use of', M.lightPool.size, '; markers', M.lightPool.markers.size, '; lantern hidden as a marker:', M.lightPool.markers.size > 0);
