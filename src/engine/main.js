@@ -20,6 +20,7 @@ import { Puddles } from './puddles.js';
 import { Minimap } from './minimap.js';
 import { WorldMap } from './worldmap.js';
 import { Soundscape } from './audio.js';
+import { installMusic } from './music.js'; // MUSIC hook (see music.js, MUSIC.md): the original score, synthesised in the browser
 import { LivingWorld } from './creatures.js';
 import { LEXICON, FOCUSES, compileVerse } from './cant.js';
 import { CantSystem } from './cantfx.js';
@@ -146,6 +147,7 @@ soundscape.onMuteChange = (muted) => {
 };
 addEventListener('pointerdown', () => soundscape.unlock(), { once: true });
 addEventListener('keydown', () => soundscape.unlock(), { once: true });
+installMusic({ soundscape, livingWorld }); // MUSIC hook (see music.js): cues by place, time, the Wink, combat and the Heard; wraps soundscape.update and livingWorld.update, no frame line, no key; window.__music
 // PROPS hook (see bodiesview.js): T throws a stone (hold to charge, arc preview), P drops a boulder ahead
 const props = new PropBodies(scene, terrain);
 window.__props = props;

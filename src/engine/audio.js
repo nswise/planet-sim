@@ -169,6 +169,8 @@ export class Soundscape {
       osc1.start(); osc2.start();
 
       this.ready = true;
+      // MUSIC hook (see music.js, MUSIC.md): the score joins this context, under the same master (U mute, volume)
+      if (this.onReady) { try { this.onReady(ctx, this.master); } catch (e) { /* the music must not stop the soundscape */ } }
       // Lazily attach real field-recording ambience loops & preload core SFX
       this._startLoopSample('wind_loop', this.muffle);
       this._startLoopSample('rain_loop', this.muffle);
