@@ -634,14 +634,14 @@ export const BOUNTY_TEXT = {
   },
   summary: {
     clear: { en: 'The board at {0} offers a reward to whoever puts down what keeps {1}.', fr: 'Le tableau de {0} promet une récompense à qui abattra ce qui garde {1}.' },
-    hunt: { en: 'A {1} has been taking what it pleases near {0}. Its lair lies about {2} out.', fr: 'Un {1} se sert à sa guise près de {0}. Son repaire est à environ {2}.' },
+    hunt: { en: 'There is {1} taking what it pleases near {0}. Its lair lies about {2} out.', fr: 'Il y a {1} qui se sert à sa guise près de {0}. Son repaire est à environ {2}.' },
     cache: { en: 'A Warden left a cache {2} from {0} and never came back for it. Bring back what is in it.', fr: 'Un Gardien a laissé une cache à {2} de {0} et n\'est jamais revenu. Rapportez ce qu\'elle contient.' },
     escort: { en: 'A pilgrim at {0} wants to reach {1} alive. The roads are not kind.', fr: 'Un pèlerin de {0} veut atteindre {1} vivant. Les routes ne sont pas tendres.' },
     relic: { en: 'Talk at {0} says something of the Founders lies at {1}. Go and see.', fr: 'On dit à {0} que quelque chose des Fondateurs repose à {1}. Allez voir.' },
   },
   obj: {
     clear: { en: 'Put down what keeps {0}', fr: 'Abattre ce qui garde {0}' },
-    hunt: { en: 'Kill the marked {0}', fr: 'Tuer le {0} marqué' },
+    hunt: { en: 'Kill the marked {0}', fr: 'Tuer la bête marquée ({0})' },
     huntGo: { en: 'Find its lair', fr: 'Trouver son repaire' },
     cache: { en: 'Find the cache and open it (E)', fr: 'Trouver la cache et l\'ouvrir (E)' },
     escortMeet: { en: 'Meet the pilgrim at the board', fr: 'Retrouver le pèlerin au tableau' },
@@ -661,6 +661,11 @@ export const BOUNTY_TEXT = {
   species: {
     wolf: { en: 'wolf', fr: 'loup' }, goblin: { en: 'goblin', fr: 'gobelin' }, orc: { en: 'orc', fr: 'orque' }, giant_spider: { en: 'giant spider', fr: 'araignée géante' },
     troll: { en: 'troll', fr: 'troll' }, choir_stalker: { en: 'Choir stalker', fr: 'traqueur du Chœur' }, mi_go: { en: 'Mi-Go', fr: 'Mi-Go' }, wight: { en: 'wight', fr: 'revenant' },
+  },
+  // the same with an article, inside a sentence
+  speciesA: {
+    wolf: { en: 'a wolf', fr: 'un loup' }, goblin: { en: 'a goblin', fr: 'un gobelin' }, orc: { en: 'an orc', fr: 'un orque' }, giant_spider: { en: 'a giant spider', fr: 'une araignée géante' },
+    troll: { en: 'a troll', fr: 'un troll' }, choir_stalker: { en: 'a Choir stalker', fr: 'un traqueur du Chœur' }, mi_go: { en: 'a Mi-Go', fr: 'un Mi-Go' }, wight: { en: 'a wight', fr: 'un revenant' },
   },
   unnamed: { en: 'the marked place', fr: 'le lieu marqué' },
   board: { en: 'the board', fr: 'le tableau' },
@@ -683,7 +688,8 @@ export function bountyQuest(b) {
   const titleArg = b.kind === 'hunt' || b.kind === 'cache' ? boardW : placeW;
   put('title', fmtT(T.title[b.kind].en, [titleArg.en]), fmtT(T.title[b.kind].fr, [titleArg.fr]));
   const dist = kmWords(b.km || 0);
-  const sArgs = (L) => [boardW[L], b.kind === 'hunt' ? sp[L] : placeW[L], b.kind === 'hunt' || b.kind === 'cache' ? dist[L] : placeW[L]];
+  const spA = b.species ? (T.speciesA[b.species] || sp) : null;
+  const sArgs = (L) => [boardW[L], b.kind === 'hunt' ? spA[L] : placeW[L], b.kind === 'hunt' || b.kind === 'cache' ? dist[L] : placeW[L]];
   put('summary', fmtT(T.summary[b.kind].en, sArgs('en')), fmtT(T.summary[b.kind].fr, sArgs('fr')));
   put('stage', T.stage.go.en, T.stage.go.fr);
   put('stageBack', T.stage.back.en, T.stage.back.fr);

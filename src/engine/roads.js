@@ -721,7 +721,7 @@ export function installRoads(d) {
       const btns = [];
       const b = (label, choice) => btns.push(`<button type="button" data-a="${act(() => answer(choice))}">${esc(label)}</button>`);
       let x = tx(`ev.${k}.x`);
-      if (k === 'ambush_beasts') { x = tx('ev.ambush_beasts.x', [tx(`sp.${ev.species}`), ev.count]); b(tx('ev.fight'), 'drop'); }
+      if (k === 'ambush_beasts') { x = ev.count > 1 ? tx('ev.ambush_beasts.x', [tx(`sp.${ev.species}`), ev.count]) : tx('ev.ambush_beasts.one', [tx(`sp1.${ev.species}`)]); b(tx('ev.fight'), 'drop'); }
       else if (k === 'ambush_heard') b(tx('ev.fight'), 'drop');
       else if (k === 'ringfall') { b(tx('ev.toCrater'), 'drop'); b(tx('j.continue'), 'on'); }
       else if (k === 'traveller') { b(tx('ev.share', [0.5]), 'share'); b(tx('ev.point'), 'point'); b(tx('j.continue'), 'on'); }
