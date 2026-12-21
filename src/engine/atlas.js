@@ -833,6 +833,8 @@ export function installAtlas(d) {
       AT.pos.set(v.x, v.y, v.z);
       return true;
     },
+    // the eye-height point of a built settlement's notice board (null until it is built, within ~2 km); roads.js reads it
+    boardAt: (id) => { const S = AT.built.get(id); const it = S && !S.none ? S.items.find((x) => x.kind === 'board') : null; return it ? { x: it.pos.x, y: it.pos.y, z: it.pos.z } : null; },
     _AT: AT,
     _openBoard: (id) => { const S = AT.built.get(id); return S && !S.none ? openBoard(S) : false; },
     _light: (id) => { const S = AT.built.get(id); return S && !S.none ? lightHearth(S) : false; },

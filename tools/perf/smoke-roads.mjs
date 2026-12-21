@@ -140,18 +140,27 @@ ok(plan && plan.ok, `journey planned: ${plan && plan.km.toFixed(0)} km, ${plan &
   ok(RD.targets().includes('map'), 'its hearth now opens the road map: ' + RD.targets().join(','));
   ok(RD.journey('waystation_start', other).ok, 'and a journey from the start can reach it');
 }
-// the village's own board (the atlas's): E on it is the roads'
+// the village's own board (the atlas's): E on it is the roads'. With the real atlas (main.js installs it over
+// the stand-in above) the village is the nearest one the atlas builds; we walk there and wait for it.
+const startDir = FH.siteInfo().dir;
+const VIL = (globalThis.__atlas.places({ kind: 'village' }) || []).filter((p) => p.id !== 'stillwater').sort((a, b) => RM.arcKm(a.dir, startDir) - RM.arcKm(b.dir, startDir))[0];
+ok(!!VIL, `the nearest village: ${VIL ? VIL.name : 'none'} (${VIL ? RM.arcKm(VIL.dir, startDir).toFixed(1) : '?'} km)`);
 {
-  const v = globalThis.__atlas.boardAt('vil_a');
+  if (globalThis.__atlas.goTo) globalThis.__atlas.goTo(VIL.id, 30);
+  let v = null;
+  for (let i = 0; i < 3000 && !(v = globalThis.__atlas.boardAt(VIL.id)); i++) { step(1, 1); if (i % 100 === 0) await new Promise((r) => setTimeout(r, 1)); }
+  ok(!!v, `${VIL.name} is built, with its board`);
   const up = Math.hypot(v.x, v.y, v.z);
   M.pos.set(v.x, v.y, v.z).multiplyScalar((up + 0.2) / up);
   M.pos.x += 1.2;
   step(90, 2);
-  ok(RD.targets().includes('board'), 'at Harrowdale\'s board: ' + RD.targets().join(','));
-  RD.interact(); step(2, 1);
-  ok(RD.open === 'board', 'E opened the notices');
+  ok(RD.targets().includes('board'), `at ${VIL.name}'s board: ` + RD.targets().join(','));
+  // stand right at it (the village's walls and the board's post can push the walker a few metres in 90 frames)
+  { const b = RD.targets(true).find((t) => t.kind === 'board'); if (b) { const [x, y, z] = b.at, u = Math.hypot(x, y, z); M.pos.set(x, y, z).multiplyScalar((u + 0.6) / u); } }
+  const r0 = RD.interact(); const o0 = RD.open; step(2, 1);
+  ok(RD.open === 'board', `E opened the notices (interact ${r0}, open ${o0} then ${RD.open}, atlas panel ${globalThis.__atlas._AT && globalThis.__atlas._AT.panel ? 'open' : 'none'}; targets ${JSON.stringify(RD.targets(true).map((t) => [t.kind, t.m]))})`);
   RD.closePanel();
-  const notes = RD.boardFor('vil_a');
+  const notes = RD.boardFor(VIL.id);
   ok(notes.length === 3 && notes.every((n) => n.title && n.text), `boardFor gives the atlas's panel ${notes.length} notes: ${notes.map((n) => n.title).join(' | ')}`);
 }
 // the journey, with events: forced to roll one every day for the test
@@ -206,6 +215,10 @@ if (cr) {
   const lumps = tg.filter((k) => k === 'lump').length;
   ok(lumps > 0, `crater ${cr.id}: ${lumps} star-iron lumps built, ${before} kg left`);
   let took = false;
+  console.log('lump targets:', JSON.stringify(RD.targets(true).map((t) => [t.kind, t.m])));
+  console.log('survival mode now:', globalThis.__survival && globalThis.__survival.isSurvival ? globalThis.__survival.isSurvival() : '?', M.survival && M.survival.isSurvival ? M.survival.isSurvival() : '?');
+  // stand over the nearest lump (the walker slides down the crater's bowl while it settles)
+  { const l = RD.targets(true).filter((t) => t.kind === 'lump').sort((a, b) => a.m - b.m)[0]; if (l) { const [x, y, z] = l.at, u = Math.hypot(x, y, z); M.pos.set(x, y, z).multiplyScalar((u + 0.9) / u); } }
   for (let k = 0; k < 8 && !took; k++) took = RD.interact();
   step(3, 1);
   const after = RD.craters().find((c) => c.id === cr.id).left;
@@ -235,8 +248,8 @@ if (cr) {
 }
 // a bounty from the village board near the start, as a quest
 {
-  const list = RD.bounties('vil_a');
-  ok(list.length > 0, `the board at Harrowdale: ${list.map((b) => b.kind).join(', ')}`);
+  const list = RD.bounties(VIL.id);
+  ok(list.length > 0, `the board at ${VIL.name}: ${list.map((b) => b.kind).join(', ')}`);
   const okA = RD.accept(list[0].id);
   step(30, 1);
   ok(okA && Qs.state(list[0].id) === 'active', `bounty ${list[0].id} (${list[0].kind}) is a quest: ${Qs.state(list[0].id)}, tracked marker ${Qs.compassMarks().length}`);
