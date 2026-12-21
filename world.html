@@ -441,6 +441,63 @@
     .qjLog p { margin: 0 0 6px; font-size: var(--fs-s); line-height: 1.5; color: var(--parch-dim); border-left: 2px solid var(--gold-faint); padding-left: 8px; }
     body.fe-menu #qTracker, body.fe-menu #qDialog, body.fe-hide-tracker #qTracker, #panel.hudHidden ~ #qTracker { display: none !important; }
     /* end QUESTS hook */
+    /* ROADS hook (roads.js; ROADS.md): the E prompt, the waystation's road map, the notice board, the journey screen,
+       the world map's road buttons. Uses the FRONT END tokens only (UI.md). */
+    #rdPrompt { display: none; position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); padding: 6px 16px; background: rgba(14, 12, 9, 0.82); border: 1px solid var(--gold-rule); border-radius: var(--r-m); color: var(--parch); font-family: var(--font-text); font-size: var(--fs-m); letter-spacing: 0.03em; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); text-shadow: var(--shadow-text); pointer-events: none; z-index: 28; }
+    #rdPrompt.open { display: block; }
+    body.fe-menu #rdPrompt, #panel.hudHidden ~ #rdPrompt { display: none; }
+    #rdPanel { display: none; position: fixed; inset: 0; z-index: 66; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8, 7, 6, 0.45), rgba(3, 2, 2, 0.86)); backdrop-filter: blur(2px); color: var(--parch); font-family: var(--font-text); }
+    #rdPanel.open { display: flex; animation: feToastIn 220ms var(--ease); }
+    .rdBox { width: min(900px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--panel-bg); border: var(--line); border-top: var(--line-strong); border-radius: var(--r-m); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75); padding: var(--sp-4) var(--sp-5); zoom: var(--ui-scale); }
+    .rdHead { border-bottom: var(--line); padding-bottom: var(--sp-2); margin-bottom: var(--sp-3); text-align: center; }
+    .rdHead h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 22px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold-hi); }
+    .rdSub { font-size: var(--fs-s); letter-spacing: 0.12em; text-transform: uppercase; color: var(--parch-mute); margin-top: 2px; }
+    .rdMapBody { display: grid; grid-template-columns: 360px 1fr; gap: var(--sp-4); min-height: 0; overflow: hidden; }
+    .rdCanvas { width: 360px; height: 360px; border: var(--line); border-radius: var(--r-s); background: var(--iron-0); }
+    .rdList { overflow-y: auto; min-height: 0; max-height: 64vh; }
+    .rdList h4 { margin: var(--sp-3) 0 var(--sp-1); font-family: var(--font-display); font-weight: 400; font-size: var(--fs-s); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); border-bottom: var(--line); padding-bottom: 3px; }
+    .rdTable { width: 100%; border-collapse: collapse; font-size: var(--fs-m); }
+    .rdTable th { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-xs); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); text-align: left; border-bottom: var(--line); padding: 3px 6px; }
+    .rdTable td { padding: 5px 6px; border-bottom: 1px solid rgba(201, 164, 92, 0.08); color: var(--parch-dim); }
+    .rdTable td.rdName { font-family: var(--font-display); font-size: 14px; color: var(--parch); }
+    .rdTable td.rdWarn { color: var(--founder-hi); }
+    .rdTable button { padding: 3px 12px; font-size: var(--fs-s); }
+    .rdDanger.t0 { color: var(--parch-dim); } .rdDanger.t1 { color: var(--gold); } .rdDanger.t2 { color: var(--founder-hi); } .rdDanger.t3 { color: var(--founder); font-weight: 600; }
+    .rdFood, .rdLegend, .rdNone { font-size: var(--fs-s); color: var(--parch-mute); line-height: 1.5; }
+    .rdNone { font-family: var(--font-display); font-size: 14px; color: var(--parch-dim); }
+    .rdCold { margin: 0; padding-left: 18px; font-size: var(--fs-m); color: var(--parch-dim); } .rdCold li::marker { color: var(--gold-deep); }
+    .rdFoot { display: flex; justify-content: flex-end; gap: var(--sp-2); border-top: var(--line); padding-top: var(--sp-3); margin-top: var(--sp-3); }
+    .rdNotices { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); overflow-y: auto; }
+    .rdNotice { background: linear-gradient(180deg, #e9dcbc, #d6c398); color: var(--ink); border: 1px solid #a88a52; border-radius: var(--r-s); padding: var(--sp-3); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); transform: rotate(-0.4deg); }
+    .rdNotice:nth-child(2n) { transform: rotate(0.5deg); }
+    .rdNotice h4 { margin: 0 0 var(--sp-1); font-family: var(--font-display); font-weight: 600; font-size: 15px; color: #3a2410; }
+    .rdNotice p { margin: 0 0 var(--sp-2); font-family: var(--font-display); font-size: 13.5px; line-height: 1.45; }
+    .rdNotice .rdReward { font-family: var(--font-text); font-size: var(--fs-s); color: #5a4022; }
+    .rdNotice button { background: linear-gradient(180deg, #5c4524, #3a2b16); color: var(--gold-hi); border-color: #a88a52; padding: 4px 14px; }
+    .rdDone, .rdTaken { font-size: var(--fs-s); letter-spacing: 0.12em; text-transform: uppercase; color: #6e5530; }
+    .rdJourney { width: min(640px, 92vw); background: var(--panel-bg); border: var(--line); border-top: var(--line-strong); border-radius: var(--r-m); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75); padding: var(--sp-5) var(--sp-5) var(--sp-4); zoom: var(--ui-scale); }
+    .rdJourney h2 { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 400; font-size: 21px; letter-spacing: 0.14em; color: var(--gold-hi); }
+    .rdDayNum { text-align: center; font-family: var(--font-display); font-size: var(--fs-s); letter-spacing: 0.24em; text-transform: uppercase; color: var(--parch-mute); margin: 4px 0 var(--sp-4); }
+    .rdRoad { padding: 0 var(--sp-2) var(--sp-4); }
+    .rdTrack { position: relative; height: 10px; border-top: 1px dashed var(--gold-rule); border-bottom: 1px dashed var(--gold-faint); background: linear-gradient(180deg, rgba(110, 85, 48, 0.25), rgba(110, 85, 48, 0.05)); }
+    .rdTrack i { position: absolute; top: -4px; width: 1px; height: 18px; background: var(--gold-faint); }
+    .rdMarker { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: radial-gradient(circle, var(--gold-hi), var(--gold) 55%, var(--gold-deep)); box-shadow: 0 0 12px var(--gold-rule); transition: left 120ms linear; }
+    .rdLog { min-height: 150px; max-height: 32vh; overflow-y: auto; }
+    .rdLog p { margin: 0 0 6px; font-family: var(--font-display); font-size: 14.5px; line-height: 1.5; color: var(--parch-dim); border-left: 2px solid var(--gold-faint); padding-left: 10px; }
+    .rdLog p:last-child { color: var(--parch); border-left-color: var(--gold); }
+    .rdEvent { margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: rgba(20, 17, 13, 0.8); border: var(--line); border-left: 2px solid var(--founder); border-radius: var(--r-s); }
+    .rdEvent.rdQuiet { background: transparent; border: none; padding: 0; }
+    .rdEvent h3 { margin: 0 0 var(--sp-1); font-family: var(--font-display); font-weight: 400; font-size: var(--fs-xl); color: var(--founder-hi); letter-spacing: 0.04em; }
+    .rdEvent p { margin: 0 0 var(--sp-2); font-family: var(--font-display); font-size: 15px; line-height: 1.55; color: var(--parch); }
+    .rdBtns { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
+    .rdBtns button { padding: 6px 16px; font-size: var(--fs-m); }
+    .rdBtns .rdMain { border-color: var(--gold); color: var(--gold-hi); }
+    #rdMapBar { display: none; position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); gap: var(--sp-2); z-index: 2; }
+    #rdMapBar.open { display: flex; }
+    #rdMapBar button { padding: 7px 16px; font-family: var(--font-display); letter-spacing: 0.08em; border-color: var(--gold-rule); color: var(--gold-hi); }
+    body.fe-menu #rdPanel { display: none !important; }
+    @media (max-width: 760px) { .rdMapBody { grid-template-columns: 1fr; } .rdCanvas { width: 100%; height: auto; } }
+    /* end ROADS hook */
   </style>
 </head>
 <body>

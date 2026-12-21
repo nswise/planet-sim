@@ -21,7 +21,7 @@
 
 import { degreeToMidi, parsePhrase, chordDegrees, themePhrase, NAIL_THEME, pick, between } from './musictheory.js';
 
-export const CUE_IDS = ['title', 'intro', 'explore', 'night', 'wink', 'combat', 'dungeon', 'farside', 'victory'];
+export const CUE_IDS = ['title', 'intro', 'explore', 'night', 'wink', 'combat', 'dungeon', 'farside', 'victory', 'journey'];   // ROADS hook: 'journey'
 export const INSTRUMENTS = ['pad', 'sub', 'lead', 'bell', 'pluck', 'choir', 'drum', 'drumhi'];
 
 const THEME = themePhrase(0);
@@ -215,6 +215,24 @@ export const CUES = {
     choir: { mode: 'heard', oct: 0, tierProb: [0, 0.2, 0.4, 0.6, 0.85], vel: 0.3 },
     rest: [0, 0], restProb: 0,
   },
+
+  // ROADS hook (see roads.js, ROADS.md): the journey screen. D Aeolian at 56 a
+  // minute: a plucked string on every half beat (112 a minute, a walker's
+  // cadence) over slow chords, a soft drum on the beat, the theme on the lead.
+  journey: {
+    kind: 'bed', mode: 'aeolian', root: 50, bpm: 56, chordBeats: 8,
+    progressions: [[0, 5, 3, 4], [0, 3, 4, 0], [0, 6, 5, 4]],
+    pad: { kind: 'fifth', oct: -12, vel: 0.34 },
+    voices: [
+      { inst: 'pluck', oct: 0, prob: 1, arp: '0 4 2 4 0 4 2 4', step: 0.5, vel: 0.32 },
+      { inst: 'drum', oct: 0, prob: 0.8, drums: 'x...x...x...x...', vel: 0.28 },
+      { inst: 'lead', oct: 12, prob: 0.35, motifs: ['4:2 3:1 2:1 0:4', '2:3 4:1 5:4', '7:2 5:2 4:4'] },
+    ],
+    theme: { inst: 'lead', oct: 12, prob: 0.4, maxGap: 2, atChord: 1 },
+    choir: { mode: 'heard', oct: 0, tierProb: [0, 0.15, 0.3, 0.5, 0.8], vel: 0.26 },
+    rest: [0, 2], restProb: 0.1,
+  },
+  // end ROADS hook
 };
 
 // Seconds per beat.
