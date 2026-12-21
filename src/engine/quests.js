@@ -704,16 +704,24 @@ export function installQuests(d) {
       try {
         const c = worldMap.ctx, cv = worldMap.canvas;
         if (!c || !cv || !worldMap.open) return;
+        if (worldMap.show && !worldMap.show('quests')) return;
         const Wd = cv.width, Ht = cv.height, D2 = 180 / Math.PI;
-        for (const m of Q.mmarks) {
-          const l = Math.hypot(m.x, m.y, m.z) || 1;
-          const la = Math.asin(Math.max(-1, Math.min(1, m.y / l))) * D2, lo = Math.atan2(m.z, m.x) * D2;
-          const x = ((180 - lo) / 360) * Wd, y = ((90 - la) / 180) * Ht;
-          c.fillStyle = m.tracked ? '#ead096' : '#c9a45c'; c.strokeStyle = '#0c0f15'; c.lineWidth = 1.5;
+        for (const m of Q.mmarks) {   // POLISH: drawn for the map's view, the name laid out by the map, a diamond per quest (colour-blind safe)
+          let x, y;
+          if (worldMap.dirXY) { const p = worldMap.dirXY(m.x, m.y, m.z, [0, 0]); x = p[0]; y = p[1]; }
+          else {
+            const l = Math.hypot(m.x, m.y, m.z) || 1;
+            const la = Math.asin(Math.max(-1, Math.min(1, m.y / l))) * D2, lo = Math.atan2(m.z, m.x) * D2;
+            x = ((180 - lo) / 360) * Wd; y = ((90 - la) / 180) * Ht;
+          }
+          if (x < -20 || y < -20 || x > Wd + 20 || y > Ht + 20) continue;
+          c.fillStyle = m.tracked ? '#ead096' : '#c9a45c'; if (worldMap.colour) c.fillStyle = worldMap.colour('quest');
+          c.strokeStyle = m.tracked ? '#f6e6bd' : '#0c0f15'; c.lineWidth = m.tracked ? 2 : 1.5;
           c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 6, y); c.lineTo(x, y + 7); c.lineTo(x - 6, y); c.closePath(); c.fill(); c.stroke();
-          c.font = 'bold 10px system-ui, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#f4e6c4';
           const dd = Math.hypot(m.x - Q.pos.x, m.y - Q.pos.y, m.z - Q.pos.z);
-          c.fillText(`${m.label}${m.label ? ' · ' : ''}${dd < 1000 ? Math.round(dd) + ' m' : (dd / 1000).toFixed(1) + ' km'}`, x + 8, y - 6);
+          const t = `${m.label}${m.label ? ' · ' : ''}${dd < 1000 ? Math.round(dd) + ' m' : (dd / 1000).toFixed(1) + ' km'}`;
+          if (worldMap.label) worldMap.label(t, x, y, { priority: m.tracked ? 90 : 70, color: '#f4e6c4', r: 8 });
+          else { c.font = 'bold 10px system-ui, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#f4e6c4'; c.fillText(t, x + 8, y - 6); }
         }
       } catch (e) { Q.errors++; Q.lastError = e; }
     };

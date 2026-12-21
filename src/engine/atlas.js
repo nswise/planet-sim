@@ -744,40 +744,48 @@ export function installAtlas(d) {
     return cv;
   }
   const KIND_COL = { waystation: '#d4633a', village: '#c9a45c', archive: '#e9dec4', shrine: '#a57cf2', camp: '#9fb46a', landmark: '#ead096', dungeon: '#877c67' };
+  const KIND_SHAPE = { waystation: 'diamondS', village: 'circle', archive: 'square', shrine: 'triangle', camp: 'circleO', landmark: 'triangle', dungeon: 'square' };
+  // POLISH: drawn for the map's view (zoom, pan), names laid out by the map (no overlap), the map's filters
   function drawMapLayer() {
     const c = worldMap.ctx, cv = worldMap.canvas;
     if (!c || !cv || !worldMap.open || !AT.A) return;
     const Wd = cv.width, Ht = cv.height, D2 = 180 / Math.PI;
-    const toXY = (u) => { const la = Math.asin(Math.max(-1, Math.min(1, u[1]))) * D2, lo = Math.atan2(u[2], u[0]) * D2; return [((180 - lo) / 360) * Wd, ((90 - la) / 180) * Ht]; };
+    const pv = worldMap.xy ? null : [0, 0];
+    const toXY = (u) => {
+      if (worldMap.dirXY) return worldMap.dirXY(u[0], u[1], u[2], [0, 0]);
+      const la = Math.asin(Math.max(-1, Math.min(1, u[1]))) * D2, lo = Math.atan2(u[2], u[0]) * D2; pv[0] = ((180 - lo) / 360) * Wd; pv[1] = ((90 - la) / 180) * Ht; return pv;
+    };
+    const show = (f) => !worldMap.show || worldMap.show(f);
+    const onCv = (x, y, m = 20) => x >= -m && y >= -m && x <= Wd + m && y <= Ht + m;
+    const label = (t, x, y, o) => { if (worldMap.label) worldMap.label(t, x, y, o); else { c.fillStyle = o.color; c.fillText(t, x, y); } };
     const ras = mapRaster();
-    if (ras) { c.save(); c.globalAlpha = 0.55; c.imageSmoothingEnabled = false; c.drawImage(ras, 0, 0, Wd, Ht); c.restore(); }
-    // province names, faint; the ones you entered a little brighter
-    c.save();
-    c.textAlign = 'center'; c.font = 'italic 9px "Palatino Linotype", Georgia, serif';
-    for (const p of AT.A.provinces) {
-      const [x, y] = toXY(p.dir);
-      const label = cap(nm(p));
-      c.globalAlpha = save.entered.has(p.id) ? 0.85 : 0.38;
-      c.fillStyle = '#e9dec4'; c.strokeStyle = 'rgba(10,12,16,0.8)'; c.lineWidth = 2.5;
-      c.strokeText(label, x, y); c.fillText(label, x, y);
-      if (save.entered.has(p.id)) { c.font = '8px "Segoe UI", system-ui, sans-serif'; c.fillStyle = '#c9a45c'; c.fillText(`${p.tier}`, x, y + 9); c.font = 'italic 9px "Palatino Linotype", Georgia, serif'; }
+    if (ras) { if (worldMap.drawEquirect) worldMap.drawEquirect(ras, 0.55, false); else { c.save(); c.globalAlpha = 0.55; c.imageSmoothingEnabled = false; c.drawImage(ras, 0, 0, Wd, Ht); c.restore(); } }
+    const z = worldMap.view ? worldMap.view.z : 1;
+    // province names, faint; the ones you entered a little brighter (and their tier)
+    if (show('names')) {
+      for (const p of AT.A.provinces) {
+        const [x, y] = toXY(p.dir);
+        if (!onCv(x, y, 60)) continue;
+        const ent = save.entered.has(p.id);
+        label(cap(nm(p)) + (ent ? ` · ${p.tier}` : ''), x, y, { priority: ent ? 6 : 2, color: '#e9dec4', alpha: ent ? 0.9 : 0.45, font: `italic ${z > 2.5 ? 11 : 9}px "Palatino Linotype", Georgia, serif`, r: 0 });
+      }
     }
-    c.restore();
-    // the places you know: a small mark per kind
-    c.save();
-    for (const id of save.known) {
-      const p = AT.A.place(id);
-      if (!p) continue;
-      const [x, y] = toXY(p.dir);
-      c.fillStyle = KIND_COL[p.kind] || '#c9a45c'; c.strokeStyle = '#0c0f15'; c.lineWidth = 1;
-      c.beginPath();
-      if (p.kind === 'waystation') { c.moveTo(x, y - 4); c.lineTo(x + 4, y); c.lineTo(x, y + 4); c.lineTo(x - 4, y); }
-      else if (p.kind === 'shrine' || (p.kind === 'landmark' && (p.sub === 'spire' || p.sub === 'monolith'))) { c.moveTo(x, y - 4); c.lineTo(x + 3.5, y + 3); c.lineTo(x - 3.5, y + 3); }
-      else if (p.kind === 'dungeon' || p.kind === 'archive') { c.rect(x - 3, y - 3, 6, 6); }
-      else c.arc(x, y, 3, 0, Math.PI * 2);
-      c.closePath(); c.fill(); c.stroke();
+    // the places you know: a shape per kind (colour-blind safe), named when zoomed in
+    if (show('places')) {
+      c.save();
+      for (const id of save.known) {
+        const p = AT.A.place(id);
+        if (!p) continue;
+        const [x, y] = toXY(p.dir);
+        if (!onCv(x, y)) continue;
+        c.fillStyle = worldMap.colour ? worldMap.colour(p.kind) : (KIND_COL[p.kind] || '#c9a45c'); c.strokeStyle = '#0c0f15'; c.lineWidth = 1;
+        const sh = p.kind === 'landmark' && !(p.sub === 'spire' || p.sub === 'monolith') ? 'circle' : (KIND_SHAPE[p.kind] || 'circle');
+        if (worldMap.shape) worldMap.shape(c, sh, x, y, z > 2.5 ? 4.5 : 3.5); else { c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); }
+        c.fill(); c.stroke();
+        if (z > 1.8 || p.kind === 'waystation' || p.kind === 'dungeon') label(cap(nm(p)), x, y, { priority: p.kind === 'dungeon' ? 14 : p.kind === 'waystation' ? 12 : 10, color: '#f4e6c4', r: 5, font: '10px system-ui, sans-serif' });
+      }
+      c.restore();
     }
-    c.restore();
   }
   if (worldMap && worldMap.draw && !worldMap.__atlas) {
     worldMap.__atlas = true;

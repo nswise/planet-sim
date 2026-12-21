@@ -1369,11 +1369,19 @@ export function installRoads(d) {
       worldMap.setOpen = (v, ctx) => { const r = open0(v, ctx); try { mapBar(); } catch (e) { RD.errors++; RD.lastError = e; } return r; };
     }
   }
+  // POLISH: drawn for the map's view (zoom, pan) and its filters; names laid out by the map
   function drawWorld() {
     const c = worldMap.ctx, cv = worldMap.canvas;
     if (!c || !cv || !worldMap.open || !RD.net) return;
+    if (worldMap.show && !worldMap.show('roads')) return;
     const Wd = cv.width, Ht = cv.height;
-    const xy = (dd) => { const [la, lo] = latLonOf(dd); return [((180 - lo) / 360) * Wd, ((90 - la) / 180) * Ht]; };
+    const xy = (dd) => {
+      if (worldMap.dirXY) return worldMap.dirXY(dd[0], dd[1], dd[2], [0, 0]);
+      const [la, lo] = latLonOf(dd); return [((180 - lo) / 360) * Wd, ((90 - la) / 180) * Ht];
+    };
+    const onCv = (p, m = 20) => p[0] >= -m && p[1] >= -m && p[0] <= Wd + m && p[1] <= Ht + m;
+    const z = worldMap.view ? worldMap.view.z : 1;
+    const lit = worldMap.colour ? worldMap.colour('road') : '#ead096';
     const net = RD.net;
     c.save && c.save();
     for (const e of net.edges) {
@@ -1381,22 +1389,31 @@ export function installRoads(d) {
       const litE = isLit(a.id) && isLit(b.id), walked = S.walked.has(e.id);
       if (!litE && !walked && e.kind !== 'spur') { c.strokeStyle = 'rgba(188,174,143,0.16)'; c.lineWidth = 0.6; }
       else if (e.kind === 'spur') { c.strokeStyle = 'rgba(212,99,58,0.35)'; c.lineWidth = 0.8; }
-      else { c.strokeStyle = litE ? 'rgba(234,208,150,0.9)' : 'rgba(201,164,92,0.6)'; c.lineWidth = litE ? 1.6 : 1; }
+      else { c.strokeStyle = litE ? lit : 'rgba(201,164,92,0.6)'; c.lineWidth = litE ? 1.6 : 1; c.globalAlpha = litE ? 0.9 : 1; }
       const p = xy(a.dir), q = xy(b.dir);
-      if (Math.abs(p[0] - q[0]) > Wd / 2) continue;   // across the map's seam
+      if (Math.abs(p[0] - q[0]) > Wd / 2 || (!onCv(p) && !onCv(q))) { c.globalAlpha = 1; continue; }   // across the seam, or off the view
+      c.setLineDash && c.setLineDash(e.kind === 'causeway' ? [4, 3] : []);
       c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+      c.globalAlpha = 1;
     }
+    c.setLineDash && c.setLineDash([]);
     for (const n of net.nodes) {
       if (n.kind !== 'waystation') continue;
-      const [x, y] = xy(n.dir);
-      c.beginPath(); c.arc(x, y, isLit(n.id) ? 2.6 : 1.6, 0, Math.PI * 2);
-      if (isLit(n.id)) { c.fillStyle = '#ead096'; c.fill(); } else { c.fillStyle = 'rgba(135,124,103,0.8)'; c.fill(); }
+      const p = xy(n.dir);
+      if (!onCv(p)) continue;
+      const on = isLit(n.id);
+      c.beginPath(); c.arc(p[0], p[1], on ? 2.6 : 1.6, 0, Math.PI * 2);
+      if (on) { c.fillStyle = lit; c.fill(); } else { c.fillStyle = 'rgba(135,124,103,0.8)'; c.fill(); }
+      if (on && z > 2.2 && worldMap.label) worldMap.label(nodeName(n), p[0], p[1], { priority: 8, color: '#ead096', r: 4, font: '10px system-ui, sans-serif' });
     }
     for (const cr of craters()) {
       if (!S.seen.has(cr.id)) continue;
-      const [x, y] = xy(cr.dir);
-      c.fillStyle = '#f0935c'; c.strokeStyle = '#0c0f15'; c.lineWidth = 1;
-      c.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 2.2 : 5, a = (k / 10) * Math.PI * 2; c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); c.stroke();
+      const p = xy(cr.dir);
+      if (!onCv(p)) continue;
+      c.fillStyle = worldMap.colour ? worldMap.colour('crater') : '#f0935c'; c.strokeStyle = '#0c0f15'; c.lineWidth = 1;
+      if (worldMap.shape) worldMap.shape(c, 'star', p[0], p[1], 4.2);
+      else { c.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 2.2 : 5, a = (k / 10) * Math.PI * 2; c[k ? 'lineTo' : 'moveTo'](p[0] + Math.cos(a) * rr, p[1] + Math.sin(a) * rr); } c.closePath(); }
+      c.fill(); c.stroke();
     }
     const h = hostNow();
     if (h && h.onRoad && (S.hostKnown || S.seen.has('host'))) {
@@ -1404,8 +1421,8 @@ export function installRoads(d) {
       c.fillStyle = '#b0447e'; c.strokeStyle = '#0c0f15'; c.lineWidth = 1.2;
       c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x + 6, y - 5); c.lineTo(x, y - 2); c.closePath(); c.fill(); c.stroke();
       c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x, y + 4); c.stroke();
-      c.font = 'bold 10px system-ui, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#f4e6c4';
-      c.fillText(tx('host.name'), x + 8, y - 2);
+      if (worldMap.label) worldMap.label(tx('host.name'), x, y - 4, { priority: 60, color: '#f4e6c4', r: 7 });
+      else { c.font = 'bold 10px system-ui, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#f4e6c4'; c.fillText(tx('host.name'), x + 8, y - 2); }
     }
     c.restore && c.restore();
   }
