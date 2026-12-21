@@ -102,3 +102,23 @@ export function stepValue(v, [a, b, st]) {
   const r = Math.round((clamp(+v || 0, a, b) - a) / st) * st + a;
   return +r.toFixed(4);
 }
+
+// LOOK (slice 4, LOOK.md): what each graphics preset does to the picture. The
+// engine's own switches above stay as they were; these are read by look.js
+// (lookmath.js lookSwitches) each time the preset changes.
+//   post:   the post-processing chain (renderpipe.js + lookpost.js); off = the
+//           picture is copied straight to the screen (tone mapping only, in the
+//           materials, as before)
+//   hdr:    the scene is drawn into a 16-bit float target, so spells, embers and
+//           the sun can be brighter than white and bloom from that
+//   bloom:  how many halvings the bloom blur goes down (0 = no bloom)
+//   ao:     screen-space ambient occlusion (half resolution, near ground only)
+//   grain, vignette: film grain and the darkened corners (graded per situation)
+//   detail: the ground's generated micro-relief and the water's wave glints
+//   motes:  dust in the air inside dungeons and caves
+export const LOOK_QUALITY = {
+  low:    { post: false, hdr: false, bloom: 0, ao: false, grain: false, vignette: false, detail: false, motes: false },
+  medium: { post: true,  hdr: false, bloom: 4, ao: false, grain: true,  vignette: true,  detail: true,  motes: true },
+  high:   { post: true,  hdr: true,  bloom: 6, ao: true,  grain: true,  vignette: true,  detail: true,  motes: true },
+};
+// end LOOK

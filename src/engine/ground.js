@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { R } from './planet.js';
 // GROUND OVERLAY hook (burnt ground from fire.js, puddles from puddles.js)
 import { groundOverlay } from './groundoverlay.js';
+import { detailNoise } from './lookmath.js'; // LOOK hook (look.js): frost, cold tint, generated micro-relief
 import grass_c from '../../assets/textures/ground/grass_c.jpg';
 import grass_n from '../../assets/textures/ground/grass_n.jpg';
 import grass_r from '../../assets/textures/ground/grass_r.jpg';
@@ -143,6 +144,20 @@ function loadGround() {
   })().catch((e) => console.warn('ground textures failed to load', e));
 }
 
+// LOOK (look.js, LOOK.md): the ground's own switches. x: micro-relief on (1) or
+// off (0, the Low preset); y: the night's frost (0..1); z, w spare. The detail
+// picture (lookmath.js detailNoise) is made once, 128 px for 2 m of ground.
+export const groundLook = { uLookGround: { value: new Float32Array([1, 0, 0, 0]) }, tLookDetail: { value: null } };
+function lookDetailTexture() {
+  if (groundLook.tLookDetail.value) return groundLook.tLookDetail.value;
+  const t = new THREE.DataTexture(detailNoise(128), 128, 128, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+  groundLook.tLookDetail.value = t;
+  return t;
+}
+// end LOOK
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`;
 const HEAD = /* glsl */`
 precision highp sampler2DArray;
@@ -166,6 +181,8 @@ uniform sampler2D tBurn; uniform vec4 uBurnC; uniform vec3 uBurnE; uniform vec3 
 uniform sampler2D tPud;  uniform vec4 uPudC;  uniform vec3 uPudE;  uniform vec3 uPudN;
 uniform sampler2D tRoad; uniform vec4 uRoadC; uniform vec3 uRoadE; uniform vec3 uRoadN;   // ROADS hook (roads.js): the worn track
 varying vec3 vRelG;  // position from the camera (precise, unlike vAbs)
+uniform vec4 uLookGround;      // LOOK (look.js): micro-relief on, the night's frost
+uniform sampler2D tLookDetail; // LOOK: generated micro-relief (lookmath.js detailNoise)
 
 const int NL = ${LAYERS.length};
 const vec3 AVG[NL] = vec3[NL](${LAYERS.map(([n]) => v3(AVG[n])).join(', ')});
@@ -486,6 +503,19 @@ const BODY = /* glsl */`
       rough = mix(rough, 0.92, roadK * 0.5);
     }
   }
+  // LOOK (look.js): hoarfrost on cold nights (uLookGround.y: the night's frost, gone
+  // once the sun is well up): a pale rime on flat and gently sloping ground where the
+  // night takes it below freezing; and cold ground loses its colour (cool, greyer)
+  {
+    float frostK = uLookGround.y * (1.0 - smoothstep(-3.0, 2.5, Tc - 6.0 * uLookGround.y + (n16 - 0.5) * 3.0))
+                 * smoothstep(0.55, 0.9, slope) * (1.0 - sn) * (1.0 - wetG * 0.7) * (1.0 - uWeather.x);
+    if (frostK > 0.003) {
+      col = mix(col, vec3(0.55, 0.60, 0.66) * (0.85 + 0.3 * n4), frostK * 0.6);
+      rough = mix(rough, 0.5, frostK * 0.6);
+    }
+    float coldK = (1.0 - smoothstep(-8.0, 6.0, Tc)) * (1.0 - sn) * (1.0 - rk) * 0.25;
+    col = mix(col, vec3(gLum(col)) * vec3(0.95, 0.98, 1.05), coldK);
+  }
   // wet ground: water-edge wetness + live rain wetness (darker and smoother)
   float rainWet = uWeather.x * (1.0 - sn);
   float wetD = max(wetG * (1.0 - rk) * (1.0 - sn), rainWet * (1.0 - rk * 0.35));
@@ -545,6 +575,23 @@ const BODY = /* glsl */`
       }
     }
   }
+  // LOOK (look.js): generated micro-relief near the eye (a tiling noise picture 2 m
+  // across, from three sides): fine bumps in the light, small hollows a shade darker,
+  // and a roughness that varies, so no patch of ground has one flat sheen
+  {
+    float lookDetF = uLookGround.x * (1.0 - smoothstep(10.0, 28.0, vDist)) * (1.0 - puddleK);
+    if (lookDetF > 0.003) {
+      vec4 tx = textureGrad(tLookDetail, P.zy * 0.5, gdx.zy * 0.5, gdy.zy * 0.5);
+      vec4 ty = textureGrad(tLookDetail, P.xz * 0.5, gdx.xz * 0.5, gdy.xz * 0.5);
+      vec4 tz = textureGrad(tLookDetail, P.xy * 0.5, gdx.xy * 0.5, gdy.xy * 0.5);
+      vec3 pert = vec3(0.0, tx.y - 0.5, tx.x - 0.5) * bw.x + vec3(ty.x - 0.5, 0.0, ty.y - 0.5) * bw.y + vec3(tz.x - 0.5, tz.y - 0.5, 0.0) * bw.z;
+      nAcc = normalize(normalize(nAcc) - pert * 0.45 * lookDetF);
+      float rv = tx.z * bw.x + ty.z * bw.y + tz.z * bw.z;
+      float hv = tx.w * bw.x + ty.w * bw.y + tz.w * bw.z;
+      rough += (rv - 0.5) * 0.3 * lookDetF;
+      col *= 1.0 + (hv - 0.5) * 0.22 * lookDetF;
+    }
+  }
   // obsidian is glass: smooth and shiny
   rough = mix(rough, 0.12, obsK * W[L_BASALT] / max(wsum, 1e-3));
   // under water: sunlight focused by the waves into moving bright nets (caustics),
@@ -594,6 +641,7 @@ const SKYVIS = /* glsl */`
 
 export function groundMaterial(uCam, uWeather) {
   loadGround();
+  lookDetailTexture(); // LOOK
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
   const uniforms = { tAlb: groundTex.alb, tNrm: groundTex.nrm, uCam: { value: uCam }, uWeather: { value: uWeather || new Float32Array(4) } };
   m.onBeforeCompile = (sh) => {
@@ -615,10 +663,11 @@ export function groundMaterial(uCam, uWeather) {
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKYVIS);
     // GROUND OVERLAY hook (see groundoverlay.js)
     Object.assign(sh.uniforms, groundOverlay);
+    Object.assign(sh.uniforms, groundLook); // LOOK hook
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRelG;')
       .replace('#include <project_vertex>', 'vRelG = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
   };
-  m.customProgramCacheKey = () => 'moon-ground-6';
+  m.customProgramCacheKey = () => 'moon-ground-7';   // LOOK: 7
   return m;
 }
