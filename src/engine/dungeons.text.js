@@ -174,6 +174,7 @@ EN.acts = {
   sealQuiet: ' Around the rim, smaller: SPEAK SOFTLY. A loud Verse will not open it.',
   sealLoud: 'The seal stays dark: it will not open to a loud Verse.',
   relic: (name) => `Among the reliquary's things lies something older: ${name}.`,
+  glare: 'The ice throws your lamp back at you a hundred times over, and the cut words drown in the glare. Put the light out, and look again.',
 };
 Object.assign(FR.names, {
   keystone_2: 'La Faille de Saal', keystone_3: "La Chute d'Oumbra", keystone_4: "La Couronne d'Ithrax", keystone_5: 'La Corniche Creuse',
@@ -201,6 +202,7 @@ FR.acts = {
   sealQuiet: ' Sur le bord, plus petit : PARLEZ BAS. Un Verset bruyant ne l\'ouvrira pas.',
   sealLoud: 'Le sceau reste sombre : il ne s\'ouvre pas à un Verset bruyant.',
   relic: (name) => `Parmi les choses du reliquaire, une plus ancienne : ${name}.`,
+  glare: 'La glace vous renvoie votre lampe cent fois, et les mots gravés se noient dans l\'éclat. Éteignez la lumière, et regardez encore.',
 };
 // ---------- end ACTS ----------
 

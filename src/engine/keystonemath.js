@@ -132,17 +132,20 @@ export const KEYSTONE_TRAPS = { drowned: [['vent', 1]], brood: [['pit', 1], ['pl
 
 // ---------- the bosses (dungeonmath.js BOSSES format, plus a pattern) ----------
 // Effective life (J of blunt blows, weaponmath.js HEALTH x scale^3 x hpMul):
-// Tollmass 12,000 x 0.8^3 x 1.6 = 9.8 kJ; Brood-Mother 1,600 x 2.0^3 x 1.0 = 12.8 kJ;
+// Tollmass 12,000 x 0.8^3 x 1.6 = 9.8 kJ; Brood-Mother 1,600 x 2.0^3 x 1.4 = 17.9 kJ;
 // the Unblinking 2,500 x 1.4^3 x 1.6 = 11.0 kJ; the Unnamed 1,400 x 1.5^3 x 3.0 =
 // 14.2 kJ (4.7 kJ while hushed). The first Keystone's Turned Lamp is 3.3 kJ: the
 // later vaults lie thousands of kilometres out, where the moon is more dangerous.
+// The Tollmass (a shoggoth) and the Unblinking (a choir stalker) are horrors:
+// plain iron does a twentieth (weaponmath.js HORROR_ORDINARY); star-iron,
+// orichalcum, deep silver, fire and the Cant bite in full. Their contacts say so.
 export const KEYSTONE_BOSSES = {
   keystone_saal: {
     creature: 'shoggoth', scale: 0.8, hpMul: 1.6, name: 'tollmass', summon: 'wight', summonS: [20, 12], summonCap: 2,
     pattern: 'toll', tollS: [9, 6], warnS: 1.4, tollR: 14, tollHp: [8, 13], tollHeard: 2,
   },
   keystone_oumbra: {
-    creature: 'giant_spider', scale: 2.0, hpMul: 1.0, name: 'broodMother', summon: 'giant_spider', summonS: [14, 8], summonCap: 4,
+    creature: 'giant_spider', scale: 2.0, hpMul: 1.4, name: 'broodMother', summon: 'giant_spider', summonS: [14, 8], summonCap: 4,
     pattern: 'brood', bursts: [0.75, 0.5, 0.25], burstN: 2,
   },
   keystone_ithrax: {
@@ -162,9 +165,13 @@ export const KEYSTONE_THEMES = {
   keystone: { relic: null, rune: 0x62d6b4, spire: 0x7ee8c8, fog: null },
   keystone_saal: { relic: 'bell_clapper', rune: 0x4aa8d8, spire: 0x5cc0f0, water: true },
   keystone_oumbra: { relic: 'mother_ring', rune: 0xc06aff, spire: 0xb070ff, crystals: true },
-  keystone_ithrax: { relic: 'eyeshut_visor', rune: 0xbfe8ff, spire: 0xd8f4ff, mirrors: true },
+  keystone_ithrax: { relic: 'eyeshut_visor', rune: 0xbfe8ff, spire: 0xd8f4ff, mirrors: true, readDark: true },
   keystone_hollow: { relic: 'last_word', rune: 0x9aa0a8, spire: 0xb8bcc4, silence: true },
 };
+// The Crown's sight puzzle: its ice walls throw a lit lamp back at you, so its
+// inscriptions (both seal words among them) can only be read with your lantern out
+// (main.js L): "don't follow your reflection, follow the runes" (Sister Ilse).
+export const readsInDark = (kind) => !!(KEYSTONE_THEMES[kind] && KEYSTONE_THEMES[kind].readDark);
 // which story place (storyplaces.js) holds which kind
 export const KEYSTONE_OF_PLACE = { keystone_2: 'keystone_saal', keystone_3: 'keystone_oumbra', keystone_4: 'keystone_ithrax', keystone_5: 'keystone_hollow' };
 export const PLACE_OF_KIND = Object.fromEntries(Object.entries(KEYSTONE_OF_PLACE).map(([p, k]) => [k, p]));

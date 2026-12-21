@@ -202,6 +202,10 @@ test('keystones 2-5: tables, themes, relics, names, op slots', () => {
   // the acts lines of the dungeons exist in both languages, as functions or text alike
   for (const k of Object.keys(DTEXT.en.acts)) assert.equal(typeof DTEXT.en.acts[k], typeof DTEXT.fr.acts[k], k);
   assert.ok(KM.isKeystoneKind('keystone') && KM.isKeystoneKind('keystone_saal') && !KM.isKeystoneKind('barrow'));
+  // the Crown's sight puzzle: only its words want the lamp out
+  assert.equal(KM.readsInDark('keystone_ithrax'), true);
+  for (const k of ['keystone', 'keystone_saal', 'keystone_oumbra', 'keystone_hollow', 'barrow']) assert.equal(KM.readsInDark(k), false, k);
+  for (const lang of ['en', 'fr']) assert.ok(DTEXT[lang].acts.glare.length > 20);
 });
 
 test('seals: two words in one Verse; the Hollow Shelf refuses a loud one', () => {

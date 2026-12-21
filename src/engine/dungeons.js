@@ -280,6 +280,7 @@ export function installDungeons(d) {
     return n;
   }
   const actsText = () => T().acts || textFor('en').acts;
+  const lanternLit = () => { try { const m = globalThis.__moon; return !!(m && m.lighting && m.lighting().lanternOn); } catch (e) { return false; } };   // ACTS: main.js's lantern (L)
   const ksTitle = (S) => { const a = T().acts; return (a && a.title[S.id]) || T().note.keystoneTitle; };
 
   // ---------- carving (voxel edits) ----------
@@ -529,6 +530,7 @@ export function installDungeons(d) {
       }
       // the Keystone itself
       if (r.tpl === 'keystone') buildMechanism(S, g, bins, items, r, b);
+      if (KM.KEYSTONE_TEMPLATES[r.tpl]) themeDress(r, t, b, fy, ops, bins, light);   // ACTS: each Voice's rooms dressed
     }
     // the doorways themselves: lined in Founder vaults
     for (const e of L.edges) {
@@ -680,6 +682,63 @@ export function installDungeons(d) {
     items.push({ kind: 'heart', lp: [cx, fy + 2.2, cz + 1.7], reach: 3.0 });
     setMechLook(S);
   }
+  // ACTS: the dress of each Voice's rooms (merged with the rest; game looks, not measurements): ice mirrors
+  // on the Crown's walls, star-iron crystals and egg sacs in the Fall, the bronze bell over the Rift's hall,
+  // the whole Cant cut in bands round the Shelf's empty hall
+  function actsMats() {
+    const M = mats();
+    if (!M.mirror) {
+      M.mirror = new THREE.MeshStandardMaterial({ color: 0xd8ecff, emissive: 0x1a3048, emissiveIntensity: 0.5, roughness: 0.06, metalness: 0.92 });
+      M.crystal = new THREE.MeshStandardMaterial({ color: 0x7a4ab8, emissive: 0x5a2aa8, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.4, flatShading: true });
+      M.egg = new THREE.MeshStandardMaterial({ color: 0x5e5248, emissive: 0x3a1a40, emissiveIntensity: 0.35, roughness: 0.7 });
+      M.bronze = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.42, metalness: 0.85 });
+    }
+    return M;
+  }
+  function themeDress(r, t, b, fy, ops, bins, light) {
+    actsMats();
+    const th = t.theme, clear = (side, lat, half) => !ops.some((o) => o.side === side && Math.abs(o.lat - lat) < half + 1.6);
+    const rnd = (k) => { const x = Math.sin((r.idx + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    if (th === 'mirror' || th === 'crown') {
+      for (const side of ['x0', 'x1', 'z0', 'z1']) {
+        const alongX = side[0] === 'z', mid = alongX ? (b.x0 + b.x1) / 2 : (b.z0 + b.z1) / 2;
+        if (!clear(side, mid, 1.2)) continue;
+        const wpos = b[side], inward = side[1] === '0' ? 1 : -1, q0 = wpos + inward * 0.07, q1 = wpos + inward * 0.16;
+        if (alongX) bins.box('mirror', mid - 1.2, fy + 0.4, Math.min(q0, q1), mid + 1.2, Math.min(b.y1 - 0.4, fy + 3.6), Math.max(q0, q1));
+        else bins.box('mirror', Math.min(q0, q1), fy + 0.4, mid - 1.2, Math.max(q0, q1), Math.min(b.y1 - 0.4, fy + 3.6), mid + 1.2);
+      }
+      light(r.x, fy + 3.4, r.z, 0xbfe8ff, 2.5, 12);
+    } else if (th === 'stariron' || th === 'nest') {
+      const n = th === 'nest' ? 9 : 4;
+      for (let k = 0; k < n; k++) {
+        const x = r.x + (rnd(k) - 0.5) * (t.w - 2.4), z = r.z + (rnd(k + 20) - 0.5) * (t.d - 2.4), hgt = 0.6 + rnd(k + 40) * 1.4;
+        bins.add('crystal', new THREE.OctahedronGeometry(0.35, 0).scale(1, hgt / 0.35 / 2, 1).translate(x, fy + hgt / 2, z));
+        if (th === 'nest' || k % 2) bins.add('egg', new THREE.SphereGeometry(0.42, 8, 6).scale(1, 1.3, 1).translate(x + 0.7, fy + 0.5, z + 0.3));
+      }
+      light(r.x, fy + 1.2, r.z, 0xa070ff, 2.2, 10);
+    } else if (th === 'bell') {
+      // the bell the Rift's ringers hung against Saal: 3 m across, on a beam under the ceiling
+      const top = b.y1 - 0.3;
+      bins.box('iron', r.x - 4, top - 0.2, r.z - 0.25, r.x + 4, top + 0.25, r.z + 0.25);
+      bins.add('bronze', new THREE.CylinderGeometry(0.6, 1.5, 2.4, 20, 1, true).translate(r.x, top - 1.45, r.z));
+      bins.add('bronze', new THREE.TorusGeometry(1.5, 0.12, 6, 20).rotateX(Math.PI / 2).translate(r.x, top - 2.65, r.z));
+    } else if (th === 'empty' || th === 'silence') {
+      // every word of the Cant, cut in bands round the walls (and one blank)
+      const ys = th === 'empty' ? [1.4, 3.2, 4.6, 6.0] : [1.6];
+      for (const side of ['x0', 'x1', 'z0', 'z1']) {
+        const alongX = side[0] === 'z', wpos = b[side], inward = side[1] === '0' ? 1 : -1, q0 = wpos + inward * 0.06, q1 = wpos + inward * 0.085;
+        const lo = alongX ? b.x0 + 0.6 : b.z0 + 0.6, hi = alongX ? b.x1 - 0.6 : b.z1 - 0.6;
+        const segs = wallSegments(lo, hi, ops.filter((o) => o.side === side).map((o) => o.lat), DM.STYLE.founder.doorW / 2 + 0.25);
+        for (const y of ys) {
+          if (y > b.y1 - fy - 0.4) continue;
+          for (const [a0, a1] of y < DM.STYLE.founder.doorH + 0.2 ? segs : [[lo, hi]]) {
+            if (alongX) bins.box('rune', a0, fy + y, Math.min(q0, q1), a1, fy + y + 0.05, Math.max(q0, q1));
+            else bins.box('rune', Math.min(q0, q1), fy + y, a0, Math.max(q0, q1), fy + y + 0.05, a1);
+          }
+        }
+      }
+    }
+  }
   // ACTS: a Keystone of a Voice swaps the shared rune material for its own colour (one material per kind, kept)
   const RUNE_MATS = new Map();
   function themeRunes(S, g) {
@@ -801,6 +860,7 @@ export function installDungeons(d) {
       }
       case 'bossdoor': note(t.note.lockedTitle, t.note.locked); return true;
       case 'inscription': {
+        if (KM.readsInDark(S.kind) && lanternLit()) { note(t.note.inscriptionTitle, actsText().glare); return true; }   // ACTS: the Crown's words show only in the dark
         if (it.word === 'HUSH') { note(t.note.inscriptionTitle, t.note.inscriptionHush); return true; }
         const lx = LEXICON[it.word];
         const isNew = cant && cant.discoverWord ? cant.discoverWord(it.word, 'a Founder inscription') : false;
@@ -1148,6 +1208,12 @@ export function installDungeons(d) {
     if (!a || !a.dg || !a.dg.boss || a.dead || !(ev.harm > 0)) return;
     const B = DM.BOSSES[a.dg.d && D.byId.get(a.dg.d) ? D.byId.get(a.dg.d).kind : 'keystone'];
     if (B && B.hpMul > 1 && !KM.bossTakesFull(B, a.dgBoss && a.dgBoss.ks)) a.hp = Math.min(1, (a.hp ?? 0) + ev.harm * (1 - 1 / B.hpMul));   // more life than its kind (killJOf x scale^3 does the rest); ACTS: the Unnamed hushed takes it all
+    // ACTS: the Brood-Mother splits the moment a blow takes her past a threshold (not only at the 4 Hz tick)
+    if (B && B.pattern === 'brood' && a.dgBoss && isSurv()) {
+      const S = D.byId.get(a.dg.d), st = a.dgBoss.ks || (a.dgBoss.ks = KM.newBossState());
+      const o = KM.bossStep(B, st, { dt: 0, dist: 0, feet: 0, phase: a.dgBoss.phase, hp: a.hp ?? 1 }, {});
+      if (S && o.summon > 0) { summonNear(S, a, B, o.summon, (B.summonCap || 2) + o.summon); say(actsText().brood); }
+    }
   });
 
   // ---------- traps ----------
