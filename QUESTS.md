@@ -73,6 +73,11 @@ Side quests:
   spider or troll, carry 2 kg of hide (Survival), hand it to Maud (an oiled cape).
 - Maud also trades: 1 kg of hide for a trail ration, 1 kg of ore for six flint arrows.
 
+**ACTS (slice 3):** acts 2 and 3 and the three faction chains are in `acts.data.js` /
+`acts.text.js`, merged into these tables; their places are `story:<id>` (acts.js,
+`window.__story`: the Keystones, their contacts' camps, the Last Archive, the hermit,
+the Heard host, the Nailhead, the shaft). ACTS.md is the story.
+
 ## Stillwater Hold and the Hollow Cairn
 Placed once per planet (seed: the planet fingerprint; saved in
 `talveno-quests-sites-v1-<fp>`, so it never moves), **1.5 to 3 km from the starting

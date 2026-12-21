@@ -28,6 +28,8 @@
 // a person can fight in them). Barrow cover 3.5 m of earth and stone
 // (Newgrange's mound is ~12 m high, small chambered cairns 2-4 m).
 
+import * as KM from './keystonemath.js';   // ACTS: Keystones 2-5 (merged at the end of this file)
+
 export const DG_VERSION = 1;
 export const CELL = 12;        // m: the grid's horizontal cell
 export const LEVEL = 6.5;      // m: floor to floor between levels
@@ -337,7 +339,10 @@ function tryLayout(K, kind, seed) {
       const cand = mainEdges.filter((e) => e.type === 'open' && isBridge(e) && e.b === bossIdx);
       se = cand.length ? cand[0] : null;
     }
-    if (se && se.type === 'open' && isBridge(se)) { se.type = 'seal'; se.word = K.seal.word; lockOrder.push(se); }
+    if (se && se.type === 'open' && isBridge(se)) {
+      se.type = 'seal'; se.word = K.seal.word; lockOrder.push(se);
+      if (K.seal.words) { se.words = K.seal.words.slice(); if (K.seal.quiet) se.quiet = true; }   // ACTS: a seal of two words (keystonemath.js)
+    }
     else if (sealRoom) return null;
   }
   // key locks: bridges on the main path, not touching the boss or the keystone
@@ -366,7 +371,17 @@ function tryLayout(K, kind, seed) {
     const host = rooms[0];
     used.add(host.idx);
     if (e.type === 'key') { host.key = e.key; L.keys.push({ key: e.key, room: host.idx, edge: e.idx }); }
-    else { host.inscription = e.word; L.seals.push({ word: e.word, room: host.idx, edge: e.idx }); }
+    else if (!e.words) { host.inscription = e.word; L.seals.push({ word: e.word, room: host.idx, edge: e.idx }); }
+    else {
+      // ACTS (keystonemath.js): each word of a two-word seal on its own wall before it, the deepest rooms first
+      const more = [...rooms, ...[...region].map((i) => L.rooms[i]).filter((r) => r.idx !== 0 && r.tpl !== 'stair').sort((a, b) => (dist.get(b.idx) - dist.get(a.idx)) || (a.idx - b.idx))];
+      for (let k = 0; k < e.words.length; k++) {
+        const h = k === 0 ? host : more.find((r) => !used.has(r.idx));
+        if (!h) return null;
+        used.add(h.idx);
+        h.inscription = e.words[k]; L.seals.push({ word: e.words[k], room: h.idx, edge: e.idx });
+      }
+    }
   }
   // the ways out
   L.exits.push({ kind: 'entrance', room: 0 });
@@ -420,7 +435,7 @@ export function solvable(L, state = null) {
     for (const e of L.edges) {
       if (open.has(e.idx) || e.type === 'open') continue;
       if (!got.has(e.a) && !got.has(e.b)) continue;
-      const ok = (e.type === 'key' && keys.has(e.key)) || (e.type === 'seal' && (words.has(e.word) || e.word === 'HUSH')) || (e.type === 'boss' && boss);
+      const ok = (e.type === 'key' && keys.has(e.key)) || (e.type === 'seal' && (e.words ? e.words.every((w) => words.has(w)) : (words.has(e.word) || e.word === 'HUSH'))) || (e.type === 'boss' && boss);   // ACTS: two-word seals want both
       if (ok) { open.add(e.idx); changed = true; }
     }
     if (!changed || ++steps > 64) {
@@ -433,9 +448,13 @@ export function solvable(L, state = null) {
 export function keysBeforeLocks(L) {
   for (const e of L.edges) {
     if (e.type !== 'key' && e.type !== 'seal') continue;
+    const region = reach(L, 0, (x) => !(x.type !== 'open' && (x.order ?? -1) >= e.order));
+    if (e.type === 'seal' && e.words) {   // ACTS: every word of a two-word seal before it
+      for (const w of e.words) { const h = L.seals.find((x) => x.edge === e.idx && x.word === w); if (!h || !region.has(h.room)) return false; }
+      continue;
+    }
     const host = e.type === 'key' ? L.rooms.find((r) => r.key === e.key) : L.rooms.find((r) => r.inscription === e.word);
     if (!host) return false;
-    const region = reach(L, 0, (x) => !(x.type !== 'open' && (x.order ?? -1) >= e.order));
     if (!region.has(host.idx)) return false;
   }
   return true;
@@ -1006,3 +1025,18 @@ export class DungeonSave {
 // itself is carved afresh (never saved) each time you come near.
 export const OP_ID_BASE = 1e-3, OP_ID_PER_DUNGEON = 1e-4, OP_ID_STEP = 1e-8, OP_ID_LATE = 8000;
 export const opId = (dIdx, k) => OP_ID_BASE + dIdx * OP_ID_PER_DUNGEON + k * OP_ID_STEP;
+
+// ---------- ACTS (slice 3): Keystones 2-5, one per Voice (keystonemath.js) ----------
+// Their templates, kinds, creatures, bosses, chests and traps join the tables above;
+// keystone_1 and the barrows are untouched (same layouts from the same seeds).
+Object.assign(TEMPLATES, KM.KEYSTONE_TEMPLATES);
+Object.assign(KINDS, KM.KEYSTONE_KINDS);
+Object.assign(SPAWNS, KM.KEYSTONE_SPAWNS);
+Object.assign(SPAWN_COUNT, KM.KEYSTONE_SPAWN_COUNT);
+Object.assign(BOSSES, KM.KEYSTONE_BOSSES);
+Object.assign(CHESTS, KM.KEYSTONE_CHESTS);
+Object.assign(TRAP_TABLE.founder, KM.KEYSTONE_TRAPS);
+for (const [id, t] of Object.entries(KM.KEYSTONE_TEMPLATES)) if (!t.role) LOOPABLE.add(id);
+export const isKeystoneKind = KM.isKeystoneKind;
+export const opensSealEdge = KM.opensSealEdge;
+// ---------- end ACTS ----------

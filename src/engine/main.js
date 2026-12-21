@@ -50,6 +50,7 @@ import { installFrontEnd } from './ui/frontend.js'; // FRONT END hook (see ui/fr
 import { installDungeons } from './dungeons.js'; // DUNGEONS hook (see dungeons.js, dungeonmath.js, DUNGEONS.md): barrows and the first Keystone, carved into the voxel ground
 import { installAtlas } from './atlas.js'; // ATLAS hook (see atlas.js, atlasmath.js, ATLAS.md): provinces, settlements, landmarks and dungeons over the whole moon; window.__atlas
 import { installRoads } from './roads.js'; // ROADS hook (see roads.js, roadmath.js, ROADS.md): the Founder Roads, lit waystations, journeys, ringfall craters, the Heard's host, bounties
+import { installActs } from './acts.js'; // ACTS hook (see acts.js, storymath.js, ACTS.md): acts 2-3, the story's places, Keystones 2-5, the Nailhead
 // PERF hook (see PERF.md): profiler (F3 panel, window.__moon.perf()), reversed float depth, shadow cache, fast ground raycasts, hidden-tab care
 import { FrameProfiler, PS } from './perf.js';
 import { RenderPipe, depthModeFrom, probeClipControl } from './renderpipe.js';
@@ -1067,6 +1068,7 @@ const fe = installFrontEnd({ $, renderer, camera, sun, shadowCache, lightPool, s
 installQuests({ $, terrain, worldObjects, PREFABS, livingWorld, survival, body, cant, dig, firstHour, worldMap, renderer }); // QUESTS hook (see quests.js): wraps body.update, E talk (factions.js talkHook), the crafter, the pack drawer and the map; no frame line, no key
 installAtlas({ $, terrain, scene, worldObjects, PREFABS, livingWorld, survival, body, dig, firstHour, worldMap, renderer }); // ATLAS hook (see atlas.js): wraps body.update (a 3 Hz tick), E (boards, hearths), the factions' talkHook and the map; no frame line, no key
 installRoads({ $, terrain, scene, worldObjects, PREFABS, livingWorld, survival, body, cant, dig, firstHour, worldMap, pos, renderer }); // ROADS hook (see roads.js): wraps body.update, body.timeSkip, E (first), the map, the quests' panels and factions' talk; window.__roads; no frame line, no key
+installActs({ terrain, scene, worldObjects, PREFABS, livingWorld, survival, body, cant, pos }); // ACTS hook (see acts.js): wraps body.update and the builder's remove/undo; window.__story; no frame line, no key
 
 function step() {
   if (fe.frozen()) { last = performance.now(); if (fe.redraw()) { pipe.beginFrame(); pipe.render(scene, camera); } requestAnimationFrame(step); return; } // FRONT END hook: the pause menu freezes the world

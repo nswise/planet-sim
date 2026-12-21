@@ -151,11 +151,70 @@ const FR = {
   wayOut: 'Sortie',
 };
 
+// ---------- ACTS (slice 3): Keystones 2-5 (keystonemath.js; ACTS.md is the story) ----------
+Object.assign(EN.names, {
+  keystone_2: "Saal's Rift", keystone_3: "Oumbra's Fall", keystone_4: "Ithrax's Crown", keystone_5: 'The Hollow Shelf',
+});
+Object.assign(EN.bosses, {
+  tollmass: 'the Tollmass, that rings where the bell hung',
+  broodMother: 'the Brood-Mother',
+  unblinking: 'the Unblinking',
+  unnamed: 'the one without a name',
+});
+EN.acts = {
+  title: { keystone_1: 'The First Keystone', keystone_2: "The Keystone of Saal's Rift", keystone_3: "The Keystone of Oumbra's Fall", keystone_4: "The Keystone of Ithrax's Crown", keystone_5: 'The Keystone of the Hollow Shelf' },
+  heart: { keystone_2: "Heart of Saal's Rift", keystone_3: "Heart of Oumbra's Fall", keystone_4: "Heart of Ithrax's Crown", keystone_5: 'Heart of the Hollow Shelf' },
+  spire: (name) => `A Founder spire stands against the sky, a light at its tip: ${name}.`,
+  tollWarn: 'The Tollmass draws itself up and the floor starts to hum. Get your feet off the stone, or get away from it.',
+  toll: 'The Tollmass rings. The whole hall rings with it.',
+  tollHit: (hp) => `The toll goes up through your feet and into your teeth (-${hp} Health)`,
+  brood: 'The Brood-Mother splits along her belly and her young spill out.',
+  blink: 'The Unblinking is not where it was. It is beside you.',
+  gaze: 'Its eye opens. The Choir looks at you through it.',
+  fed: 'Your words go out into the dark, and something drinks them.',
+  hushed: 'HUSH falls on the hall. For a breath the thing has no voice, and no guard: strike now.',
+  named: 'You spoke the nearest word the Cant has to its name. It remembers itself, and is whole again.',
+  sealWords: (ws, known) => `A red-gold disc set in the slab, cut with ${ws.length} words in the Founders' hand, each on its own ring: ${ws.map((w) => (known(w) ? w : '?')).join(' and ')}. ${ws.every(known) ? 'Speak one Verse holding all of them near it.' : 'Each word is cut into a wall somewhere above this door.'}`,
+  sealQuiet: ' Around the rim, smaller: SPEAK SOFTLY. A loud Verse will not open it.',
+  sealLoud: 'The seal stays dark: it will not open to a loud Verse.',
+  relic: (name) => `Among the reliquary's things lies something older: ${name}.`,
+  glare: 'The ice throws your lamp back at you a hundred times over, and the cut words drown in the glare. Put the light out, and look again.',
+};
+Object.assign(FR.names, {
+  keystone_2: 'La Faille de Saal', keystone_3: "La Chute d'Oumbra", keystone_4: "La Couronne d'Ithrax", keystone_5: 'La Corniche Creuse',
+});
+Object.assign(FR.bosses, {
+  tollmass: 'le Glas, qui sonne là où pendait la cloche',
+  broodMother: 'la Mère de la Couvée',
+  unblinking: "l'Insomnieux",
+  unnamed: "celui qui n'a pas de nom",
+});
+FR.acts = {
+  title: { keystone_1: 'La Première Clef de voûte', keystone_2: 'La Clef de la Faille de Saal', keystone_3: "La Clef de la Chute d'Oumbra", keystone_4: "La Clef de la Couronne d'Ithrax", keystone_5: 'La Clef de la Corniche Creuse' },
+  heart: { keystone_2: 'Cœur de la Faille de Saal', keystone_3: "Cœur de la Chute d'Oumbra", keystone_4: "Cœur de la Couronne d'Ithrax", keystone_5: 'Cœur de la Corniche Creuse' },
+  spire: (name) => `Une flèche des Fondateurs se dresse contre le ciel, une lumière à sa pointe : ${name}.`,
+  tollWarn: 'Le Glas se ramasse sur lui-même et le sol se met à bourdonner. Décollez les pieds de la pierre, ou éloignez-vous.',
+  toll: 'Le Glas sonne. Toute la salle sonne avec lui.',
+  tollHit: (hp) => `Le glas vous monte par les pieds jusque dans les dents (-${hp} Santé)`,
+  brood: 'La Mère de la Couvée se fend le long du ventre et ses petits se répandent.',
+  blink: "L'Insomnieux n'est plus où il était. Il est à côté de vous.",
+  gaze: "Son œil s'ouvre. Le Chœur vous regarde à travers lui.",
+  fed: 'Vos mots partent dans le noir, et quelque chose les boit.',
+  hushed: 'SILENCE tombe sur la salle. Le temps d\'un souffle, la chose n\'a plus de voix, ni de garde : frappez.',
+  named: 'Vous avez dit le mot du Chant le plus proche de son nom. Elle se souvient d\'elle-même, et redevient entière.',
+  sealWords: (ws, known) => `Un disque d'or rouge serti dans la dalle, gravé de ${ws.length} mots de la main des Fondateurs, chacun sur son anneau : ${ws.map((w) => (known(w) ? w : '?')).join(' et ')}. ${ws.every(known) ? 'Prononcez près de lui un seul Verset qui les contient tous.' : 'Chaque mot est gravé sur un mur, quelque part au-dessus de cette porte.'}`,
+  sealQuiet: ' Sur le bord, plus petit : PARLEZ BAS. Un Verset bruyant ne l\'ouvrira pas.',
+  sealLoud: 'Le sceau reste sombre : il ne s\'ouvre pas à un Verset bruyant.',
+  relic: (name) => `Parmi les choses du reliquaire, une plus ancienne : ${name}.`,
+  glare: 'La glace vous renvoie votre lampe cent fois, et les mots gravés se noient dans l\'éclat. Éteignez la lumière, et regardez encore.',
+};
+// ---------- end ACTS ----------
+
 export const TEXT = { en: EN, fr: FR };
 export function text(lang) { return TEXT[lang] || EN; }
 // A dungeon's shown name.
 export function dungeonName(t, site, parts = null) {
-  if (site.kind === 'keystone') return t.names[site.id] || t.names.keystone_1;
+  if (site.kind === 'keystone' || (typeof site.kind === 'string' && site.kind.startsWith('keystone_'))) return t.names[site.id] || t.names.keystone_1;   // ACTS: Keystones 2-5 too
   const [a, b] = parts || [0, 0];
   return t.names.barrow(t.names.barrowFirst[a % t.names.barrowFirst.length], t.names.barrowPlace[b % t.names.barrowPlace.length]);
 }

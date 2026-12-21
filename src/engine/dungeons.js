@@ -56,6 +56,11 @@ import { LEXICON } from './cant.js';
 import { loadSettings } from './ui/settings.js';
 import * as DM from './dungeonmath.js';
 import { text as textFor, dungeonName } from './dungeons.text.js';
+// ACTS (slice 3): Keystones 2-5 (keystonemath.js: themes, the bosses' patterns, two-word seals); acts.js gives their sites
+import * as KM from './keystonemath.js';
+import { verseClass } from './factionmath.js';
+import { makeItem } from './itemmath.js';
+const isKS = (kind) => KM.isKeystoneKind(kind);
 import medStoneC from '../../assets/textures/structures/medieval_stone_c.jpg';
 import basaltC from '../../assets/textures/rocks/basalt_c.jpg';
 import timberC from '../../assets/textures/structures/dark_timber_c.jpg';
@@ -147,6 +152,7 @@ export function installDungeons(d) {
     save, fp: null, gen: -1, sites: null, list: [], byId: new Map(), listeners: [], perfMs: 0, errors: 0, lastError: null,
     inside: null, target: null, pos: null, teleport: null, plates: [], marks: [], lang: 'en',
     extra: new Map(),   // ATLAS hook: dungeons registered by atlas.js (id -> site), prepared while near
+    story: null,   // ACTS: { fp, sites } the story's Keystones (acts.js, addSites)
   };
   const isSurv = () => !!(survival && survival.isSurvival && survival.isSurvival());
   const say = (m) => { if (!m) return; if (body && body.toast) body.toast(m); else if (dig && dig.toast) dig.toast(m); };
@@ -229,6 +235,7 @@ export function installDungeons(d) {
     D.list = [];
     D.sites.forEach((s, i) => { try { D.list.push(prepare(s, i)); } catch (e) { D.errors++; D.lastError = e; } });
     for (const s of D.extra.values()) { try { D.list.push(prepare(s, s.dIdx)); } catch (e) { D.errors++; D.lastError = e; } }   // ATLAS hook: the atlas's dungeons near you
+    addExtra();   // ACTS: the story's Keystones
     for (const S of D.list) D.byId.set(S.id, S);
   }
   // everything about a dungeon that needs no carving: layout, frame, depth, the way in
@@ -258,7 +265,7 @@ export function installDungeons(d) {
       const ls = DM.liftSpot(L, kr, y0);
       S.lift = { room: kr.idx, x: ls.x, z: ls.z, floor: ls.floor, top: ground(ls.x, ls.z) };
     }
-    if (S.kind === 'keystone') makeSpire(S);
+    if (isKS(S.kind)) makeSpire(S);   // ACTS: every Keystone kind
     return S;
   }
   function nameOf(S) {
@@ -267,6 +274,19 @@ export function installDungeons(d) {
     return dungeonName(t, S.site, DM.barrowNameParts(S.site.seed, t.names.barrowFirst.length, t.names.barrowPlace.length));
   }
   function renameAll() { for (const S of D.list) S.name = nameOf(S); }
+  // ACTS: the story's Keystones (sites from acts.js: { id, kind, dir, seed, dist, idx }); idx is their op-id slot
+  function addExtra() {
+    if (!D.story || D.story.fp !== D.fp) return 0;
+    let n = 0;
+    for (const s of D.story.sites) {
+      if (D.list.some((S) => S.id === s.id)) continue;
+      try { const S = prepare(s, s.idx); D.list.push(S); D.byId.set(S.id, S); n++; } catch (e) { D.errors++; D.lastError = e; }
+    }
+    return n;
+  }
+  const actsText = () => T().acts || textFor('en').acts;
+  const lanternLit = () => { try { const m = globalThis.__moon; return !!(m && m.lighting && m.lighting().lanternOn); } catch (e) { return false; } };   // ACTS: main.js's lantern (L)
+  const ksTitle = (S) => { const a = T().acts; return (a && a.title[S.id]) || T().note.keystoneTitle; };
 
   // ---------- carving (voxel edits) ----------
   const opened = (S) => new Set(save.get(S.id).opened);
@@ -516,6 +536,7 @@ export function installDungeons(d) {
       }
       // the Keystone itself
       if (r.tpl === 'keystone') buildMechanism(S, g, bins, items, r, b);
+      if (KM.KEYSTONE_TEMPLATES[r.tpl]) themeDress(r, t, b, fy, ops, bins, light);   // ACTS: each Voice's rooms dressed
     }
     // the doorways themselves: lined in Founder vaults
     for (const e of L.edges) {
@@ -626,6 +647,7 @@ export function installDungeons(d) {
     }
     if (S.spire) { const sl = S.spire.userData.local; addCollider(S, 'spire', sl[0], sl[1] - 1.5, sl[2], 2.4, 8, 2.4); }
     bins.into(g, false);
+    themeRunes(S, g);   // ACTS: each Voice's Keystone has its own rune light
     // lights last (lightpool.js takes the nearest few)
     for (const [x, y, z, col, I, dist] of lights) { const pl = new THREE.PointLight(col, I, dist, 1.6); pl.position.set(x, y, z); g.add(pl); }
     scene.add(g);
@@ -665,6 +687,73 @@ export function installDungeons(d) {
     items.push({ kind: 'lever', lp: [cx - 3.8, fy + 1.3, cz + 1.6], reach: 2.4 });
     items.push({ kind: 'heart', lp: [cx, fy + 2.2, cz + 1.7], reach: 3.0 });
     setMechLook(S);
+  }
+  // ACTS: the dress of each Voice's rooms (merged with the rest; game looks, not measurements): ice mirrors
+  // on the Crown's walls, star-iron crystals and egg sacs in the Fall, the bronze bell over the Rift's hall,
+  // the whole Cant cut in bands round the Shelf's empty hall
+  function actsMats() {
+    const M = mats();
+    if (!M.mirror) {
+      M.mirror = new THREE.MeshStandardMaterial({ color: 0xd8ecff, emissive: 0x1a3048, emissiveIntensity: 0.5, roughness: 0.06, metalness: 0.92 });
+      M.crystal = new THREE.MeshStandardMaterial({ color: 0x7a4ab8, emissive: 0x5a2aa8, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.4, flatShading: true });
+      M.egg = new THREE.MeshStandardMaterial({ color: 0x5e5248, emissive: 0x3a1a40, emissiveIntensity: 0.35, roughness: 0.7 });
+      M.bronze = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.42, metalness: 0.85 });
+    }
+    return M;
+  }
+  function themeDress(r, t, b, fy, ops, bins, light) {
+    actsMats();
+    const th = t.theme, clear = (side, lat, half) => !ops.some((o) => o.side === side && Math.abs(o.lat - lat) < half + 1.6);
+    const rnd = (k) => { const x = Math.sin((r.idx + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    if (th === 'mirror' || th === 'crown') {
+      for (const side of ['x0', 'x1', 'z0', 'z1']) {
+        const alongX = side[0] === 'z', mid = alongX ? (b.x0 + b.x1) / 2 : (b.z0 + b.z1) / 2;
+        if (!clear(side, mid, 1.2)) continue;
+        const wpos = b[side], inward = side[1] === '0' ? 1 : -1, q0 = wpos + inward * 0.07, q1 = wpos + inward * 0.16;
+        if (alongX) bins.box('mirror', mid - 1.2, fy + 0.4, Math.min(q0, q1), mid + 1.2, Math.min(b.y1 - 0.4, fy + 3.6), Math.max(q0, q1));
+        else bins.box('mirror', Math.min(q0, q1), fy + 0.4, mid - 1.2, Math.max(q0, q1), Math.min(b.y1 - 0.4, fy + 3.6), mid + 1.2);
+      }
+      light(r.x, fy + 3.4, r.z, 0xbfe8ff, 2.5, 12);
+    } else if (th === 'stariron' || th === 'nest') {
+      const n = th === 'nest' ? 9 : 4;
+      for (let k = 0; k < n; k++) {
+        const x = r.x + (rnd(k) - 0.5) * (t.w - 2.4), z = r.z + (rnd(k + 20) - 0.5) * (t.d - 2.4), hgt = 0.6 + rnd(k + 40) * 1.4;
+        bins.add('crystal', new THREE.OctahedronGeometry(0.35, 0).scale(1, hgt / 0.35 / 2, 1).translate(x, fy + hgt / 2, z));
+        if (th === 'nest' || k % 2) bins.add('egg', new THREE.SphereGeometry(0.42, 8, 6).scale(1, 1.3, 1).translate(x + 0.7, fy + 0.5, z + 0.3));
+      }
+      light(r.x, fy + 1.2, r.z, 0xa070ff, 2.2, 10);
+    } else if (th === 'bell') {
+      // the bell the Rift's ringers hung against Saal: 3 m across, on a beam under the ceiling
+      const top = b.y1 - 0.3;
+      bins.box('iron', r.x - 4, top - 0.2, r.z - 0.25, r.x + 4, top + 0.25, r.z + 0.25);
+      bins.add('bronze', new THREE.CylinderGeometry(0.6, 1.5, 2.4, 20, 1, true).translate(r.x, top - 1.45, r.z));
+      bins.add('bronze', new THREE.TorusGeometry(1.5, 0.12, 6, 20).rotateX(Math.PI / 2).translate(r.x, top - 2.65, r.z));
+    } else if (th === 'empty' || th === 'silence') {
+      // every word of the Cant, cut in bands round the walls (and one blank)
+      const ys = th === 'empty' ? [1.4, 3.2, 4.6, 6.0] : [1.6];
+      for (const side of ['x0', 'x1', 'z0', 'z1']) {
+        const alongX = side[0] === 'z', wpos = b[side], inward = side[1] === '0' ? 1 : -1, q0 = wpos + inward * 0.06, q1 = wpos + inward * 0.085;
+        const lo = alongX ? b.x0 + 0.6 : b.z0 + 0.6, hi = alongX ? b.x1 - 0.6 : b.z1 - 0.6;
+        const segs = wallSegments(lo, hi, ops.filter((o) => o.side === side).map((o) => o.lat), DM.STYLE.founder.doorW / 2 + 0.25);
+        for (const y of ys) {
+          if (y > b.y1 - fy - 0.4) continue;
+          for (const [a0, a1] of y < DM.STYLE.founder.doorH + 0.2 ? segs : [[lo, hi]]) {
+            if (alongX) bins.box('rune', a0, fy + y, Math.min(q0, q1), a1, fy + y + 0.05, Math.max(q0, q1));
+            else bins.box('rune', Math.min(q0, q1), fy + y, a0, Math.max(q0, q1), fy + y + 0.05, a1);
+          }
+        }
+      }
+    }
+  }
+  // ACTS: a Keystone of a Voice swaps the shared rune material for its own colour (one material per kind, kept)
+  const RUNE_MATS = new Map();
+  function themeRunes(S, g) {
+    const th = KM.KEYSTONE_THEMES[S.kind];
+    if (!th || !th.rune || S.kind === 'keystone') return;
+    const M = mats();
+    let m = RUNE_MATS.get(S.kind);
+    if (!m) { m = M.rune.clone(); m.color.setHex(th.rune); m.emissive.setHex(th.rune).multiplyScalar(0.55); RUNE_MATS.set(S.kind, m); }
+    for (const c of g.children) if (c.isMesh && c.material === M.rune) c.material = m;
   }
   function setMechLook(S) {
     const m = S.mech, st = save.get(S.id);
@@ -708,7 +797,8 @@ export function installDungeons(d) {
     const g = S.spire;
     if (!g) return;
     const st = save.get(S.id);
-    const col = st.relit ? 0xffd27a : st.taken ? 0xc0306a : 0x7ee8c8;
+    const th = KM.KEYSTONE_THEMES[S.kind];   // ACTS: each Voice's Keystone has its own idle colour
+    const col = st.relit ? 0xffd27a : st.taken ? 0xc0306a : th && th.spire ? th.spire : 0x7ee8c8;
     g.userData.tip.material.color.setHex(col);
     g.userData.beam.material.color.setHex(col);
     g.userData.beam.material.opacity = st.relit ? 0.09 : st.taken ? 0.07 : 0.045;
@@ -769,12 +859,14 @@ export function installDungeons(d) {
       }
       case 'seal': {
         const e = S.L.edges[it.edge];
+        if (e.words) { note(t.note.sealTitle, actsText().sealWords(e.words, (w) => !!(cant && cant.hasWord && cant.hasWord(w))) + (e.quiet ? actsText().sealQuiet : '')); return true; }   // ACTS: a seal of two words
         if (e.word === 'HUSH') note(t.note.sealTitle, t.note.sealHush);
         else note(t.note.sealTitle, cant && cant.hasWord && cant.hasWord(e.word) ? t.note.sealKnown(e.word) : t.note.sealUnknown);
         return true;
       }
       case 'bossdoor': note(t.note.lockedTitle, t.note.locked); return true;
       case 'inscription': {
+        if (KM.readsInDark(S.kind) && lanternLit()) { note(t.note.inscriptionTitle, actsText().glare); return true; }   // ACTS: the Crown's words show only in the dark
         if (it.word === 'HUSH') { note(t.note.inscriptionTitle, t.note.inscriptionHush); return true; }
         const lx = LEXICON[it.word];
         const isNew = cant && cant.discoverWord ? cant.discoverWord(it.word, 'a Founder inscription') : false;
@@ -785,24 +877,25 @@ export function installDungeons(d) {
       }
       case 'chest': return openChest(S, it);
       case 'lever': {
-        if (st.relit || st.taken) { note(t.note.keystoneTitle, st.relit ? t.note.relitAfter : t.toast.already); return true; }
+        if (st.relit || st.taken) { note(ksTitle(S), st.relit ? t.note.relitAfter : t.toast.already); return true; }
         save.set(S.id, 'relit'); save.save();
         setMechLook(S);
         say(t.toast.relit);
-        note(t.note.keystoneTitle, t.note.relitAfter);
+        note(ksTitle(S), t.note.relitAfter);
         faction('keystone_relit');
         emit({ type: 'keystone_relit', id: S.id });
         return true;
       }
       case 'heart': {
-        if (st.relit || st.taken) { note(t.note.keystoneTitle, st.taken ? t.note.takenAfter : t.toast.already); return true; }
+        if (st.relit || st.taken) { note(ksTitle(S), st.taken ? t.note.takenAfter : t.toast.already); return true; }
         save.set(S.id, 'taken'); save.save();
         const pack = dig && dig.pack;
-        if (pack && pack._add) { pack._add(`keystone_heart_${S.id.split('_')[1] || 1}`, S.id === 'keystone_1' ? 'Heart of the First Keystone' : 'Heart of a Keystone', 'relic', HEART_KG); if (pack.save) pack.save(); if (dig.renderDrawer) dig.renderDrawer(); }
+        const hn = S.id === 'keystone_1' ? 'Heart of the First Keystone' : (textFor('en').acts.heart[S.id] || 'Heart of a Keystone');   // ACTS: each heart its own name
+        if (pack && pack._add) { pack._add(`keystone_heart_${S.id.split('_')[1] || 1}`, hn, 'relic', HEART_KG); if (pack.save) pack.save(); if (dig.renderDrawer) dig.renderDrawer(); }
         heardMeter.add(HEART_HEARD, 'keystone-heart');
         setMechLook(S); refreshItems(S);
         say(t.toast.taken);
-        note(t.note.keystoneTitle, t.note.takenAfter);
+        note(ksTitle(S), t.note.takenAfter);
         faction('keystone_heart');
         emit({ type: 'relic_taken', id: S.id, relic: 'keystone_heart' });
         return true;
@@ -845,7 +938,7 @@ export function installDungeons(d) {
     const r = S.L.rooms[it.room];
     const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere(), S.site.tier || 0);
     const n = it.tier === 'reliquary' ? 3 : it.tier === 'founder' ? 2 : 1 + (Math.random() < 0.4 ? 1 : 0);
-    const src = S.kind === 'keystone' ? (r.level === 0 ? 'heard_cantor' : 'choir_stalker') : 'wight';
+    const src = isKS(S.kind) ? (r.level === 0 ? 'heard_cantor' : 'choir_stalker') : 'wight';   // ACTS: every Keystone kind
     let got = 0;
     for (let k = 0; k < n; k++) {
       const item = rollGear(src, ilvl, Math.random, src !== 'wight');
@@ -854,6 +947,12 @@ export function installDungeons(d) {
     // folk graves keep folk things
     const pack = dig && dig.pack;
     if (it.tier === 'folk' && pack && pack._add) { pack._add('trail ration', 'Trail ration', 'food', 0.25); pack._add('iron', 'Wrought iron', 'metal', 0.4 + Math.random() * 0.6); if (dig.renderDrawer) dig.renderDrawer(); }
+    // ACTS: a later Keystone's reliquary holds its Voice's relic (itemtables.js RELICS)
+    const th = KM.KEYSTONE_THEMES[S.kind];
+    if (it.tier === 'reliquary' && th && th.relic && I && I.dropHere) {
+      const rel = makeItem({ relic: th.relic, ilvl: ilvl + 4 });
+      if (rel) { I.dropHere(rel); got++; note(ksTitle(S), actsText().relic(rel.name)); }
+    }
     say(t.toast.chestLoot(got));
     return true;
   }
@@ -920,14 +1019,21 @@ export function installDungeons(d) {
       try {
         if (comp && comp.valid !== false && ctx && ctx.pos) {
           const words = DM.verseWords(cant.getActiveVerse ? cant.getActiveVerse() : null);
+          const cls = verseClass(comp);   // ACTS: a quiet seal and the Unnamed listen to how loud it was
           for (const S of D.list) {
             if (!S.group) continue;
             for (const it of S.items) {
               if (it.kind !== 'seal' || it.off) continue;
               const e = S.L.edges[it.edge];
               if (it.pos.distanceTo(ctx.pos) > 10) continue;
+              if (e.words) {   // ACTS: a seal of two words wants both in one Verse (and a quiet one, no loud Verse)
+                if (DM.opensSealEdge(e, words, cls)) openDoor(S, it.edge, 'seal');
+                else if (e.quiet && cls === 'loud' && KM.sealWords(e).every((w) => words.has(w))) say(actsText().sealLoud);
+                continue;
+              }
               if (DM.opensSeal(e.word, words)) openDoor(S, it.edge, 'seal');
             }
+            if (S.bossAgent) bossHearsVerse(S, words, cls, ctx.pos);   // ACTS: the Unnamed
           }
         }
       } catch (e) { D.errors++; D.lastError = e; }
@@ -1019,7 +1125,52 @@ export function installDungeons(d) {
           say(T().toast.bossSummon);
         }
       }
+      if (B.pattern) actsBoss(S, b, B, pos, dd);   // ACTS: the later Keystones' bosses (keystonemath.js bossStep)
     }
+  }
+  // ---------- ACTS: the bosses of Keystones 2-5 (keystonemath.js says what, this applies it) ----------
+  const bossOut = {};
+  function summonNear(S, b, B, n, cap) {
+    S.summons = S.summons.filter((x) => !x.dead && lw.agents.includes(x));
+    const rr = S.L.rooms[b.dg.room], t2 = DM.TEMPLATES[rr.tpl];
+    const bl = DM.toLocal(S.o, S.f, [b.pos.x, b.pos.y, b.pos.z]);
+    for (let k = 0; k < n && S.summons.length < cap; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const x = clamp(bl[0] + Math.cos(ang) * 2.6 - rr.x, -t2.w / 2 + 1.2, t2.w / 2 - 1.2), z = clamp(bl[2] + Math.sin(ang) * 2.6 - rr.z, -t2.d / 2 + 1.2, t2.d / 2 - 1.2);
+      const a = spawnOne(S, { id: `brood${S.late}_${k}_${Math.floor(now())}`, room: rr.idx, creature: B.summon || 'giant_spider', x, z }, { summoned: true, key: `brood_${Math.random().toString(36).slice(2)}` });
+      if (a) { S.summons.push(a); const w = a.wpn || (a.wpn = {}); w.hostileUntil = lwNow() + 30; }
+    }
+  }
+  function actsBoss(S, b, B, pos, dd) {
+    const db = b.dgBoss, st = db.ks || (db.ks = KM.newBossState());
+    const r = S.L.rooms[b.dg.room], fy = DM.floorY(S.y0, r.level);
+    const pl = DM.toLocal(S.o, S.f, [pos.x, pos.y, pos.z]);
+    const o = KM.bossStep(B, st, { dt: 0.25, dist: dd, feet: pl[1] - DM.EYE - fy, phase: db.phase, hp: b.hp ?? 1 }, bossOut);
+    const A = actsText();
+    if (B.pattern === 'gaze' && dd <= B.gazeR && !st.told) { st.told = true; say(A.gaze); }
+    if (o.toll > 0) { if (body && body.hurt) body.hurt(o.toll, A.tollHit(o.toll)); else say(A.tollHit(o.toll)); }
+    else if (o.say && A[o.say]) say(A[o.say]);
+    if (o.heard > 0) heardMeter.add(o.heard, 'keystone-boss');
+    if (o.summon > 0) summonNear(S, b, B, o.summon, (B.summonCap || 2) + o.summon);
+    if (o.blink) {
+      // it steps through the gaze: to blinkToM short of you, on its own floor, inside its hall
+      const bl = DM.toLocal(S.o, S.f, [b.pos.x, b.pos.y, b.pos.z]), t2 = DM.TEMPLATES[r.tpl];
+      let dx = bl[0] - pl[0], dz = bl[2] - pl[2];
+      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const x = clamp(pl[0] + dx * B.blinkToM, r.x - t2.w / 2 + 1.2, r.x + t2.w / 2 - 1.2), z = clamp(pl[2] + dz * B.blinkToM, r.z - t2.d / 2 + 1.2, r.z + t2.d / 2 - 1.2);
+      const w = S.w(x, fy + 0.05, z);
+      b.pos.set(w[0], w[1], w[2]);
+      const wp = b.wpn || (b.wpn = {}); wp.hostileUntil = lwNow() + 30;
+    }
+  }
+  function bossHearsVerse(S, words, cls, at) {
+    const b = S.bossAgent, B = DM.BOSSES[S.kind];
+    if (!b || b.dead || !b.dgBoss || !B || B.pattern !== 'unnamed' || !at) return;
+    if (b.pos.distanceTo(at) > B.hearR) return;
+    const st = b.dgBoss.ks || (b.dgBoss.ks = KM.newBossState());
+    const r = KM.bossHears(B, st, words, cls);
+    if (r.heal > 0) b.hp = Math.min(1, (b.hp ?? 1) + r.heal);
+    if (r.say && actsText()[r.say]) say(actsText()[r.say]);
   }
   if (lw && lw.onCreatureKilled) lw.onCreatureKilled((ev) => {
     try {
@@ -1037,7 +1188,7 @@ export function installDungeons(d) {
           const r = S.L.rooms[a.dg.room];
           const ilvl = DM.chestIlvl(S.kind, r.level, kmFromWaystation(S), gloamHere(), S.site.tier || 0) + 4;
           const I = typeof window !== 'undefined' ? window.__items : null;
-          for (let k = 0; k < (S.kind === 'keystone' ? 2 : 1); k++) {
+          for (let k = 0; k < (isKS(S.kind) ? 2 : 1); k++) {   // ACTS: every Keystone kind
             const it = rollGear(a.id, ilvl, Math.random, true);
             if (!it) continue;
             if (Array.isArray(ev.loot)) { ev.loot.push({ id: it.uid, name: it.name, kind: 'gear', kg: itemKg(it), inst: it }); a.loot = ev.loot; }
@@ -1062,7 +1213,13 @@ export function installDungeons(d) {
     const a = ev && ev.agent;
     if (!a || !a.dg || !a.dg.boss || a.dead || !(ev.harm > 0)) return;
     const B = DM.BOSSES[a.dg.d && D.byId.get(a.dg.d) ? D.byId.get(a.dg.d).kind : 'keystone'];
-    if (B && B.hpMul > 1) a.hp = Math.min(1, (a.hp ?? 0) + ev.harm * (1 - 1 / B.hpMul));   // more life than its kind (killJOf x scale^3 does the rest)
+    if (B && B.hpMul > 1 && !KM.bossTakesFull(B, a.dgBoss && a.dgBoss.ks)) a.hp = Math.min(1, (a.hp ?? 0) + ev.harm * (1 - 1 / B.hpMul));   // more life than its kind (killJOf x scale^3 does the rest); ACTS: the Unnamed hushed takes it all
+    // ACTS: the Brood-Mother splits the moment a blow takes her past a threshold (not only at the 4 Hz tick)
+    if (B && B.pattern === 'brood' && a.dgBoss && isSurv()) {
+      const S = D.byId.get(a.dg.d), st = a.dgBoss.ks || (a.dgBoss.ks = KM.newBossState());
+      const o = KM.bossStep(B, st, { dt: 0, dist: 0, feet: 0, phase: a.dgBoss.phase, hp: a.hp ?? 1 }, {});
+      if (S && o.summon > 0) { summonNear(S, a, B, o.summon, (B.summonCap || 2) + o.summon); say(actsText().brood); }
+    }
   });
 
   // ---------- traps ----------
@@ -1131,7 +1288,7 @@ export function installDungeons(d) {
       const st = save.get(S.id);
       if (!st.seen) continue;
       const p = S.entrance, dd = Math.hypot(p[0] - pos.x, p[1] - pos.y, p[2] - pos.z);
-      if (dd > (S.kind === 'keystone' ? 40000 : 4000) || dd < 15) continue;
+      if (dd > (isKS(S.kind) ? 40000 : 4000) || dd < 15) continue;   // ACTS: every Keystone kind
       const m = marks[k++];
       m.x = p[0]; m.y = p[1]; m.z = p[2]; m.label = S.name; m.kind = 'pin';
       D.marks.push(m);
@@ -1266,12 +1423,17 @@ export function installDungeons(d) {
     finally { D.perfMs += (now() - t0 - D.perfMs) * 0.05; }
   };
   let spireTold = false;
+  const spiresTold = new Set();   // ACTS: the later Keystones' spires, each told once a session
   function S_spireSeen() {
-    if (spireTold || !D.pos) return false;
-    const S = D.byId.get('keystone_1');
-    if (!S || !S.spire || save.get(S.id).seen) return false;
-    const w = S.spire.userData.world, dd = Math.hypot(w[0] - D.pos.x, w[1] - D.pos.y, w[2] - D.pos.z);
-    if (dd < 4000 && dd > 400) { spireTold = true; say(T().toast.spire); return true; }
+    if (!D.pos) return false;
+    for (const S of D.list) {   // ACTS: every Keystone's spire (keystone_1's line as before)
+      if (!S.spire || (S.id === 'keystone_1' ? spireTold : spiresTold.has(S.id)) || save.get(S.id).seen) continue;
+      const w = S.spire.userData.world, dd = Math.hypot(w[0] - D.pos.x, w[1] - D.pos.y, w[2] - D.pos.z);
+      if (dd < 4000 && dd > 400) {
+        if (S.id === 'keystone_1') { spireTold = true; say(T().toast.spire); } else { spiresTold.add(S.id); say(actsText().spire(S.name)); }
+        return true;
+      }
+    }
     return false;
   }
   if (body && body.update && !body.__dungeons) {
@@ -1322,6 +1484,12 @@ export function installDungeons(d) {
       return true;
     },
     registered: () => [...D.extra.keys()],
+    // ACTS (acts.js): the story's Keystones for planet fp, [{ id, kind, dir, seed, dist, idx }]; prepared now if the planet is up
+    addSites: (fp, sites) => {
+      if (!fp || !Array.isArray(sites)) return 0;
+      D.story = { fp, sites: sites.filter((s) => s && typeof s.id === 'string' && isKS(s.kind) && Array.isArray(s.dir) && Number.isFinite(s.idx)) };
+      return D.fp === fp && D.sites ? addExtra() : 0;
+    },
     resetPlanet: () => { for (const S of D.list) { despawnAll(S, true); unbuild(S); if (S.spire) scene.remove(S.spire); } save.reset(); save.save(); D.fp = null; },
   };
   if (typeof window !== 'undefined') window.__dungeons = D.api;
