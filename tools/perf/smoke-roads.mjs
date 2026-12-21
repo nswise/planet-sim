@@ -62,6 +62,13 @@ globalThis.__atlas = {
   place(id) { return (atlasPlaces || []).find((p) => p.id === id) || null; },
   provinceAt(dir) { const F = globalThis.__firstHour.siteInfo(); const km = RM.arcKm(dir, F.dir); return { id: `p${Math.floor(km / 400)}`, name: `Province ${Math.floor(km / 400)}`, tier: Math.min(10, 1 + Math.floor(km / 300)), biome: 'temperate', watched: Math.max(0, Math.min(1, (dir[0] + 0.15) / 0.3)) }; },
   provinces() { return []; },
+  // a village's notice board at eye height, 12 m east of its centre (the real atlas builds it from settlemath.js)
+  boardAt(id) {
+    const p = (atlasPlaces || []).find((x) => x.id === id);
+    if (!p || p.kind !== 'village') return null;
+    const d = offset(p.dir, 0.012, 90), T = globalThis.__moon.terrain, h = T.groundHeight(d[0], d[1], d[2]);
+    return { x: d[0] * (3390000 + h + 1.45), y: d[1] * (3390000 + h + 1.45), z: d[2] * (3390000 + h + 1.45) };
+  },
   onEvent() { return () => {}; },
 };
 
@@ -112,6 +119,40 @@ ok(plan && plan.ok, `journey planned: ${plan && plan.km.toFixed(0)} km, ${plan &
   RD.interact(); step(2, 1);
   ok(RD.open === 'map', 'the waystation\'s map opened');
   RD.closePanel();
+}
+// E on another neighbour's cold hearth (no atlas shell here: the roads put their own ring down after 6 s)
+{
+  const other = nb[1];
+  const d = net.nodes.find((n) => n.id === other).dir, R0 = 3390000;
+  M.pos.set(d[0], d[1], d[2]).multiplyScalar(R0 + M.terrain.groundHeight(d[0], d[1], d[2]) + 1.7);
+  step(60 * 9, 3);
+  const tg = RD.targets();
+  ok(tg.includes('hearth'), `at ${other} E has its cold hearth: ${tg.join(',')}`);
+  // step up to it
+  const ht = RD.targets(true).find((t) => t.kind === 'hearth');
+  const hp = new M.pos.constructor(...ht.at);
+  M.pos.copy(hp).addScaledVector(hp.clone().normalize(), 1.4);
+  step(20, 1);
+  let lit = false;
+  for (let k = 0; k < 4 && !lit; k++) { M.pos.copy(hp).addScaledVector(hp.clone().normalize(), 1.4); RD.interact(); step(2, 1); lit = RD.lit(other); }
+  ok(lit, `E relit ${other}'s hearth (Creative: free): ${JSON.stringify(RD.targets(true).map((t) => [t.kind, t.m]))}`);
+  step(70, 1);
+  ok(RD.targets().includes('map'), 'its hearth now opens the road map: ' + RD.targets().join(','));
+  ok(RD.journey('waystation_start', other).ok, 'and a journey from the start can reach it');
+}
+// the village's own board (the atlas's): E on it is the roads'
+{
+  const v = globalThis.__atlas.boardAt('vil_a');
+  const up = Math.hypot(v.x, v.y, v.z);
+  M.pos.set(v.x, v.y, v.z).multiplyScalar((up + 0.2) / up);
+  M.pos.x += 1.2;
+  step(90, 2);
+  ok(RD.targets().includes('board'), 'at Harrowdale\'s board: ' + RD.targets().join(','));
+  RD.interact(); step(2, 1);
+  ok(RD.open === 'board', 'E opened the notices');
+  RD.closePanel();
+  const notes = RD.boardFor('vil_a');
+  ok(notes.length === 3 && notes.every((n) => n.title && n.text), `boardFor gives the atlas's panel ${notes.length} notes: ${notes.map((n) => n.title).join(' | ')}`);
 }
 // the journey, with events: forced to roll one every day for the test
 const G = RM.GAME, keep = { ...G };

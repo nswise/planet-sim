@@ -39,10 +39,11 @@ the Heard's host on the march) and the notices on settlement boards. GAME.md sec
 - **Spurs**: each story place joins its two nearest waystations (land first). Spurs are
   how the Keystones and the Nailhead hang off the network; journeys do not use them
   (you walk the last stretch).
-- Built a slice a frame (3 ms budget; the longest slice measured 5.4 ms in node), then
+- Built a slice a frame (2 ms budget; each road's land check yields every 8 samples, so the
+  longest slice measured 2.55 ms in node), then
   cached per planet in localStorage (`talveno-roadnet-v1-<fp>`, checked against a
   signature of the nodes, so a changed atlas rebuilds it). 673 nodes and 731 roads in
-  the smoke run, 315 ms of slices in all.
+  the smoke run, 251 ms of slices in all.
 
 ## Near you
 - **The worn track**: a 768 m ground overlay (256 x 256 texels of 3 m) around you, redrawn
@@ -71,7 +72,10 @@ danger, and the cold hearths one or two roads away.
 
 **What you may journey to**: a lit waystation, along roads whose two ends are both lit,
 or along roads you have walked (from one waystation to the next on foot, or on an
-earlier journey). So a cold hearth can be reached by journey only back along a road
+earlier journey). A road counts as walked when you covered at least 60 % of its length
+since the last waystation (walking, riding or flying low); a jump of more than 1.5 km in a
+quarter second (a teleport, a journey's drop, flight faster than 6 km/s) starts that count
+again. So a cold hearth can be reached by journey only back along a road
 you walked to it.
 
 **Days**: 30 km a day on a road (5 km/h, the usual planning pace and Naismith's flat
@@ -187,10 +191,11 @@ opens from E, a journey runs with an event forced every day (ambushes fought in 
 journey taken up again), arrival at the destination, a crater's star-iron taken, a road walked
 fast (stones, the worn track), a bounty taken from a village board as a quest; 0 errors.
 
-Measured (node, real clock, two runs): the roads' frame 0.002-0.08 ms on average; 0.6-1.4 ms
-at most while moving 25 m a frame (a track redraw, once per 110 m); 1.4-1.9 ms at most on the
-journey screen's frames (a day's turn, an event's jump into the world); one-off E actions
-(opening the map: 12 journey plans) up to 2.5-4 ms.
+Measured (node, real clock, last run): the roads' frame 0.002-0.04 ms on average; 0.38 ms at
+most while moving 25 m a frame (a track redraw, once per 110 m, 0.33 ms at most); 2.0 ms at
+most on the journey screen's frames (a day's turn, an event's jump into the world); network
+build slices 2.55 ms at most (251 ms in all, once per planet, then cached); one-off E actions
+(opening the map: 12 journey plans) up to 2.5-4 ms in earlier runs.
 
 ## Not done yet / for later
 - The board, the map and the journey screen are DOM panels; nothing here was seen in a

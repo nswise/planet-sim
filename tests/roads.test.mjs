@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import {
   R_KM, GAME, ROAD_KM_DAY, CAUSEWAY_KM_DAY, HOST_KM_DAY, RATION_KCAL_KG, FULL_KCAL, EDGE_KINDS, EVENT_KINDS, BOUNTY_KINDS,
   dot, norm, arcKm, slerp, rng, hashStr, fallbackNodes, buildNetwork, networkBuilder, nodeList, netSignature, packNetwork, unpackNetwork,
-  seaAlong, shortestFrom, shortestPath, journeyEdgeOk, reachable, pointAlong, pandolfW, dayKcal, walkFatigueH, journeyPlan, dayForBody,
+  seaAlong, seaAlongSteps, shortestFrom, shortestPath, journeyEdgeOk, reachable, pointAlong, pandolfW, dayKcal, walkFatigueH, journeyPlan, dayForBody,
   eventChance, eventWeights, ambushSpecies, rollDay, daySeed, craterOf, cratersBy, craterBowl, hostRoute, hostAt, HOST_MUSTER,
   makeBounties, bountyQuest, BOUNTY_TEXT, RoadsSave, saveKey, ROADS_VERSION,
 } from '../src/engine/roadmath.js';
@@ -130,6 +130,14 @@ test('roads: the generator yields and builds the same network; the cache packs a
   let n = 0, r = g.next();
   while (!r.done) { n++; r = g.next(); }
   assert.ok(n > 20, `yields ${n} times`);
+  // the sliced land check gives the same answer as the whole one, a slice every 8 samples
+  {
+    const a = ways[0].dir, b = ways[1].dir, gs = seaAlongSteps(a, b, isLand);
+    let k = 0, q = gs.next();
+    while (!q.done) { k++; q = gs.next(); }
+    assert.deepEqual(q.value, seaAlong(a, b, isLand));
+    assert.ok(k >= Math.floor(Math.ceil(arcKm(a, b) / GAME.SAMPLE_KM) / 8), `land check sliced ${k} times`);
+  }
   const net2 = buildNetwork({ waystations: ways, story: STORY_PLACES, isLand });
   assert.deepEqual(r.value.edges.map((e) => e.id), net2.edges.map((e) => e.id), 'deterministic');
   const nodes = nodeList(ways, STORY_PLACES), sig = netSignature(nodes);

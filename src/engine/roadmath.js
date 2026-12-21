@@ -137,6 +137,13 @@ export function fallbackNodes(seed, isLand, opts = {}) {
 export const EDGE_KINDS = ['road', 'causeway', 'spur'];
 // Land along a, b: { seaKm, runKm (longest stretch of water) }.
 export function seaAlong(a, b, isLand, stepKm = GAME.SAMPLE_KM) {
+  const g = seaAlongSteps(a, b, isLand, stepKm);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+// The same, yielding every 8 terrain samples (the network builder spreads it over frames).
+export function* seaAlongSteps(a, b, isLand, stepKm = GAME.SAMPLE_KM) {
   const km = arcKm(a, b), n = Math.max(2, Math.ceil(km / stepKm));
   const p = [0, 0, 0];
   let sea = 0, run = 0, best = 0;
@@ -145,6 +152,7 @@ export function seaAlong(a, b, isLand, stepKm = GAME.SAMPLE_KM) {
     const wet = isLand ? !isLand(p) : false;
     const seg = (i === 0 || i === n ? 0.5 : 1) * (km / n);
     if (wet) { sea += seg; run += seg; best = Math.max(best, run); } else run = 0;
+    if (isLand && (i & 7) === 7) yield;
   }
   return { seaKm: sea, runKm: best };
 }
@@ -204,7 +212,7 @@ export function* networkBuilder(o) {
   const dropped = [];
   for (let c = 0; c < cand.length; c++) {
     const [i, j, km] = cand[c];
-    const s = seaAlong(nodes[i].dir, nodes[j].dir, isLand);
+    const s = yield* seaAlongSteps(nodes[i].dir, nodes[j].dir, isLand);
     if (s.runKm > cwKm) { dropped.push([i, j, km, s.seaKm]); yield; continue; }
     edges.push({ a: i, b: j, km, seaKm: s.seaKm, kind: s.seaKm > 0.5 ? 'causeway' : 'road' });
     dsu.union(i, j);
@@ -237,7 +245,7 @@ export function* networkBuilder(o) {
       }
     }
     if (bi < 0) break;
-    const km = arcKm(nodes[bi].dir, nodes[bj].dir), s = seaAlong(nodes[bi].dir, nodes[bj].dir, isLand);
+    const km = arcKm(nodes[bi].dir, nodes[bj].dir), s = yield* seaAlongSteps(nodes[bi].dir, nodes[bj].dir, isLand);
     dsu.union(bi, bj);
     edges.push({ a: bi, b: bj, km, seaKm: s.seaKm, kind: s.seaKm > 0.5 ? 'causeway' : 'road' });
     yield;
@@ -250,7 +258,7 @@ export function* networkBuilder(o) {
     order.sort((p, q) => p[1] - q[1]);
     const pick = [];
     for (const [i, km] of order.slice(0, 8)) {
-      const sa = seaAlong(d, nodes[i].dir, isLand);
+      const sa = yield* seaAlongSteps(d, nodes[i].dir, isLand);
       pick.push([i, km + 3 * sa.seaKm, km, sa.seaKm]);
       yield;
     }
