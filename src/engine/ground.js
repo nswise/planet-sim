@@ -164,6 +164,7 @@ float gMist;         // mist lying here, 0..1, drawn in the fog stage (materials
 // GROUND OVERLAY (groundoverlay.js): burnt ground (fire.js) and puddle depth (puddles.js)
 uniform sampler2D tBurn; uniform vec4 uBurnC; uniform vec3 uBurnE; uniform vec3 uBurnN;
 uniform sampler2D tPud;  uniform vec4 uPudC;  uniform vec3 uPudE;  uniform vec3 uPudN;
+uniform sampler2D tRoad; uniform vec4 uRoadC; uniform vec3 uRoadE; uniform vec3 uRoadN;   // ROADS hook (roads.js): the worn track
 varying vec3 vRelG;  // position from the camera (precise, unlike vAbs)
 
 const int NL = ${LAYERS.length};
@@ -470,6 +471,19 @@ const BODY = /* glsl */`
       vec3 charC = mix(vec3(0.018, 0.016, 0.014), vec3(0.16, 0.155, 0.15), ashK);
       col = mix(col, charC, burnK * 0.92);
       rough = mix(rough, 0.95, burnK);
+    }
+  }
+  // ROADS hook (roads.js): the Founder Roads' worn track near the player - bare, packed earth, faint
+  if (uRoadC.w > 0.0 && vDist < uRoadC.w * 0.5) {
+    vec3 rq = vRelG - uRoadC.xyz;
+    vec2 rt = vec2(dot(rq, uRoadE), dot(rq, uRoadN)) / uRoadC.w + 0.5;
+    float roadV = texture(tRoad, rt).r;
+    float rEdge = 1.0 - smoothstep(0.42, 0.5, max(abs(rt.x - 0.5), abs(rt.y - 0.5)));
+    float roadK = smoothstep(0.12, 0.8, roadV + (n4 - 0.5) * 0.3) * rEdge * (1.0 - sn * 0.8) * (1.0 - rk * 0.6);
+    if (roadK > 0.003) {
+      vec3 trackC = mix(vec3(0.13, 0.105, 0.08), vec3(0.19, 0.16, 0.12), n16) * (0.85 + 0.3 * n4);
+      col = mix(col, trackC, roadK * 0.55);
+      rough = mix(rough, 0.92, roadK * 0.5);
     }
   }
   // wet ground: water-edge wetness + live rain wetness (darker and smoother)

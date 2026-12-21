@@ -28,3 +28,12 @@ export const groundOverlay = {
   uPudE: { value: new THREE.Vector3(1, 0, 0) },
   uPudN: { value: new THREE.Vector3(0, 0, 1) },
 };
+
+// ROADS hook (see roads.js): the Founder Roads' worn track near the player:
+// 256 x 256 texels of 3 m (768 m across), 1 = the middle of the track.
+export const ROAD_N = 256, ROAD_CELL = 3;
+groundOverlay.tRoad = { value: tex(ROAD_N) };
+groundOverlay.uRoadC = { value: new THREE.Vector4(0, 0, 0, 0) };   // centre - camera (m), size (m; 0 = off)
+groundOverlay.uRoadE = { value: new THREE.Vector3(1, 0, 0) };
+groundOverlay.uRoadN = { value: new THREE.Vector3(0, 0, 1) };
+// end ROADS hook

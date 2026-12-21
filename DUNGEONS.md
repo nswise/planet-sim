@@ -23,6 +23,13 @@ works and how to add more.
 | `barrow` (`barrow_1..3`) | 0.5-3 km from the Warden waystation, any direction, 450 m apart | 3-6 rooms, one level, 3.5 m of earth over it | Barrow wights, a crypt spider now and then; the Barrow-Lord (a larger wight) in the last room | a key door 35 %, a HUSH seal 30 % |
 | `keystone` (`keystone_1`) | 6-12 km from the waystation towards the Far Side (away from the sub-Ithrax point, +X), on dry, fairly flat land | 12-20 rooms on 3 levels, 6 m of rock over the top | top level: Heard Cantors and the vault's dead they raised (wights); below: Choir stalkers, Mi-Go, rarely a Star-Spawn | two key doors, the Founder seal (BIND), the boss's door |
 
+**ACTS (slice 3):** four more Keystone kinds, one per Voice of the Choir (`keystone_saal`,
+`keystone_oumbra`, `keystone_ithrax`, `keystone_hollow`, ids `keystone_2..5`), live in
+`keystonemath.js` and are merged into these tables; acts.js places them at the story's
+places (`__dungeons.addSites`). Their seals want two words in one Verse (the Hollow
+Shelf's a quiet one), their bosses have patterns (a toll, a brood, a gaze, a hunger for
+words), and Ithrax's Crown's words read only with the lantern out. ACTS.md has them.
+
 The first Keystone's boss is **Warden-Captain Ysolde Marr, the Turned Lamp**: a
 `heard_cantor` at 1.22 x size (killJ x 1.8 by `killJOf`) whose wounds count for
 1/2.4 of their worth (so ~4.4 x the life of a Cantor; a blow big enough to kill it

@@ -484,3 +484,9 @@ export const TEXT = {
     'Un vieux tertre funéraire. Les morts y ont été enterrés avec ce qu\'ils aimaient, et certains ne l\'ont pas lâché.'),
   'c.dungeon.default': T('A place under the ground that you found and lived to write down.', 'Un lieu sous terre que vous avez trouvé, et dont vous êtes revenu pour l\'écrire.'),
 };
+
+// ---------------------------------------------------------------- ACTS (slice 3)
+// Every word of acts 2 and 3 (acts.text.js), English and French.
+import { ACT_TEXT } from './acts.text.js';
+Object.assign(TEXT, ACT_TEXT);
+// ---------------------------------------------------------------- end ACTS

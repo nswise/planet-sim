@@ -612,3 +612,17 @@ export const CODEX = {
 };
 // dungeon entries: the text by kind (__dungeons.list() kind), else the generic one
 export const DUNGEON_CODEX = { keystone: 'c.dungeon.keystone', barrow: 'c.dungeon.barrow', default: 'c.dungeon.default' };
+
+// ---------------------------------------------------------------- ACTS (slice 3)
+// Acts 2 and 3 and the faction chains (acts.data.js; ACTS.md is the story) join
+// act 1's tables, so quests.js runs them the same way; their people stand at the
+// story's places (storymath.js STORY_POSTS, placed by acts.js).
+import { ACT_QUESTS, ACT_NPCS, ACT_DIALOGUES, ACT_CODEX, ACT_DUNGEON_CODEX, STORY_POSTS } from './acts.data.js';
+import { POSTS as HOLD_POSTS } from './holdmath.js';
+Object.assign(QUESTS, ACT_QUESTS);
+Object.assign(NPCS, ACT_NPCS);
+Object.assign(DIALOGUES, ACT_DIALOGUES);
+Object.assign(CODEX, ACT_CODEX);
+Object.assign(DUNGEON_CODEX, ACT_DUNGEON_CODEX);
+Object.assign(HOLD_POSTS, STORY_POSTS);
+// ---------------------------------------------------------------- end ACTS

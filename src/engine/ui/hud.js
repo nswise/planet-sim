@@ -84,6 +84,14 @@ export function installHud(d) {
       bearingToPoint(n, e, p, q, bt);
       const m = mark(k++); m.b = bt.b; m.kind = 'pin'; m.label = pins[i].name || ''; m.dist = bt.dist; m.dim = false; markers.push(m);
     }
+    // ATLAS hook (see atlas.js compassMarks): the known places near you (settlements, waystations, landmarks in sight)
+    const AM = typeof window !== 'undefined' && window.__atlas && window.__atlas.compassMarks ? window.__atlas.compassMarks() : null;
+    if (AM) for (let i = 0; i < AM.length && i < 4; i++) {
+      q[0] = AM[i].x; q[1] = AM[i].y; q[2] = AM[i].z;
+      bearingToPoint(n, e, p, q, bt);
+      const m = mark(k++); m.b = bt.b; m.kind = 'place'; m.label = AM[i].label || ''; m.dist = bt.dist; m.dim = false; markers.push(m);
+    }
+    // end ATLAS hook
     // QUESTS hook (see quests.js): the places the followed task (and the others) point at
     const QM = typeof window !== 'undefined' && window.__quests && window.__quests.compassMarks ? window.__quests.compassMarks() : null;
     if (QM) for (let i = 0; i < QM.length && i < 4; i++) {

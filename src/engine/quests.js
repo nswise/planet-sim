@@ -68,6 +68,18 @@ export function installQuests(d) {
     npcs: new Map(),                 // id -> { a: agent, post }
     pos: new THREE.Vector3(), ver: 0, dlg: null, mmarks: [], cmarks: [], noSite: 0,
   };
+  // ROADS hook (see roads.js): other modules add quests at run time (bounties), resolve
+  // their own places ('roads:<id>') and name them, and register before a planet's book loads
+  Q.placeHooks = []; Q.labelHooks = []; Q.loadHooks = [];
+  Q.registerQuest = (def, text) => {
+    if (!def || typeof def.id !== 'string' || !def.stages) return false;
+    if (QUESTS[def.id] && !QUESTS[def.id].bounty) return false;      // never over a written quest
+    QUESTS[def.id] = def;
+    if (text) Object.assign(TEXT, text);
+    Q.ver++;
+    return true;
+  };
+  // end ROADS hook
   const isSurv = () => !!(survival && survival.isSurvival && survival.isSurvival());
   const lang = () => { const fe = W().__frontEnd; return (fe && fe.settings && fe.settings.lang) || 'en'; };
   const tx = (k, a) => textOf(TEXT, k, lang(), a);
@@ -81,7 +93,11 @@ export function installQuests(d) {
   const groundAt = (dir) => terrain.groundHeight(dir[0], dir[1], dir[2]);
   const vAt = (dir, h) => new THREE.Vector3(dir[0], dir[1], dir[2]).multiplyScalar(R + h);
   const postPos = new Map();         // post id -> Vector3 (ground)
-  function siteOf(name) { return Q.sites ? Q.sites[name] || null : null; }
+  function siteOf(name) {
+    const s = Q.sites ? Q.sites[name] || null : null;
+    if (s) return s;
+    const St = W().__story; return St && St.site ? St.site(name) : null;   // ACTS hook: the story's sites (acts.js)
+  }
   function postAt(postId) {
     if (postPos.has(postId)) return postPos.get(postId);
     const P = POSTS[postId], s = P && siteOf(P.site);
@@ -104,6 +120,7 @@ export function installQuests(d) {
       const def = NPCS[id];
       return def ? postAt(npcPostId(id)) : null;
     }
+    if (place.startsWith('story:')) { const St = W().__story; return St && St.pos ? St.pos(place.slice(6)) : null; }   // ACTS hook (acts.js)
     if (place.startsWith('dungeon:')) {
       const D = dungeons(), id = place.slice(8);
       if (!D) return null;
@@ -121,6 +138,7 @@ export function installQuests(d) {
         return best;
       } catch (e) { Q.errors++; Q.lastError = e; return null; }
     }
+    for (const f of Q.placeHooks) { try { const p = f(place); if (p) return p; } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook
     return null;
   }
   function distTo(place) {
@@ -169,6 +187,7 @@ export function installQuests(d) {
       for (const k of done) f.add(`fh.${k}`);
     }
     if (pack && pack.owns && pack.owns('stone_axe')) f.add('fh.axe');
+    { const St = W().__story; if (St && St.flags) for (const k of St.flags()) f.add(k); }   // ACTS hook: the story's world flags (acts.js)
     flagsCache = { t: now, f };
     return f;
   }
@@ -194,6 +213,7 @@ export function installQuests(d) {
   function loadFor(fp, mode) {
     if (Q.fp && book.dirty) book.save(storage, Q.fp, Q.mode);
     Q.fp = fp; Q.mode = mode;
+    for (const f of Q.loadHooks) { try { f(fp, mode); } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook: bounties register before the book loads
     book.load(storage, fp, mode);
     book.ctx = ctxObj;
     closeDialog(false);
@@ -471,6 +491,7 @@ export function installQuests(d) {
   function placesHere() {
     const out = [];
     for (const pl of ['hold', 'cairn', 'waystation']) if (distTo(pl) < PLACE_NEAR_M) out.push(pl);
+    { const St = W().__story; if (St && St.placesNear) for (const pl of St.placesNear(Q.pos, PLACE_NEAR_M)) out.push(pl); }   // ACTS hook (acts.js)
     return out;
   }
   let dungeonsHooked = null;
@@ -659,6 +680,7 @@ export function installQuests(d) {
     if (pl.startsWith('npc:')) { const def = NPCS[pl.slice(4)]; return def && def.name ? tx(def.name) : ''; }
     if (pl.startsWith('dungeon:keystone')) return tx('ui.place.keystone');
     if (pl.startsWith('dungeon:barrow')) return tx('ui.place.barrow');
+    for (const f of Q.labelHooks) { try { const s = f(pl); if (s) return s; } catch (e) { Q.errors++; Q.lastError = e; } }   // ROADS hook
     return '';
   };
   function refreshMarks() {
