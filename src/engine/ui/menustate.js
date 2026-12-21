@@ -11,10 +11,11 @@
 //   play:     pause -> pause
 //   pause:    resume -> play · settings · quit -> title
 //   settings, credits: back -> where they were opened from
+//   settings: controls -> controls (POLISH: the keys screen) · controls: back -> settings
 //
 // frontend.js owns the screens; this only decides which one is showing.
 
-export const STATES = ['boot', 'title', 'newgame', 'confirm', 'calling', 'intro', 'play', 'pause', 'settings', 'credits', 'restarting'];
+export const STATES = ['boot', 'title', 'newgame', 'confirm', 'calling', 'intro', 'play', 'pause', 'settings', 'credits', 'restarting', 'controls'];
 
 export class MenuMachine {
   constructor() {
@@ -65,7 +66,11 @@ export class MenuMachine {
         break;
       case 'settings':
       case 'credits':
+        if (s === 'settings' && action === 'controls') return go('controls');   // POLISH: keeps `from`
         if (action === 'back') { const f = this.from || 'title'; this.from = null; return go(f); }
+        break;
+      case 'controls':
+        if (action === 'back') return go('settings');
         break;
       default: break;
     }
@@ -73,11 +78,11 @@ export class MenuMachine {
   }
 
   // Is the game world frozen behind this screen? (pause and settings opened from pause)
-  frozen() { return this.state === 'pause' || (this.state === 'settings' && this.from === 'pause'); }
+  frozen() { return this.state === 'pause' || ((this.state === 'settings' || this.state === 'controls') && this.from === 'pause'); }
   // Does a menu cover the game (input goes to the menu, not the world)?
   inMenu() { return this.state !== 'play' && this.state !== 'boot'; }
   // Is the scripted camera running (title shot or intro)?
-  scripted() { return ['title', 'newgame', 'confirm', 'calling', 'intro', 'restarting'].includes(this.state) || (this.from === 'title' && (this.state === 'settings' || this.state === 'credits')); }
+  scripted() { return ['title', 'newgame', 'confirm', 'calling', 'intro', 'restarting'].includes(this.state) || (this.from === 'title' && (this.state === 'settings' || this.state === 'credits' || this.state === 'controls')); }
 }
 
 // ---------- saves seen by the menu ----------
@@ -145,7 +150,7 @@ export function escapeAction(st = {}) {
     if (st.via !== 'key') return 'none';
     if (s === 'intro') return 'skip';
     if (s === 'pause') return 'resume';
-    if (s === 'settings' || s === 'credits' || s === 'newgame' || s === 'confirm' || s === 'calling') return 'back';
+    if (s === 'settings' || s === 'credits' || s === 'newgame' || s === 'confirm' || s === 'calling' || s === 'controls') return 'back';
     return 'none';
   }
   if (st.via === 'key') {

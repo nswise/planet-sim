@@ -11,8 +11,8 @@
 // plant-density switch in the engine yet (plants.js has fixed distances), so
 // the presets leave plants alone.
 
-export const SETTINGS_KEY = 'talveno-settings-v1';
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_KEY = 'talveno-settings-v1';   // the key keeps its name; the record inside carries its version
+export const SETTINGS_VERSION = 2;                     // 2 (slice 4, POLISH): access + bindings (a v1 record migrates)
 
 export const QUALITY = {
   low:    { label: 'Low',    pixelRatioCap: 0.75, shadowMap: 1024, lights: 2 },
@@ -38,7 +38,27 @@ export const RANGES = {
   sens: [0.25, 3, 0.05],       // times the engine's 0.0022 rad per pixel of mouse travel
   textScale: [0.85, 1.4, 0.05],
   vol: [0, 1, 0.05],
+  captionScale: [0.8, 1.6, 0.05], // POLISH: the size of the captions
+  mouseSmooth: [0, 0.9, 0.05],    // POLISH: 0 = raw mouse, 0.9 = heavily smoothed
 };
+
+// POLISH (slice 4): accessibility. Read by any module through
+// window.__frontEnd.settings.access or the 'talveno:settings' event
+// (detail.access); BODIES and LOOK read reduceMotion.
+export const HOLD_MODES = { hold: 'Hold', toggle: 'Toggle' };
+export const HOLD_ACTIONS = ['sprint', 'crouch', 'aim'];
+export function defaultAccess() {
+  return {
+    reduceMotion: false,    // less head bob, sway, camera shake and flashes; no panel slides
+    highContrast: false,    // solid panels, brighter text, thicker rules
+    cbSafe: false,          // colour-blind-safe markers: a shape per kind and a palette that does not lean on red/green
+    captions: true,         // spoken lines as subtitles
+    soundCaptions: false,   // important sounds as captions ([a wolf howls, close])
+    captionScale: 1,
+    mouseSmooth: 0,
+    sprint: 'hold', crouch: 'hold', aim: 'hold',
+  };
+}
 
 export function defaultSettings() {
   return {
@@ -51,6 +71,8 @@ export function defaultSettings() {
     textScale: 1,
     hud: { compass: true, meters: true, held: true, minimap: true, tracker: true, toasts: true },
     lang: 'en',
+    access: defaultAccess(),   // POLISH
+    bindings: {},              // POLISH: only the keys the player moved: { logical code: physical code } (keybinds.js)
   };
 }
 
@@ -70,8 +92,21 @@ export function sanitizeSettings(raw) {
   if (raw.vol && typeof raw.vol === 'object') for (const k of Object.keys(d.vol)) s.vol[k] = num(raw.vol[k], d.vol[k], RANGES.vol);
   if (raw.hud && typeof raw.hud === 'object') for (const k of Object.keys(d.hud)) if (typeof raw.hud[k] === 'boolean') s.hud[k] = raw.hud[k];
   if (typeof raw.lang === 'string' && LANGS[raw.lang]) s.lang = raw.lang;
+  // POLISH: a v1 record has neither; it migrates to the defaults (nothing else changes)
+  const a = raw.access && typeof raw.access === 'object' ? raw.access : {};
+  for (const k of ['reduceMotion', 'highContrast', 'cbSafe', 'captions', 'soundCaptions']) if (typeof a[k] === 'boolean') s.access[k] = a[k];
+  s.access.captionScale = num(a.captionScale, s.access.captionScale, RANGES.captionScale);
+  s.access.mouseSmooth = num(a.mouseSmooth, s.access.mouseSmooth, RANGES.mouseSmooth);
+  for (const k of HOLD_ACTIONS) if (typeof a[k] === 'string' && HOLD_MODES[a[k]]) s.access[k] = a[k];
+  if (raw.bindings && typeof raw.bindings === 'object' && !Array.isArray(raw.bindings)) {
+    for (const [k, v] of Object.entries(raw.bindings)) if (CODE_RE.test(k) && (v === '' || CODE_RE.test(String(v)))) s.bindings[k] = String(v);
+  }
   return s;
 }
+// a KeyboardEvent.code: letters and digits only (KeyW, Digit1, F3, ShiftLeft, Space ...)
+const CODE_RE = /^[A-Za-z][A-Za-z0-9]{1,24}$/;
+// Which version a stored record says it is (1 when it says nothing).
+export function recordVersion(raw) { return raw && typeof raw === 'object' && Number.isInteger(raw.v) ? raw.v : 1; }
 
 export function loadSettings(storage) {
   try {
